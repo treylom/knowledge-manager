@@ -115,7 +115,7 @@ echo "MB_STATE=${MB_STATE} mb_hits=${MB_HITS}"
 
 ## 검색 엔진 — 4단계 자동 폴백 (Tier 0 뒤에 실행)
 
-> **로컬 본문 색인(선택 · FTS5)**: 사용자가 자기 볼트에서 `python3 -I -B scripts/km_fts5_ws.py build --vault "<볼트경로>"` 로 로컬 SQLite FTS5 DB를 만들어 둔 경우, 추가 패키지 없이 노트 본문·소제목 단위 검색(`[fts]`·`[fts-snip]`)을 함께 쓸 수 있습니다. DB가 없거나 `KM_BODY_FTS=off` 면 오류 없이 기존 경로로 자동 폴백합니다(안내: `docs/body-fts-search.md`).
+> **로컬 본문 색인(선택 · FTS5)**: 이 Codex 스킬 절차는 아직 본문 색인 단계(`km_cli_stage.py`)를 자동으로 부르지 않습니다. 만들어 둔 로컬 DB(`docs/body-fts-search.md` 참고)는 터미널에서 `km_fts5_ws.py query --vault "<볼트경로>" --q "<질문>" --format lines` 로 직접 조회할 수 있고, Claude Code 의 `/km:search` 에서는 자동으로 `[fts]` 후보가 함께 쓰입니다(발췌 `[fts-snip]` 은 기본 끔 · DB 없음 또는 `KM_BODY_FTS=off` 면 기존 경로로 폴백).
 
 ### Tier 1 — GraphRAG 서버 (설치된 경우, 의미 기반 하이브리드 검색)
 > 스위치 파일 `~/.claude-state/km-search-graphrag-off` 가 있으면 Tier 1 을 건너뛰고(`GRAPHRAG_STATE=disabled`) Tier 2 로 간다 — 되돌리기 = 그 파일 삭제.

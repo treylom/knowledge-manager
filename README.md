@@ -45,12 +45,14 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 
 **결과는 어디에**: 채팅 답변에만 나와요. 이 명령은 **읽기 전용**이라 노트를 만들거나 고치지 않습니다. 답변 마지막 줄 `검색: <티어명> …` 이 어느 엔진으로 찾았는지 알려줘요.
 
-**로컬 본문 색인(선택 · 추가 설치 없음)**: 노트 수가 많아져 본문 깊은 곳까지 빠르게 찾고 싶으면, Python 기본 `sqlite3` FTS5 로 자기 볼트만의 로컬 본문 색인 DB를 만들 수 있어요(볼트 바깥 로컬 캐시에 저장되며 git 에 올라가지 않습니다):
+**로컬 본문 색인(선택 · 추가 설치 없음)**: 노트 본문과 소제목 절 단위로도 후보를 찾고 싶으면, Python 기본 `sqlite3` FTS5 로 자기 볼트만의 로컬 본문 색인 DB를 만들 수 있어요. 기본 위치가 볼트 바깥 로컬 캐시라서 git 에 올라가지 않습니다(`--db` 로 바꿀 때는 볼트·저장소 바깥을 고르세요). 플러그인으로 설치했다면 **터미널**에서 아래 줄을 칩니다:
 ```bash
-python3 -I -B scripts/km_fts5_ws.py build --vault "/path/to/your/vault"
-# 프로젝트 설치본(install-to-project.sh)은 .claude/scripts/km_fts5_ws.py 사용
+KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
+[ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"
+# 저장소 클론은 scripts/km_fts5_ws.py, 프로젝트 설치본(install-to-project.sh)은 .claude/scripts/km_fts5_ws.py 사용
 ```
-만들어 두면 `/km:search` 실행 시 자동으로 본문·소제목 후보(`[fts]`, 발췌 `[fts-snip]` 은 `KM_BODY_FTS_SNIPPET=on` 시 출력)를 함께 보여 주고, DB가 없거나 `KM_BODY_FTS=off` 로 끄면 기존 검색 경로로 조용히 넘어갑니다. 자세한 사용법과 질의 예시는 [docs/body-fts-search.md](docs/body-fts-search.md) 를 보세요.
+만들어 두면 `/km:search` 가 본문·소제목 후보(`[fts]`)를 검색 후보에 더합니다. 발췌 한 줄(`[fts-snip]`)은 `KM_BODY_FTS_SNIPPET=on` 일 때만 나옵니다. 본문 색인에서 후보가 잡히면(GraphRAG 미사용 시) 답 끝 줄이 `검색: 로컬 본문 색인(FTS5) …` 로 나옵니다. 노트를 더하거나 고친 뒤에는 같은 `build` 명령을 다시 쳐야 새 내용이 반영됩니다. DB가 없거나 Claude Code 실행 전 셸에 `export KM_BODY_FTS=off` 를 두면 기존 검색 경로로 조용히 넘어갑니다. 자세한 사용법은 [docs/body-fts-search.md](docs/body-fts-search.md) 를 보세요.
 
 **자주 하는 실수**: 질문 없이 `/km:search` 만 치면 사용법만 나와요. 「vault 에서 찾지 못했습니다」가 뜨면 그 자료가 아직 없다는 뜻 — `/km:knowledge-manager` 로 먼저 넣으세요.
 
@@ -252,6 +254,15 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 With no flag, the command picks a mode from the shape of your question: one to three keywords or a "what is X?" question gets QUICK (a direct answer in 3–5 lines); a full sentence or a "compare / how to / difference" question gets DEEP (a structured analysis plus the surrounding link context). Add `--no-moc` to skip MOC notes (Maps of Content — index notes) and search only atomic notes. The search engine is chosen for you: GraphRAG server (if installed) → Obsidian CLI → Obsidian MCP → plain text search, falling through whenever a stage is missing.
 
 **Where the result goes**: Only into the chat reply. This command is **read-only** — it never creates or edits a note. The last line of the reply, `검색: <tier> …`, tells you which engine answered.
+
+**Local body index (optional · no extra install)**: To let `/km:search` also find candidates by full note body and H2/H3 sections, build a local SQLite FTS5 index of your vault with Python's built-in `sqlite3`. By default the database lives in a local cache folder outside your vault, so it stays out of git (if you pass `--db`, choose a path outside your vault and repository). For a plugin install, run these lines in your terminal:
+```bash
+KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
+[ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"
+# cloned repo: scripts/km_fts5_ws.py | project install (install-to-project.sh): .claude/scripts/km_fts5_ws.py
+```
+Once built, `/km:search` adds body and section candidates (`[fts]` lines). One-line excerpts (`[fts-snip]`, snippet body capped at 160 UTF-8 bytes) appear only when `KM_BODY_FTS_SNIPPET=on` is set in the shell environment before starting Claude Code. When GraphRAG is not active and the local index finds hits, the reply footer reports `검색: 로컬 본문 색인(FTS5) …`. Re-run the `build` command after adding or editing notes. With no database, or with `export KM_BODY_FTS=off` set before starting Claude Code, search quietly falls back to the usual engines. Details (Korean): [docs/body-fts-search.md](docs/body-fts-search.md).
 
 **Common mistake**: Typing `/km:search` with no question only prints the usage line. If you see "no related material in the vault", the material isn't there yet — add it first with `/km:knowledge-manager`.
 
