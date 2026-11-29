@@ -173,7 +173,7 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertIn("[fts] Notes/Agents/Prompt-Caching-Notes.md", rq2.stdout)
         self.assertIn("[fts-snip] Notes/Agents/Prompt-Caching-Notes.md | ", rq2.stdout)
 
-        # Stage integration emits FTS_STATE=ok, [fts], [fts-snip], and KM_STAGES fts=ok:<n>
+        # Stage integration emits FTS_STATE=ok, [fts], and KM_STAGES fts=ok:<n> (snippets OFF by default)
         rst = self.run_py(
             STAGE_SCRIPT,
             [
@@ -188,14 +188,14 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertEqual(rst.stderr, "")
         self.assertIn("FTS_STATE=ok", rst.stdout)
         self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rst.stdout)
-        self.assertIn("[fts-snip] Notes/Search/Hybrid-Retrieval-Guide.md | ", rst.stdout)
+        self.assertNotIn("[fts-snip]", rst.stdout)
         self.assertIn("검색: 로컬 본문 색인(FTS5)", rst.stdout)
         last_line = rst.stdout.strip().splitlines()[-1]
         self.assertTrue(last_line.startswith("KM_STAGES "))
         self.assertRegex(last_line, r"\bfts=ok:[1-9]\d*\b")
 
-        # Snippet toggle off suppresses [fts-snip] while keeping [fts]
-        rst_nosnip = self.run_py(
+        # Opt-in snippet toggle ON emits [fts-snip] with <=160B UTF-8 payload
+        rst_snip = self.run_py(
             STAGE_SCRIPT,
             [
                 "--vault-path", self.vault,
@@ -203,11 +203,15 @@ class PublicBodyFtsTests(unittest.TestCase):
                 "--vault-mode", "same",
                 "--query", "RRF 결합과 스니펫 절단",
             ],
-            extra_env={"KM_BODY_FTS_SNIPPET": "off"},
+            extra_env={"KM_BODY_FTS_SNIPPET": "on"},
         )
-        self.assertEqual(rst_nosnip.returncode, 0)
-        self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rst_nosnip.stdout)
-        self.assertNotIn("[fts-snip]", rst_nosnip.stdout)
+        self.assertEqual(rst_snip.returncode, 0)
+        self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rst_snip.stdout)
+        snip_lines = [ln for ln in rst_snip.stdout.splitlines() if ln.startswith("[fts-snip] ")]
+        self.assertGreaterEqual(len(snip_lines), 1)
+        for sl in snip_lines:
+            payload = sl.split(" | ", 1)[1]
+            self.assertLessEqual(len(payload.encode("utf-8")), 160)
 
     def test_c_toggle_off_missing_corrupt_empty_other_and_no_fts5_fallback_cleanly(self):
         # 1. Missing DB (auto mode, DB not built yet) -> clean fallback, exit 0
@@ -313,6 +317,95 @@ class PublicBodyFtsTests(unittest.TestCase):
             r"(/Users/|/home/|C:\\Users\\|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+\b)"
         )
         self.assertIsNone(leak_rx.search(src), "Unexpected hardcoded path or private IP in public script")
+
+    def test_e_data_protection_symlinks_and_db_overwrite_guard(self):
+        # 1. Symlinked markdown file pointing outside the vault MUST NOT be indexed
+        outside_dir = os.path.join(self.base, "outside-secret")
+        os.makedirs(outside_dir, exist_ok=True)
+        outside_file = os.path.join(outside_dir, "secret.md")
+        with open(outside_file, "w", encoding="utf-8") as f:
+            f.write("# OUTSIDE_VAULT_SECRET_TOKEN\nOUTSIDE_VAULT_SECRET_TOKEN\n")
+        if hasattr(os, "symlink"):
+            os.symlink(outside_file, os.path.join(self.vault, "Notes", "escaped-link.md"))
+            os.symlink(outside_dir, os.path.join(self.vault, "Notes", "escaped-dir"))
+        rb = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault])
+        self.assertEqual(rb.returncode, 0, rb.stderr)
+        meta = json.loads(rb.stdout)
+        self.assertEqual(meta["note_count"], 3)
+        if hasattr(os, "symlink"):
+            self.assertGreaterEqual(meta["skipped_symlinks"], 2)
+        rq = self.run_py(FTS_SCRIPT, ["query", "--vault", self.vault, "--q", "OUTSIDE_VAULT_SECRET_TOKEN"])
+        self.assertEqual(rq.returncode, 0, rq.stderr)
+        self.assertEqual(json.loads(rq.stdout)["n_hits"], 0)
+
+        # 2. --db refuses to overwrite an existing ordinary file
+        plain_file = os.path.join(self.base, "precious.txt")
+        with open(plain_file, "wb") as f:
+            f.write(b"DO_NOT_OVERWRITE_USER_FILE\n")
+        r_plain = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--db", plain_file])
+        self.assertEqual(r_plain.returncode, 2)
+        self.assertIn("Refusing to overwrite", json.loads(r_plain.stdout)["error"])
+        with open(plain_file, "rb") as f:
+            self.assertEqual(f.read(), b"DO_NOT_OVERWRITE_USER_FILE\n")
+
+        # 3. --db refuses to overwrite an existing unrelated SQLite database
+        import sqlite3
+        other_db = os.path.join(self.base, "other-app.sqlite")
+        conn = sqlite3.connect(other_db)
+        conn.execute("CREATE TABLE accounts (id INTEGER PRIMARY KEY, name TEXT)")
+        conn.execute("INSERT INTO accounts VALUES (1, 'keep-me')")
+        conn.commit()
+        conn.close()
+        before_bytes = open(other_db, "rb").read()
+        r_other = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--db", other_db])
+        self.assertEqual(r_other.returncode, 2)
+        self.assertIn("Refusing to overwrite", json.loads(r_other.stdout)["error"])
+        self.assertEqual(open(other_db, "rb").read(), before_bytes)
+
+        # 4. Rebuilding over an existing KM WS-FTS5 DB succeeds cleanly
+        km_db = meta["db_path"]
+        r_rebuild = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--db", km_db])
+        self.assertEqual(r_rebuild.returncode, 0, r_rebuild.stderr)
+        self.assertEqual(json.loads(r_rebuild.stdout)["note_count"], 3)
+
+    @unittest.skipUnless(os.name == "posix", "install-to-project.sh requires bash on POSIX")
+    def test_f_install_to_project_end_to_end_without_global_plugin(self):
+        proj = os.path.join(self.base, "fresh-project")
+        os.makedirs(proj, exist_ok=True)
+        installer = os.path.join(ROOT, "scripts", "install-to-project.sh")
+        ri = subprocess.run(
+            ["bash", installer, proj],
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(ri.returncode, 0, ri.stdout + ri.stderr)
+        local_fts = os.path.join(proj, ".claude", "scripts", "km_fts5_ws.py")
+        local_stage = os.path.join(proj, ".claude", "scripts", "km_cli_stage.py")
+        self.assertTrue(os.path.isfile(local_fts))
+        self.assertTrue(os.path.isfile(local_stage))
+
+        # Build & search using ONLY the project-installed copies (zero global plugin cache in HOME)
+        rb = self.run_py(local_fts, ["build", "--vault", self.vault])
+        self.assertEqual(rb.returncode, 0, rb.stderr)
+        rs = subprocess.run(
+            [
+                sys.executable, "-I", "-B", local_stage,
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "same",
+                "--query", "RRF 결합과 스니펫 절단",
+            ],
+            cwd=proj,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(rs.returncode, 0, rs.stderr)
+        self.assertIn("FTS_STATE=ok", rs.stdout)
+        self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rs.stdout)
 
 
 if __name__ == "__main__":

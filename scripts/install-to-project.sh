@@ -158,18 +158,30 @@ for DIR_NAME in commands skills agents; do
   SUMMARY="${SUMMARY}${DIR_NAME} ${PRESENT}/${EXPECTED} · "
 done
 
-# KakaoTalk helper — km-config.example.json points at .claude/scripts/send_kakao.py
+# Runtime helper scripts (.claude/scripts/) — KakaoTalk + Tier 2 search stage & local FTS5
 mkdir -p "${STAGE_ROOT}/scripts"
 if [ -d "${CLAUDE_DIR}/scripts" ]; then
   cp -R "${CLAUDE_DIR}/scripts/." "${STAGE_ROOT}/scripts/"
 fi
-cp "${SOURCE_ROOT}/scripts/send_kakao.py" "${STAGE_ROOT}/scripts/send_kakao.py"
-if [ ! -f "${STAGE_ROOT}/scripts/send_kakao.py" ]; then
-  echo "Error: expected file is missing: ${CLAUDE_DIR}/scripts/send_kakao.py" >&2
+INSTALL_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_tag_map.py)
+SCRIPTS_EXPECTED=${#INSTALL_SCRIPTS[@]}
+SCRIPTS_PRESENT=0
+for SCR_NAME in "${INSTALL_SCRIPTS[@]}"; do
+  if [ -f "${SOURCE_ROOT}/scripts/${SCR_NAME}" ]; then
+    cp "${SOURCE_ROOT}/scripts/${SCR_NAME}" "${STAGE_ROOT}/scripts/${SCR_NAME}"
+  fi
+  if [ -f "${STAGE_ROOT}/scripts/${SCR_NAME}" ]; then
+    SCRIPTS_PRESENT=$(( SCRIPTS_PRESENT + 1 ))
+  else
+    echo "Error: expected file is missing: ${CLAUDE_DIR}/scripts/${SCR_NAME}" >&2
+  fi
+done
+if [ "${SCRIPTS_PRESENT}" -ne "${SCRIPTS_EXPECTED}" ]; then
+  echo "Error: scripts — ${SCRIPTS_PRESENT} of ${SCRIPTS_EXPECTED} expected files are in place." >&2
   exit 1
 fi
-echo "  scripts: 1/1 expected files in place (send_kakao.py)"
-SUMMARY="${SUMMARY}scripts 1/1 · "
+echo "  scripts: ${SCRIPTS_PRESENT}/${SCRIPTS_EXPECTED} expected files in place (${INSTALL_SCRIPTS[*]})"
+SUMMARY="${SUMMARY}scripts ${SCRIPTS_PRESENT}/${SCRIPTS_EXPECTED} · "
 
 # Config example: staged only when the project does not have one yet.
 CONFIG_STAGED=0

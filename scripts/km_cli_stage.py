@@ -487,8 +487,8 @@ def stage_fts(o, a, st, fts_mod):
         st["fts"], st["fts_n"], st["fts_paths"] = "empty", 0, []
         o.mark("FTS_STATE=empty fts_hits=0")
         return
-    snip_raw = (a.get("body_fts_snippet") or os.environ.get("KM_BODY_FTS_SNIPPET", "on")).strip().lower()
-    show_snip = snip_raw not in ("off", "0", "false", "no")
+    snip_raw = (a.get("body_fts_snippet") or os.environ.get("KM_BODY_FTS_SNIPPET", "off")).strip().lower()
+    show_snip = snip_raw in ("on", "1", "true", "yes")
     hits = fts_mod.search_ws_uni(db_path, q, top_k=10, snippet_max_bytes=160)
     paths = [h[0] for h in hits]
     state = "ok" if hits else "empty"

@@ -36,14 +36,15 @@ file_sha() {
 }
 
 # The expected number of files is counted from this repository, never hard-coded.
+EXPECTED_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_tag_map.py)
 EXPECTED_TREE="$(find "${REPO_ROOT}/commands" "${REPO_ROOT}/skills" "${REPO_ROOT}/agents" -type f | wc -l | tr -d ' ')"
-EXPECTED_TOTAL=$(( EXPECTED_TREE + 2 ))  # + scripts/send_kakao.py + km-config.example.json
+EXPECTED_TOTAL=$(( EXPECTED_TREE + ${#EXPECTED_SCRIPTS[@]} + 1 ))  # + scripts + km-config.example.json
 
 # Prints how many expected files are missing from the given project directory.
 missing_expected() {
   local proj="${1}"
   local missing=0
-  local dir_name rel file_path
+  local dir_name rel file_path scr_name
   for dir_name in commands skills agents; do
     while IFS= read -r -d '' file_path; do
       rel="${file_path#"${REPO_ROOT}/${dir_name}"/}"
@@ -52,9 +53,11 @@ missing_expected() {
       fi
     done < <(find "${REPO_ROOT}/${dir_name}" -type f -print0)
   done
-  if [ ! -f "${proj}/.claude/scripts/send_kakao.py" ]; then
-    missing=$(( missing + 1 ))
-  fi
+  for scr_name in "${EXPECTED_SCRIPTS[@]}"; do
+    if [ ! -f "${proj}/.claude/scripts/${scr_name}" ]; then
+      missing=$(( missing + 1 ))
+    fi
+  done
   if [ ! -f "${proj}/km-config.example.json" ]; then
     missing=$(( missing + 1 ))
   fi

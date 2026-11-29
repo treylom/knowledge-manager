@@ -252,6 +252,59 @@ def validate_db(db_path: str):
                 pass
 
 
+def is_km_fts_db(db_path: str) -> bool:
+    """Return True only if `db_path` is an existing regular KM WS-FTS5 index file."""
+    if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
+        return False
+    conn = None
+    try:
+        conn = sqlite3.connect(_sqlite_ro_uri(db_path), uri=True)
+        conn.execute("PRAGMA query_only = ON")
+        row = conn.execute(
+            "SELECT value FROM db_meta WHERE key = 'schema_version'"
+        ).fetchone()
+        return bool(row and isinstance(row[0], str) and row[0].startswith("km_ws_uni_v1"))
+    except Exception:
+        return False
+    finally:
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+
+def _check_db_overwrite_safe(db_abs: str) -> None:
+    """Refuse to overwrite symlinks, directories, ordinary files, or non-KM databases."""
+    if not os.path.lexists(db_abs):
+        return
+    if os.path.islink(db_abs):
+        raise FileExistsError(f"Refusing to overwrite symlink at --db target: {db_abs}")
+    if os.path.isdir(db_abs):
+        raise IsADirectoryError(f"--db target is a directory: {db_abs}")
+    if not is_km_fts_db(db_abs):
+        raise FileExistsError(
+            f"Refusing to overwrite existing non-KM file at --db target: {db_abs} "
+            "(choose a new .db path or remove the existing file manually)"
+        )
+
+
+def _read_regular_file_utf8(abs_p: str) -> str:
+    """Read a regular file without following symlinks when O_NOFOLLOW is supported."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+    fd = os.open(abs_p, flags)
+    try:
+        with os.fdopen(fd, "rb") as f:
+            raw_bytes = f.read()
+    except Exception:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        raise
+    return raw_bytes.decode("utf-8", errors="replace")
+
+
 def prepare_config(cfg: dict = None) -> dict:
     base = json.loads(json.dumps(cfg if cfg is not None else DEFAULT_FROZEN_CONFIG))
     base["_ko_particles_sorted"] = sorted(base["ko_particles"], key=lambda x: (-len(x), x))
@@ -672,6 +725,7 @@ def build_ws_uni_db(
     if not db_path:
         db_path = default_db_path(vault_abs)
     db_abs = os.path.abspath(os.path.expanduser(db_path))
+    _check_db_overwrite_safe(db_abs)
 
     t0 = time.perf_counter()
     if cfg_path:
@@ -745,12 +799,34 @@ def build_ws_uni_db(
         )
 
         t_scan = time.perf_counter()
+        vault_real = os.path.realpath(vault_abs)
         md_files = []
-        for root, dirs, files in os.walk(vault_abs):
-            dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
+        skipped_symlinks = 0
+        for root, dirs, files in os.walk(vault_abs, followlinks=False):
+            kept_dirs = []
+            for d in dirs:
+                if d in SKIP_DIRS:
+                    continue
+                d_abs = os.path.join(root, d)
+                if os.path.islink(d_abs):
+                    skipped_symlinks += 1
+                    continue
+                kept_dirs.append(d)
+            dirs[:] = kept_dirs
             for fname in files:
                 if fname.endswith(".md"):
                     abs_p = os.path.join(root, fname)
+                    if os.path.islink(abs_p):
+                        skipped_symlinks += 1
+                        continue
+                    try:
+                        real_p = os.path.realpath(abs_p)
+                        if os.path.commonpath([vault_real, real_p]) != vault_real:
+                            skipped_symlinks += 1
+                            continue
+                    except ValueError:
+                        skipped_symlinks += 1
+                        continue
                     rel_p = nfc(os.path.relpath(abs_p, vault_abs).replace(os.sep, "/"))
                     md_files.append((rel_p, abs_p))
         md_files.sort(key=lambda x: x[0])
@@ -768,8 +844,7 @@ def build_ws_uni_db(
 
         for note_id, (rel_p, abs_p) in enumerate(md_files, start=1):
             try:
-                with open(abs_p, "r", encoding="utf-8", errors="replace") as f:
-                    raw = f.read()
+                raw = _read_regular_file_utf8(abs_p)
             except OSError:
                 read_errors += 1
                 raw = ""
@@ -855,6 +930,7 @@ def build_ws_uni_db(
         cur.execute("VACUUM")
         conn.close()
         conn = None
+        _check_db_overwrite_safe(db_abs)
         os.replace(tmp_db, db_abs)
         opt_s = time.perf_counter() - t_opt
     except Exception:
@@ -880,6 +956,7 @@ def build_ws_uni_db(
         "mean_sections_per_note": round(sec_id / max(1, len(md_files)), 2),
         "median_sections_per_note": int(statistics.median(secs_per_note)) if secs_per_note else 0,
         "max_sections_per_note": max(secs_per_note) if secs_per_note else 0,
+        "skipped_symlinks": skipped_symlinks,
         "read_errors": read_errors,
         "total_body_chars": total_chars,
         "db_size_bytes": db_bytes,
@@ -1184,7 +1261,11 @@ def main(argv=None) -> int:
 
     args = ap.parse_args(argv)
     if args.cmd == "build":
-        meta = build_ws_uni_db(args.vault, db_path=args.db, cfg_path=args.config)
+        try:
+            meta = build_ws_uni_db(args.vault, db_path=args.db, cfg_path=args.config)
+        except (FileExistsError, IsADirectoryError, FileNotFoundError, RuntimeError) as exc:
+            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+            return 2
         print(json.dumps(meta, ensure_ascii=False, indent=2))
         return 0
     if args.cmd == "status":
