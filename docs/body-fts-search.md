@@ -13,7 +13,7 @@
 
 ## 1. 내 볼트에서 로컬 본문 DB 만들기
 
-플러그인으로 설치했다면 **macOS / Linux 터미널**에서 아래 세 줄을 칩니다(설치된 플러그인 폴더에서 대본을 찾아 실행합니다 · Windows 는 실제 기기 시험 전).
+플러그인으로 설치했다면 터미널에서 아래 세 줄을 칩니다(설치된 플러그인 폴더에서 대본을 찾아 실행합니다). 아래 명령은 Bash용입니다. Windows 네이티브 PowerShell에서는 아직 검증하지 않았습니다.
 
 ```bash
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"

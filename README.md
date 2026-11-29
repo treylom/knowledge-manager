@@ -45,7 +45,7 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 
 **결과는 어디에**: 채팅 답변에만 나와요. 이 명령은 **읽기 전용**이라 노트를 만들거나 고치지 않습니다. 답변 마지막 줄 `검색: <티어명> …` 이 어느 엔진으로 찾았는지 알려줘요.
 
-**로컬 본문 색인(선택 · 추가 설치 없음)**: 노트 본문과 소제목 절 단위로도 후보를 찾고 싶으면, Python 기본 `sqlite3` FTS5 로 자기 볼트만의 로컬 본문 색인 DB를 만들 수 있어요. 기본 위치가 볼트 바깥 로컬 캐시라서 git 에 올라가지 않습니다(`--db` 로 바꿀 때는 볼트·저장소 바깥을 고르세요). 플러그인으로 설치했다면 **macOS / Linux 터미널**에서 아래 세 줄을 칩니다(Windows 는 실제 기기 시험 전):
+**로컬 본문 색인(선택 · 추가 설치 없음)**: 노트 본문과 소제목 절 단위로도 후보를 찾고 싶으면, Python 기본 `sqlite3` FTS5 로 자기 볼트만의 로컬 본문 색인 DB를 만들 수 있어요. 기본 위치가 볼트 바깥 로컬 캐시라서 git 에 올라가지 않습니다(`--db` 로 바꿀 때는 볼트·저장소 바깥을 고르세요). 플러그인으로 설치했다면 터미널에서 아래 세 줄을 칩니다(아래 명령은 Bash용입니다. Windows 네이티브 PowerShell에서는 아직 검증하지 않았습니다):
 ```bash
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
@@ -255,7 +255,7 @@ With no flag, the command picks a mode from the shape of your question: one to t
 
 **Where the result goes**: Only into the chat reply. This command is **read-only** — it never creates or edits a note. The last line of the reply, `검색: <tier> …`, tells you which engine answered.
 
-**Local body index (optional · no extra install)**: To let `/km:search` also find candidates by full note body and H2/H3 sections, build a local SQLite FTS5 index of your vault with Python's built-in `sqlite3`. By default the database lives in a local cache folder outside your vault, so it stays out of git (if you pass `--db`, choose a path outside your vault and repository). For a plugin install, run these three lines in your macOS / Linux terminal (Windows is not yet tested on hardware):
+**Local body index (optional · no extra install)**: To let `/km:search` also find candidates by full note body and H2/H3 sections, build a local SQLite FTS5 index of your vault with Python's built-in `sqlite3`. By default the database lives in a local cache folder outside your vault, so it stays out of git (if you pass `--db`, choose a path outside your vault and repository). For a plugin install, run these three lines in your terminal (these commands are for Bash; native Windows PowerShell has not been verified yet):
 ```bash
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
