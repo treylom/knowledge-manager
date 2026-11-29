@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.18 (2026-11-30) — `/km:search` 로컬 본문 색인(SQLite FTS5) 선택 지원 및 프로젝트 설치 정합
+- 새 대본 `scripts/km_fts5_ws.py`(Python 표준 라이브러리 `sqlite3` FTS5 `unicode61` · 외부 패키지·PyTorch 불필요): 사용자 자기 볼트에서 본문 전체(`notes_fts_uni`)와 H2/H3 소제목 단위(`sections_fts_uni`) 로컬 색인 DB 를 만들고(`build`), 1:1 RRF(`k=60`)로 질의(`query`)하거나 상태(`status`)를 확인할 수 있다.
+- 개인 정보·데이터 보호: DB 파일은 기본적으로 볼트와 git 저장소 바깥 사용자 로컬 캐시 폴더에 저장하며(`.gitignore` 에 `*.db` 계열 패턴 추가), 빌드 시 볼트 밖 심볼릭 링크 파일·폴더는 건너뛰고(`O_NOFOLLOW` 포함), `--db` 대상에 일반 파일·심볼릭 링크·다른 SQLite DB 가 있으면 덮어쓰지 않고 중단한다. 임시 빌드 파일은 `tempfile.mkstemp` 로 배타 생성해 원자 교체한다.
+- `/km:search` 단계 통합(`scripts/km_cli_stage.py`): 선택 단계 `stage_fts` 를 추가했다. 기본값 `KM_BODY_FTS=auto` 는 해당 볼트용 로컬 DB 가 있을 때만 상위 10건을 조회해 최대 8건의 `[fts]` 후보를 출력한다. 발췌 `[fts-snip]` 은 기본 끔(`KM_BODY_FTS_SNIPPET=off`, `on` 지정 시 UTF-8 160바이트 이하 한 줄 출력). DB 미생성(`absent`)·끄기(`KM_BODY_FTS=off`)·DB 손상(`error`)·FTS5 미지원 시 종료코드 0 으로 기존 경로(GraphRAG → Obsidian CLI → MCP → 텍스트 검색)로 조용히 폴백하며, `VAULT_MODE=other` 의 로컬 접근 0회 규칙은 그대로 유지한다.
+- 프로젝트 설치 정합(`scripts/install-to-project.sh` · `commands/search.md`): `install-to-project.sh` 가 실행 도우미 6종(`send_kakao.py`, `km_cli_stage.py`, `km_fts5_ws.py`, `km_cli_query.py`, `km_search_guard.py`, `km_tag_map.py`)을 `.claude/scripts/` 로 함께 설치하도록 확장했고, `commands/search.md` Tier 2 대본 탐색이 `./.claude/scripts/km_cli_stage.py` 를 우선 확인하도록 맞췄다.
+- 안내 문서: 새 `docs/body-fts-search.md`, `README.md` `/km:search` 절, `.agent/skills/km-search/SKILL.md` 에 로컬 DB 빌드·질의·끄기 안내를 추가했다.
+- 시험: 새 `scripts/tests/test_km_fts5_ws_public.py`(6건 — 합성 볼트 빌드, 질의·160B 발췌, 끄기·부재·손상·빈 볼트·`other`·FTS5 미지원 폴백, 외부 심링크·`--db` 덮어쓰기·임시 파일 보호, 빈 HOME 프로젝트 설치 종단간 실행) — CI 에 추가. macOS 실측 통과(Windows 실기는 미검증, `fcntl` 미사용·URI 경로 처리만 정적 확인).
+- 사용자가 할 일: 기존 `/km:search` 는 설정 변경 없이 그대로 동작한다. 로컬 본문 색인을 쓰려면 `python3 -I -B scripts/km_fts5_ws.py build --vault "<볼트경로>"`(프로젝트 설치본은 `.claude/scripts/km_fts5_ws.py`)를 실행한다.
+- 매니페스트 1.8.17→1.8.18(.claude-plugin · .codex-plugin) · `scripts/tests/test_search_tier2_axes.sh` 버전 고정 2줄.
+
 ## 1.8.17 (2026-11-23) — `/km:search` 가 근거 노트를 필요하면 20개까지 읽게
 - 새 읽기 모드 WIDE(넓게 읽기): 답에 노트가 여럿 따로 들어가야 하는 질문에서 근거 노트를 최대 20개까지 읽는다. 들어가는 법은 셋이다 — 깃발 `--wide`·`-w` 또는 `--notes N`(1~20 으로 자름) · AUTO(전부·빠짐없이·목록·노트별 같은 전수 낱말, 요구 항목 6개 이상, 따로 짚은 대상 4개 이상) · DEEP 에서 8개를 다 읽고도 근거 없는 요구 항목이 남으면 올림.
 - 읽는 법: 4개씩 묶어 한 번에 읽고 묶음마다 빠진 항목을 다시 본다. 앞 5개는 통째로, 6번째부터는 노트당 2,500자로 읽고(`km_note_caller.sh`), 잘린 노트가 필요한 항목과 맞으면 그 절을 다시 읽는다. 링크 추적과 규칙 원본 읽기도 20 안에 센다. 후보 수(top_k)는 WIDE 에서 20.
