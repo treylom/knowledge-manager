@@ -91,7 +91,9 @@ def parse_args(argv):
     """argparse 대신 손으로 받는다 — '-' 로 시작하는 값·모르는 인자·빠진 값에도 죽지 않게."""
     keys = {"--vault-path": "vault_path", "--vault-name": "vault_name", "--cli": "cli", "--vault-mode": "vault_mode",
             "--keywords": "keywords", "--query": "query", "--target-status": "target_status",
-            "--tier1-top": "tier1_top", "--tier1-paths": "tier1_paths", "--tag-map": "tag_map", "--graphrag-state": "graphrag_state", "--tag-pick": "tag_pick", "--ext-notes": "ext_notes"}
+            "--tier1-top": "tier1_top", "--tier1-paths": "tier1_paths", "--tag-map": "tag_map",
+            "--graphrag-state": "graphrag_state", "--tag-pick": "tag_pick", "--ext-notes": "ext_notes",
+            "--body-fts": "body_fts", "--body-fts-db": "body_fts_db", "--body-fts-snippet": "body_fts_snippet"}
     a = {v: "" for v in keys.values()}
     unknown = []
     i = 0
@@ -453,6 +455,54 @@ def cli_query(q, cq):
     return re.sub(r'([^\s"]):(\s|\)|$)', r"\1\2", q)
 
 
+def stage_fts(o, a, st, fts_mod):
+    """④.5 로컬 본문 FTS5 색인(선택) — 사용자가 만든 로컬 DB가 있을 때만 실행, 끄기·부재·손상 시 조용히 폴백."""
+    raw_mode = (a.get("body_fts") or os.environ.get("KM_BODY_FTS", "auto")).strip().lower()
+    if raw_mode in ("off", "0", "false", "disabled", "no"):
+        st["fts"], st["fts_n"], st["fts_paths"] = "off", 0, []
+        o.mark("FTS_STATE=off fts_hits=0")
+        return
+    if raw_mode not in ("auto", "on", "ws_uni", "1", "true", "yes"):
+        st["fts"], st["fts_n"], st["fts_paths"] = "off", 0, []
+        o.mark("FTS_STATE=off(invalid-mode) fts_hits=0")
+        return
+    if fts_mod is None:
+        st["fts"], st["fts_n"], st["fts_paths"] = "unavailable", 0, []
+        o.mark("FTS_STATE=unavailable(no-module) fts_hits=0")
+        return
+    db_path = (a.get("body_fts_db") or os.environ.get("KM_BODY_FTS_DB", "")).strip()
+    if not db_path and a.get("vault_path"):
+        db_path = fts_mod.default_db_path(a["vault_path"])
+    if not db_path or not os.path.isfile(db_path):
+        st["fts"], st["fts_n"], st["fts_paths"] = "absent", 0, []
+        o.mark("FTS_STATE=absent fts_hits=0")
+        return
+    ok, reason, _meta = fts_mod.validate_db(db_path)
+    if not ok:
+        st["fts"], st["fts_n"], st["fts_paths"] = "error", 0, []
+        o.mark("FTS_STATE=error(%s) fts_hits=0" % reason)
+        return
+    q = (a.get("query") or a.get("keywords") or "").strip()
+    if not q:
+        st["fts"], st["fts_n"], st["fts_paths"] = "empty", 0, []
+        o.mark("FTS_STATE=empty fts_hits=0")
+        return
+    snip_raw = (a.get("body_fts_snippet") or os.environ.get("KM_BODY_FTS_SNIPPET", "on")).strip().lower()
+    show_snip = snip_raw not in ("off", "0", "false", "no")
+    hits = fts_mod.search_ws_uni(db_path, q, top_k=10, snippet_max_bytes=160)
+    paths = [h[0] for h in hits]
+    state = "ok" if hits else "empty"
+    st["fts"], st["fts_n"], st["fts_paths"] = state, len(hits), paths
+    o.mark("FTS_STATE=%s fts_hits=%d" % (state, len(hits)))
+    for note_path, _score, heading, snip in hits[:8]:
+        h_part = (" § " + heading[:60]) if heading else ""
+        o("[fts] %s%s" % (note_path, h_part))
+        if show_snip and snip:
+            o("[fts-snip] %s | %s" % (note_path, snip))
+    if len(hits) > 8:
+        o("[fts] … 외 %d건" % (len(hits) - 8))
+
+
 def stage_cli(o, a, R, st, cq):
     """⑤ CLI 검색 — 질의 = 핵심어 앞 2개(비면 원문) · 0 B(rc 0) 또는 시한 초과(남은 마감 ≥ 호출 시한)면 같은 인자로 1회 재시도."""
     kws = a["keywords"].split()
@@ -614,13 +664,13 @@ def stage_ext(o, a, R, st, cq):
 def stages_line(st, R, run):
     kd = R.kind if R else {}
     return ("KM_STAGES vault=%s struct=%s hubs=%s vs=%s tagrec=%s:%s cli=%s:%s ext=%s:%s prop=%s bl=%s ln=%s tag=%s type=%s calls=%s timeouts=%s"
-            " c_vault=%d c_search=%d c_props=%d c_bl=%d c_ln=%d c_tag=%d mode=%s retry=%d cli_try=%d vmode=%s run=%s"
+            " c_vault=%d c_search=%d c_props=%d c_bl=%d c_ln=%d c_tag=%d mode=%s retry=%d cli_try=%d vmode=%s fts=%s:%s run=%s"
             % (st.get("vault", "unknown"), "%s/3" % st["struct"] if isinstance(st.get("struct"), int) else st.get("struct", "skip"),
                st.get("hubs", "na"), st.get("vs", 0), st.get("tagrec", "skip"), st.get("tagrec_k", 0),
                st.get("cli", "skip"), st.get("cli_n", 0), st.get("ext", "skip"), st.get("ext_calls", 0),
                st.get("prop", 0), st.get("bl", 0), st.get("ln", 0), st.get("tag", 0), st.get("type", 0),
                R.calls if R else 0, R.timeouts if R else 0,
-               kd.get("vault", 0), kd.get("search", 0), kd.get("props", 0), kd.get("bl", 0), kd.get("ln", 0), kd.get("tag", 0), run, R.retry if R else 0, R.cli_try if R else 0, st.get("vmode", "model(empty)"), RUN_ID))
+               kd.get("vault", 0), kd.get("search", 0), kd.get("props", 0), kd.get("bl", 0), kd.get("ln", 0), kd.get("tag", 0), run, R.retry if R else 0, R.cli_try if R else 0, st.get("vmode", "model(empty)"), st.get("fts", "skip"), st.get("fts_n", 0), RUN_ID))
 
 
 def main(argv):
@@ -657,6 +707,7 @@ def main(argv):
                 dflt = {"vault": ("vault", "unknown", "CLI_VAULT=unknown (error)"),
                         "vs": ("vs_state", "error", "VS_STATE=error"),
                         "tagrec": ("tagrec", "error", "TAG_REC_STATE=error"),
+                        "fts": ("fts", "error", "FTS_STATE=error fts_hits=0"),
                         "cli": ("cli", "error", "CLI_STATE=error cli_hits=0 cli_q="),
                         "ext": ("ext", "error", "EXT_STATE=error ext_calls=%d EXT_SRC=none" % R.used["ext"])}.get(name)
                 if name == "struct":
@@ -668,6 +719,8 @@ def main(argv):
                 st.setdefault("cli", "error")
                 st.setdefault("cli_n", 0)
                 st.setdefault("tagrec", "error")
+                st.setdefault("fts", "error")
+                st.setdefault("fts_n", 0)
                 if name == "ext":
                     st["ext_calls"] = R.used["ext"]
 
@@ -681,18 +734,22 @@ def main(argv):
         guard("tagrec", stage_tagrec, o, a, R, st, False)
         o.mark("STRUCT_STATE=ran STRUCT_DOCS=%d/3 ROUTE_SCAN=%s VS_STATE=%s TAG_REC_STATE=%s"
           % (st["struct"], st.get("route", "unmeasured"), st.get("vs_state", "absent"), st.get("tagrec")))
+        guard("fts", stage_fts, o, a, st, load_module("km_fts5_ws"))
         guard("cli", stage_cli, o, a, R, st, cq)
         guard("ext", stage_ext, o, a, R, st, cq)
         hubs = st.get("hubs", "na")
         if a["graphrag_state"] == "ok":
             tier = "GraphRAG 서버"
+        elif st.get("fts") == "ok":
+            tier = "로컬 본문 색인(FTS5)"
         elif st["cli"] in ("ok", "empty"):
             tier = "Obsidian CLI"
         else:
             tier = "텍스트 검색"
+        fts_part = " + 본문 색인(%d건)" % st.get("fts_n", 0) if st.get("fts") == "ok" else ""
         graph = " + 그래프 확장(backlinks %d)" % st.get("bl", 0) if st.get("ext", "").startswith(("done", "partial")) else ""
-        o("끝 줄(그대로 베껴 쓰기): 검색: %s · CLI %s(%d건) + 구조 문서(%d/3 참조 · 허브 %s · VS %d줄) + 태그 추천(%s)%s"
-          % (tier, st["cli"], st["cli_n"], st["struct"], hubs if hubs != "na" else 0, st.get("vs", 0), st.get("tagrec"), graph))
+        o("끝 줄(그대로 베껴 쓰기): 검색: %s · CLI %s(%d건) + 구조 문서(%d/3 참조 · 허브 %s · VS %d줄) + 태그 추천(%s)%s%s"
+          % (tier, st["cli"], st["cli_n"], st["struct"], hubs if hubs != "na" else 0, st.get("vs", 0), st.get("tagrec"), fts_part, graph))
         if R.stopped:
             o("⚠ CLI 호출 중단(%s) — 시한 %ds · 마감 %ds · 남은 단계는 건너뜀" % (R.stopped, int(R.timeout), int(R.budget)))
     except Exception as e:  # 표지 없이 죽지 않는다

@@ -1,0 +1,319 @@
+#!/usr/bin/env python3
+"""Public KM local body FTS5 (Whole+Section unicode61) contract & fallback tests.
+
+Verifies the 3 public-release acceptance criteria:
+  (a) Build a local DB from a user's own synthetic vault (outside vault & git).
+  (b) Query examples return ranked notes + matched heading + <=160B UTF-8 snippets.
+  (c) Toggle-off, missing DB, corrupt DB, empty vault, VAULT_MODE=other, and
+      missing SQLite FTS5 all fall back cleanly with exit 0 and zero crashes.
+
+Usage:
+  python3 -I -B scripts/tests/test_km_fts5_ws_public.py
+"""
+import importlib.util
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+sys.dont_write_bytecode = True
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+FTS_SCRIPT = os.path.join(ROOT, "scripts", "km_fts5_ws.py")
+STAGE_SCRIPT = os.path.join(ROOT, "scripts", "km_cli_stage.py")
+
+
+def load_fts_mod():
+    spec = importlib.util.spec_from_file_location("km_fts5_ws_test", FTS_SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def make_synthetic_vault(base_dir: str) -> str:
+    vault = os.path.join(base_dir, "My Sample Vault")
+    os.makedirs(os.path.join(vault, "Notes", "Search"), exist_ok=True)
+    os.makedirs(os.path.join(vault, "Notes", "Agents"), exist_ok=True)
+    os.makedirs(os.path.join(vault, ".obsidian"), exist_ok=True)
+    os.makedirs(os.path.join(vault, ".git"), exist_ok=True)
+    os.makedirs(os.path.join(vault, ".trash"), exist_ok=True)
+
+    with open(os.path.join(vault, "Notes", "Search", "Hybrid-Retrieval-Guide.md"), "w", encoding="utf-8") as f:
+        f.write(
+            "---\n"
+            "title: 하이브리드 검색 가이드\n"
+            "aliases: [Hybrid Search, RRF Guide]\n"
+            "tags: [search, fts5]\n"
+            "---\n"
+            "# 하이브리드 검색 가이드\n\n"
+            "## 개요\n"
+            "로컬 마크다운 볼트에서 전문 검색과 절 단위 검색을 합치는 방법입니다.\n\n"
+            "## RRF 결합과 스니펫 절단\n"
+            "Reciprocal Rank Fusion(k=60)으로 본문 전체와 H2/H3 소제목 순위를 1:1 결합하고,\n"
+            "UTF-8 160바이트 이하 한 줄 근거 조각을 생성합니다. #검색최적화\n\n"
+            "```python\n"
+            "# 코드 블록 내부 주석은 헤딩으로 분리되면 안 됩니다\n"
+            "## fake heading inside fence\n"
+            "print('ok')\n"
+            "```\n"
+        )
+
+    with open(os.path.join(vault, "Notes", "Agents", "Prompt-Caching-Notes.md"), "w", encoding="utf-8") as f:
+        f.write(
+            "---\n"
+            "title: 프롬프트 캐시 설계\n"
+            "tags:\n"
+            "  - llm\n"
+            "  - caching\n"
+            "---\n"
+            "# 프롬프트 캐시 설계\n\n"
+            "## 지연 시간과 토큰 절감\n"
+            "시스템 프롬프트 접두어를 고정하면 반복 호출 시 cache_read 적중률이 올라갑니다.\n\n"
+            "### 운영 주의사항\n"
+            "정확한 과금 절감액은 입력·출력·캐시 단가를 분리해 계산해야 합니다.\n"
+        )
+
+    with open(os.path.join(vault, "Notes", "Empty-Note.md"), "w", encoding="utf-8") as f:
+        f.write("")
+
+    # Files in skipped directories MUST NOT be indexed
+    for skipped in (".obsidian/secret.md", ".git/ignored.md", ".trash/deleted.md"):
+        with open(os.path.join(vault, skipped), "w", encoding="utf-8") as f:
+            f.write("# SKIPPED_SENTINEL_TOKEN\nSKIPPED_SENTINEL_TOKEN\n")
+
+    return vault
+
+
+class PublicBodyFtsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = self.tmp.name
+        self.cache_dir = os.path.join(self.base, "local-cache")
+        self.vault = make_synthetic_vault(self.base)
+        self.env = {
+            "PATH": os.environ.get("PATH", ""),
+            "HOME": self.base,
+            "KM_BODY_FTS_CACHE_DIR": self.cache_dir,
+        }
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_py(self, script, args, extra_env=None):
+        env = dict(self.env)
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            [sys.executable, "-I", "-B", script] + list(args),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+
+    def test_a_build_from_user_vault_outside_vault_and_skips_hidden(self):
+        r = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        meta = json.loads(r.stdout)
+        self.assertEqual(meta["note_count"], 3)
+        self.assertGreaterEqual(meta["section_count"], 4)
+        self.assertEqual(meta["read_errors"], 0)
+        db_path = meta["db_path"]
+        self.assertTrue(os.path.isfile(db_path))
+        # DB must live inside cache_dir, strictly outside the vault
+        self.assertEqual(os.path.commonpath([os.path.realpath(self.cache_dir), os.path.realpath(db_path)]),
+                         os.path.realpath(self.cache_dir))
+        self.assertNotEqual(os.path.commonpath([os.path.realpath(self.vault), os.path.realpath(db_path)]),
+                            os.path.realpath(self.vault))
+
+        # Status subcommand reports healthy DB
+        rs = self.run_py(FTS_SCRIPT, ["status", "--vault", self.vault])
+        self.assertEqual(rs.returncode, 0, rs.stderr)
+        st = json.loads(rs.stdout)
+        self.assertTrue(st["fts5_available"])
+        self.assertTrue(st["valid"])
+        self.assertEqual(st["reason"], "ok")
+
+        # Skipped directories (.obsidian/.git/.trash) must never appear in results
+        rq = self.run_py(FTS_SCRIPT, ["query", "--vault", self.vault, "--q", "SKIPPED_SENTINEL_TOKEN"])
+        self.assertEqual(rq.returncode, 0, rq.stderr)
+        self.assertEqual(json.loads(rq.stdout)["n_hits"], 0)
+
+    def test_b_query_examples_return_ranked_notes_headings_and_160b_snippets(self):
+        rb = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault])
+        self.assertEqual(rb.returncode, 0, rb.stderr)
+
+        # Korean natural-language query with particles & endings
+        rq1 = self.run_py(
+            FTS_SCRIPT,
+            ["query", "--vault", self.vault, "--q", "UTF-8 160바이트 스니펫 절단과 RRF 결합은 어떻게 하나요?"],
+        )
+        self.assertEqual(rq1.returncode, 0, rq1.stderr)
+        d1 = json.loads(rq1.stdout)
+        self.assertGreaterEqual(d1["n_hits"], 1)
+        top_path, top_score, top_heading, top_snip = d1["hits"][0]
+        self.assertEqual(top_path, "Notes/Search/Hybrid-Retrieval-Guide.md")
+        self.assertGreater(top_score, 0.0)
+        self.assertIn("RRF 결합과 스니펫 절단", top_heading)
+        self.assertNotIn("fake heading inside fence", top_heading)
+        self.assertTrue(top_snip)
+        self.assertLessEqual(len(top_snip.encode("utf-8")), 160)
+        self.assertNotIn("\n", top_snip)
+        self.assertNotIn("\r", top_snip)
+
+        # Mixed English/Korean query in lines format
+        rq2 = self.run_py(
+            FTS_SCRIPT,
+            ["query", "--vault", self.vault, "--q", "cache_read 적중률과 과금 절감 주의사항", "--format", "lines"],
+        )
+        self.assertEqual(rq2.returncode, 0, rq2.stderr)
+        self.assertIn("[fts] Notes/Agents/Prompt-Caching-Notes.md", rq2.stdout)
+        self.assertIn("[fts-snip] Notes/Agents/Prompt-Caching-Notes.md | ", rq2.stdout)
+
+        # Stage integration emits FTS_STATE=ok, [fts], [fts-snip], and KM_STAGES fts=ok:<n>
+        rst = self.run_py(
+            STAGE_SCRIPT,
+            [
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "same",
+                "--keywords", "RRF 스니펫",
+                "--query", "RRF 결합과 스니펫 절단",
+            ],
+        )
+        self.assertEqual(rst.returncode, 0, rst.stderr)
+        self.assertEqual(rst.stderr, "")
+        self.assertIn("FTS_STATE=ok", rst.stdout)
+        self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rst.stdout)
+        self.assertIn("[fts-snip] Notes/Search/Hybrid-Retrieval-Guide.md | ", rst.stdout)
+        self.assertIn("검색: 로컬 본문 색인(FTS5)", rst.stdout)
+        last_line = rst.stdout.strip().splitlines()[-1]
+        self.assertTrue(last_line.startswith("KM_STAGES "))
+        self.assertRegex(last_line, r"\bfts=ok:[1-9]\d*\b")
+
+        # Snippet toggle off suppresses [fts-snip] while keeping [fts]
+        rst_nosnip = self.run_py(
+            STAGE_SCRIPT,
+            [
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "same",
+                "--query", "RRF 결합과 스니펫 절단",
+            ],
+            extra_env={"KM_BODY_FTS_SNIPPET": "off"},
+        )
+        self.assertEqual(rst_nosnip.returncode, 0)
+        self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rst_nosnip.stdout)
+        self.assertNotIn("[fts-snip]", rst_nosnip.stdout)
+
+    def test_c_toggle_off_missing_corrupt_empty_other_and_no_fts5_fallback_cleanly(self):
+        # 1. Missing DB (auto mode, DB not built yet) -> clean fallback, exit 0
+        r_abs = self.run_py(
+            STAGE_SCRIPT,
+            [
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "same",
+                "--query", "RRF 결합",
+            ],
+        )
+        self.assertEqual(r_abs.returncode, 0, r_abs.stderr)
+        self.assertEqual(r_abs.stderr, "")
+        self.assertIn("FTS_STATE=absent fts_hits=0", r_abs.stdout)
+        self.assertIn("fts=absent:0", r_abs.stdout.strip().splitlines()[-1])
+
+        # Build DB now, then test explicit toggle-off
+        rb = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault])
+        self.assertEqual(rb.returncode, 0, rb.stderr)
+        built_db = json.loads(rb.stdout)["db_path"]
+        r_off = self.run_py(
+            STAGE_SCRIPT,
+            [
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "same",
+                "--query", "RRF 결합",
+            ],
+            extra_env={"KM_BODY_FTS": "off"},
+        )
+        self.assertEqual(r_off.returncode, 0, r_off.stderr)
+        self.assertIn("FTS_STATE=off fts_hits=0", r_off.stdout)
+        self.assertNotIn("[fts]", r_off.stdout)
+        self.assertIn("fts=off:0", r_off.stdout.strip().splitlines()[-1])
+
+        # 2. Corrupt DB file -> clean error state, exit 0, zero crash
+        bad_db = os.path.join(self.base, "corrupt.db")
+        with open(bad_db, "wb") as f:
+            f.write(b"not a valid sqlite database file at all")
+        r_bad = self.run_py(
+            STAGE_SCRIPT,
+            [
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "same",
+                "--query", "RRF 결합",
+                "--body-fts-db", bad_db,
+            ],
+        )
+        self.assertEqual(r_bad.returncode, 0, r_bad.stderr)
+        self.assertEqual(r_bad.stderr, "")
+        self.assertIn("FTS_STATE=error(corrupt_db) fts_hits=0", r_bad.stdout)
+        self.assertIn("fts=error:0", r_bad.stdout.strip().splitlines()[-1])
+
+        # CLI query against corrupt DB exits cleanly with rc 2 + JSON error
+        rq_bad = self.run_py(FTS_SCRIPT, ["query", "--db", bad_db, "--q", "RRF"])
+        self.assertEqual(rq_bad.returncode, 2)
+        self.assertEqual(json.loads(rq_bad.stdout)["error"], "corrupt_db")
+
+        # 3. Empty vault -> builds and queries cleanly with 0 hits
+        empty_vault = os.path.join(self.base, "EmptyVault")
+        os.makedirs(empty_vault, exist_ok=True)
+        r_eb = self.run_py(FTS_SCRIPT, ["build", "--vault", empty_vault])
+        self.assertEqual(r_eb.returncode, 0, r_eb.stderr)
+        self.assertEqual(json.loads(r_eb.stdout)["note_count"], 0)
+        r_eq = self.run_py(FTS_SCRIPT, ["query", "--vault", empty_vault, "--q", "아무 질문"])
+        self.assertEqual(r_eq.returncode, 0, r_eq.stderr)
+        self.assertEqual(json.loads(r_eq.stdout)["n_hits"], 0)
+
+        # 4. VAULT_MODE=other -> zero local reads, skips FTS cleanly
+        r_other = self.run_py(
+            STAGE_SCRIPT,
+            [
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "other",
+                "--query", "RRF 결합",
+            ],
+        )
+        self.assertEqual(r_other.returncode, 0, r_other.stderr)
+        self.assertIn("STRUCT_STATE=skip(other)", r_other.stdout)
+        self.assertNotIn("[fts]", r_other.stdout)
+        self.assertIn("fts=skip:0", r_other.stdout.strip().splitlines()[-1])
+
+        # 5. Simulated missing SQLite FTS5 -> validate_db degrades cleanly
+        mod = load_fts_mod()
+        orig = mod.check_fts5_available
+        try:
+            mod.check_fts5_available = lambda: (False, "simulated no fts5")
+            ok, reason, meta = mod.validate_db(built_db)
+            self.assertFalse(ok)
+            self.assertEqual(reason, "fts5_unavailable")
+            self.assertEqual(meta, {})
+        finally:
+            mod.check_fts5_available = orig
+
+    def test_d_portability_and_zero_private_leaks(self):
+        with open(FTS_SCRIPT, "r", encoding="utf-8") as f:
+            src = f.read()
+        self.assertNotIn("import fcntl", src)
+        leak_rx = re.compile(
+            r"(/Users/|/home/|C:\\Users\\|\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+\b)"
+        )
+        self.assertIsNone(leak_rx.search(src), "Unexpected hardcoded path or private IP in public script")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

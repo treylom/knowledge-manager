@@ -42,3 +42,9 @@ __pycache__/
 
 # km-tools 로컬 실행 상태 (세션별 산출 — 공개 대상 아님)
 agent-office/km-tools/state/
+
+# 로컬 본문 FTS5 색인 DB (사용자 볼트 본문 포함 — 커밋 금지)
+*.db
+*.db-wal
+*.db-shm
+km-body-fts/
