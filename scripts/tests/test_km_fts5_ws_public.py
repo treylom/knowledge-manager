@@ -356,17 +356,27 @@ class PublicBodyFtsTests(unittest.TestCase):
         conn.execute("INSERT INTO accounts VALUES (1, 'keep-me')")
         conn.commit()
         conn.close()
-        before_bytes = open(other_db, "rb").read()
+        with open(other_db, "rb") as f:
+            before_bytes = f.read()
         r_other = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--db", other_db])
         self.assertEqual(r_other.returncode, 2)
         self.assertIn("Refusing to overwrite", json.loads(r_other.stdout)["error"])
-        self.assertEqual(open(other_db, "rb").read(), before_bytes)
+        with open(other_db, "rb") as f:
+            self.assertEqual(f.read(), before_bytes)
 
-        # 4. Rebuilding over an existing KM WS-FTS5 DB succeeds cleanly
+        # 4. Pre-existing sibling .tmp file is never deleted (mkstemp exclusive creation)
         km_db = meta["db_path"]
+        sibling_tmp = km_db + ".tmp"
+        with open(sibling_tmp, "wb") as f:
+            f.write(b"KEEP_PREEXISTING_TMP\n")
         r_rebuild = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--db", km_db])
         self.assertEqual(r_rebuild.returncode, 0, r_rebuild.stderr)
         self.assertEqual(json.loads(r_rebuild.stdout)["note_count"], 3)
+        with open(sibling_tmp, "rb") as f:
+            self.assertEqual(f.read(), b"KEEP_PREEXISTING_TMP\n")
+        # No leftover mkstemp files remain in the cache dir
+        leftovers = [fn for fn in os.listdir(os.path.dirname(km_db)) if ".tmp." in fn]
+        self.assertEqual(leftovers, [])
 
     @unittest.skipUnless(os.name == "posix", "install-to-project.sh requires bash on POSIX")
     def test_f_install_to_project_end_to_end_without_global_plugin(self):

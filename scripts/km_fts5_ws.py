@@ -33,6 +33,7 @@ import re
 import sqlite3
 import statistics
 import sys
+import tempfile
 import time
 import unicodedata
 import urllib.request
@@ -737,10 +738,15 @@ def build_ws_uni_db(
         cfg_json_str = json.dumps(DEFAULT_FROZEN_CONFIG, ensure_ascii=False)
         cfg_sha = hashlib.sha256(cfg_json_str.encode("utf-8")).hexdigest()
 
-    os.makedirs(os.path.dirname(db_abs), exist_ok=True)
-    tmp_db = f"{db_abs}.tmp.{os.getpid()}"
-    if os.path.exists(tmp_db):
-        os.remove(tmp_db)
+    db_dir = os.path.dirname(db_abs)
+    os.makedirs(db_dir, exist_ok=True)
+    tmp_fd, tmp_db = tempfile.mkstemp(
+        prefix=f".{os.path.basename(db_abs)}.tmp.",
+        suffix=".db",
+        dir=db_dir,
+    )
+    os.close(tmp_fd)
+    created_tmp = True
 
     conn = None
     try:
@@ -932,6 +938,7 @@ def build_ws_uni_db(
         conn = None
         _check_db_overwrite_safe(db_abs)
         os.replace(tmp_db, db_abs)
+        created_tmp = False
         opt_s = time.perf_counter() - t_opt
     except Exception:
         if conn is not None:
@@ -939,7 +946,7 @@ def build_ws_uni_db(
                 conn.close()
             except Exception:
                 pass
-        if os.path.exists(tmp_db):
+        if created_tmp and os.path.exists(tmp_db):
             try:
                 os.remove(tmp_db)
             except OSError:
