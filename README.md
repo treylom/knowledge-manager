@@ -50,8 +50,8 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
 if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py 를 찾지 못했습니다 — /km:km-update 로 1.8.18 이상을 받은 뒤 다시 치세요"; fi
-# 저장소 클론은 scripts/km_fts5_ws.py, 프로젝트 설치본(install-to-project.sh)은 .claude/scripts/km_fts5_ws.py 사용
 ```
+저장소를 클론했다면 `scripts/km_fts5_ws.py` 를 씁니다. `install-to-project.sh` 로 프로젝트에 설치했다면 `.claude/scripts/km_fts5_ws.py` 를 씁니다.
 만들어 두면 `/km:search` 가 본문·소제목 후보(`[fts]`)를 검색 후보에 더합니다. 발췌 한 줄(`[fts-snip]`)은 `KM_BODY_FTS_SNIPPET=on` 일 때만 나옵니다. 본문 색인에서 후보가 잡히면(GraphRAG 를 쓰지 않을 때) 답 끝 줄이 `검색: 로컬 본문 색인(FTS5) …` 로 나옵니다. 노트를 더하거나 고친 뒤에는 같은 `build` 명령을 다시 쳐야 새 내용이 반영됩니다. DB가 없거나 Claude Code 실행 전 셸에 `export KM_BODY_FTS=off` 를 두면 기존 검색 경로로 조용히 넘어갑니다. 자세한 사용법은 [docs/body-fts-search.md](docs/body-fts-search.md) 를 보세요.
 
 **자주 하는 실수**: 질문 없이 `/km:search` 만 치면 사용법만 나와요. 「vault 에서 찾지 못했습니다」가 뜨면 그 자료가 아직 없다는 뜻 — `/km:knowledge-manager` 로 먼저 넣으세요.
@@ -260,8 +260,8 @@ With no flag, the command picks a mode from the shape of your question: one to t
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
 if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py not found — run /km:km-update to install 1.8.18+ and try again"; fi
-# cloned repo: scripts/km_fts5_ws.py | project install (install-to-project.sh): .claude/scripts/km_fts5_ws.py
 ```
+Cloned repo: use `scripts/km_fts5_ws.py`. Project install (`install-to-project.sh`): use `.claude/scripts/km_fts5_ws.py`.
 Once built, `/km:search` adds body and section candidates (`[fts]` lines). One-line excerpts (`[fts-snip]`, snippet body capped at 160 UTF-8 bytes) appear only when `KM_BODY_FTS_SNIPPET=on` is set in the shell environment before starting Claude Code. When GraphRAG is not active and the local index finds hits, the reply footer reports `검색: 로컬 본문 색인(FTS5) …`. Re-run the `build` command after adding or editing notes. With no database, or with `export KM_BODY_FTS=off` set before starting Claude Code, search quietly falls back to the usual engines. Details (Korean): [docs/body-fts-search.md](docs/body-fts-search.md).
 
 **Common mistake**: Typing `/km:search` with no question only prints the usage line. If you see "no related material in the vault", the material isn't there yet — add it first with `/km:knowledge-manager`.

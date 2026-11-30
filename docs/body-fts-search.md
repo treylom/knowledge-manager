@@ -21,20 +21,24 @@ KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowled
 if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py 를 찾지 못했습니다 — /km:km-update 로 1.8.18 이상을 받은 뒤 다시 치세요"; fi
 ```
 
-저장소를 직접 클론했거나 `install-to-project.sh` 로 프로젝트에 설치했다면 아래 줄을 칩니다.
+저장소를 직접 클론했거나 `install-to-project.sh` 로 프로젝트에 설치했다면 환경에 맞는 한 줄을 칩니다.
+
+저장소 루트에서:
 
 ```bash
-# 저장소 루트에서 실행할 때
 python3 -I -B scripts/km_fts5_ws.py build --vault "/path/to/your/vault"
+```
 
-# install-to-project.sh 로 설치한 프로젝트 안에서 실행할 때
+`install-to-project.sh` 로 설치한 프로젝트 안에서:
+
+```bash
 python3 -I -B .claude/scripts/km_fts5_ws.py build --vault "/path/to/your/vault"
 ```
 
 - `--db` 를 생략하면 볼트 바깥의 로컬 캐시 폴더에 자동 저장됩니다:
   - macOS / Linux: `~/.cache/km-body-fts/<볼트이름>-<해시>.db` (`XDG_CACHE_HOME` 이 있으면 그 아래)
   - Windows: `%LOCALAPPDATA%\km-body-fts\<볼트이름>-<해시>.db` (Windows 는 아직 실제 기기 시험 전)
-  - `KM_BODY_FTS_CACHE_DIR` 를 주면 OS 와 상관없이 그 폴더에 바로 저장합니다.
+  - `KM_BODY_FTS_CACHE_DIR` 를 주면 OS 와 상관없이 그 폴더에 바로 저장합니다. 이때 `/km:search` 가 그 DB 를 찾게 하려면 Claude Code 를 켜기 전 셸에도 같은 값을 넣어 둡니다(3절 첫 문단).
 - 원하는 위치를 직접 지정하려면 `--db "/path/to/local/km-body.db"` 를 덧붙입니다(볼트·git 저장소 바깥 경로 권장). 이렇게 만든 DB 를 `/km:search` 가 쓰게 하려면 `KM_BODY_FTS_DB` 에 같은 경로를 넣고 `query`·`status` 에도 `--db` 를 붙입니다.
 - 빌드는 임시 파일에 다 만든 뒤 한 번에 바꿔 끼우므로 도중에 오류가 나도 기존 DB가 깨지지 않습니다.
 - **노트를 더하거나 고친 뒤에는 같은 `build` 명령을 다시 쳐야 새 내용이 검색됩니다**(저절로 따라가지 않습니다). 다시 만들면 기존 DB를 통째로 바꿉니다.
@@ -43,8 +47,9 @@ python3 -I -B .claude/scripts/km_fts5_ws.py build --vault "/path/to/your/vault"
 
 ```bash
 python3 -I -B "$KM_FTS" status --vault "/path/to/your/vault"
-# 또는 저장소 루트: python3 -I -B scripts/km_fts5_ws.py status --vault "/path/to/your/vault"
 ```
+
+저장소 클론이나 프로젝트 설치본에서는 이 문서의 `"$KM_FTS"` 를 `scripts/km_fts5_ws.py` 나 `.claude/scripts/km_fts5_ws.py` 로 바꿔 칩니다.
 
 ---
 
@@ -56,7 +61,6 @@ python3 -I -B "$KM_FTS" query \
   --q "프롬프트 엔지니어링 기법 비교" \
   --top-k 10 \
   --format lines
-# 또는 저장소 루트: python3 -I -B scripts/km_fts5_ws.py query --vault "/path/to/your/vault" --q "프롬프트 엔지니어링 기법 비교" --top-k 10 --format lines
 ```
 
 - 노트 전체(`notes_fts_uni`)와 H2/H3 절 단위(`sections_fts_uni`)를 각각 BM25(낱말 일치 점수)로 검색한 뒤 1:1 RRF(`k=60`, 두 순위를 합치는 방식)로 합쳐 상위 노트를 돌려줍니다.
