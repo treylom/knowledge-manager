@@ -163,7 +163,7 @@ mkdir -p "${STAGE_ROOT}/scripts"
 if [ -d "${CLAUDE_DIR}/scripts" ]; then
   cp -R "${CLAUDE_DIR}/scripts/." "${STAGE_ROOT}/scripts/"
 fi
-INSTALL_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_tag_map.py)
+INSTALL_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_tag_map.py km_tiro.py)
 SCRIPTS_EXPECTED=${#INSTALL_SCRIPTS[@]}
 SCRIPTS_PRESENT=0
 for SCR_NAME in "${INSTALL_SCRIPTS[@]}"; do

@@ -36,7 +36,7 @@ file_sha() {
 }
 
 # The expected number of files is counted from this repository, never hard-coded.
-EXPECTED_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_tag_map.py)
+EXPECTED_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_tag_map.py km_tiro.py)
 EXPECTED_TREE="$(find "${REPO_ROOT}/commands" "${REPO_ROOT}/skills" "${REPO_ROOT}/agents" -type f | wc -l | tr -d ' ')"
 EXPECTED_TOTAL=$(( EXPECTED_TREE + ${#EXPECTED_SCRIPTS[@]} + 1 ))  # + scripts + km-config.example.json
 

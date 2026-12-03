@@ -29,6 +29,7 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 | `/km:reform` | 폴더 이동·프론트매터·링크를 한꺼번에 손봐요(계획서 먼저) | `/km:reform plan` |
 | `/km:tofugraph` | 검색 엔진(GraphRAG)을 설치·점검·수리해요 | `/km:tofugraph` |
 | `/km:km-update` | 플러그인을 최신으로 받고 vault 설정을 다시 입혀요 | `/km:km-update` |
+| `/km:tiro` | 티로 회의 기록(요약·전사)을 vault 로 가져와요 — 지금 한 번 · 기간/노트 골라서 (가이드 `docs/tiro-import.md`) | `/km:tiro setup` |
 | `/km:knowledge-manager-at` | 위 정리 작업을 에이전트 9명이 나눠서 해요(tmux 필요) | `/km:knowledge-manager-at https://youtube.com/watch?v=XXX` |
 
 ## `/km:search` — vault 검색
@@ -239,6 +240,7 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 | `/km:reform` | Bulk changes to folders, frontmatter, and links (plan first) | `/km:reform plan` |
 | `/km:tofugraph` | Installs, checks, and repairs the GraphRAG search engine | `/km:tofugraph` |
 | `/km:km-update` | Pulls the latest plugin version and re-applies your vault settings | `/km:km-update` |
+| `/km:tiro` | Imports Tiro meeting records (summary + transcript) into your vault — now, or by date range / picked notes (guide in Korean: `docs/tiro-import.md`) | `/km:tiro setup` |
 | `/km:knowledge-manager-at` | The same note-making job, split across a team of 9 agents (needs tmux) | `/km:knowledge-manager-at https://youtube.com/watch?v=XXX` |
 
 ## `/km:search` — Search Your Vault
