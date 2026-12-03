@@ -65,7 +65,7 @@ API·MCP·CLI 는 티로 모든 요금제에 추가 비용 없이 들어 있다(
    - `env` — 셸 설정 파일에 `TIRO_API_KEY` 환경변수로 둔다. 수동으로만 쓸 때.
 4. **가리기** — 켜기(기본) / 끄기. 켜면 기본으로 8갈래(API 키 꼴·비밀번호 뒤 값·주민번호·카드·계좌·전화·메일·긴 숫자열)를 `[가림:…]` 으로 바꾼다. 일부만 원하면 multiSelect 로 갈래를 고르게 한다.
 
-추가로 물을 것(두 번째 AskUserQuestion, 기본값이면 건너뛰어도 됨): 참석자 이름(`count` 기본 = 인원 수만 / `names` / `off`) · 전사 넣기(`on` 기본 / `off`) · 처음 가져올 기간(기본 7일).
+추가로 물을 것(두 번째 AskUserQuestion, 기본값이면 건너뛰어도 됨): 참석자 이름(`count` 기본 = 인원 수만 · 전사 화자는 «화자 1·2…» / `names` = 참석자 명단과 티로에서 붙인 화자 이름까지 / `off` = 참석자 줄 없음 · 화자는 «화자 1·2…») · 전사 넣기(`on` 기본 / `off`) · 처음 가져올 기간(기본 7일).
 
 ### 2-3. 설정 저장
 
@@ -120,11 +120,10 @@ python3 -I -B "$T" sync
 
 ## 4. 기간·노트 골라 가져오기 (`/km:tiro pick`)
 
-AskUserQuestion 으로 방식을 고르게 한다: «최근 며칠» / «날짜 범위» / «목록에서 고르기». 아래 명령은 모두 이 찾기 줄 다음에 이어 실행한다.
+AskUserQuestion 으로 방식을 고르게 한다: «최근 며칠» / «날짜 범위» / «목록에서 고르기». 고른 방식의 명령 한 줄을 아래 찾기 줄 바로 다음 줄에 붙여 한 Bash 블록으로 실행한다.
 
 ```bash
 T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/scripts/km_tiro.py"; [ -f "$T" ] || T="$HOME/.km-tiro/bin/km_tiro.py"; [ -f "$T" ] || T="$(find "$HOME/.claude/plugins/cache" -name km_tiro.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
-python3 -I -B "$T" list --days 30
 ```
 
 - 최근 며칠: `python3 -I -B "$T" pull --days <N>`

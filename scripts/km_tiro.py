@@ -881,7 +881,8 @@ def main(argv=None) -> int:
     s.add_argument("--workspace")
     s.add_argument("--redact", choices=["on", "off"])
     s.add_argument("--redact-rules", dest="redact_rules")
-    s.add_argument("--participants", choices=["count", "names", "off"])
+    s.add_argument("--participants", choices=["count", "names", "off"],
+                   help="count=인원 수만 · names=참석자 명단과 화자 이름 · off=안 적음 (count·off 는 전사 화자를 «화자 1·2…»로)")
     s.add_argument("--transcript", choices=["on", "off"])
     s.add_argument("--summary-locale", dest="summary_locale")
     s.add_argument("--default-days", dest="default_days", type=int)
