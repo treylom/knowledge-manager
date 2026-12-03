@@ -445,11 +445,18 @@ try:
             check("cron-schedule-rejects %d" % bad, False)
         except km.ConfigError:
             check("cron-schedule-rejects %d" % bad, True)
-    cur = "0 1 * * * echo other\n*/5 * * * * old # km-tiro:t1\n"
-    new = km.cron_edit(cur, "t1", "*/30 * * * * new # km-tiro:t1")
-    check("cron-edit-replace-keeps-others", "echo other" in new and "new # km-tiro:t1" in new and "old" not in new)
-    check("cron-edit-remove", km.cron_edit(new, "t1", None) == "0 1 * * * echo other\n")
-    check("cron-edit-other-label-untouched", "old # km-tiro:t1" in km.cron_edit(cur, "t2", None))
+    H1, H2 = _P("/opt/h1"), _P("/opt/h2")
+    m1 = km.cron_mark("t1", H1)
+    cur = "0 1 * * * echo other\n*/5 * * * * old " + m1 + "\n"
+    new = km.cron_edit(cur, "t1", H1, "*/30 * * * * new " + m1)
+    check("cron-edit-replace-keeps-others", "echo other" in new and ("new " + m1) in new and "old" not in new)
+    check("cron-edit-remove", km.cron_edit(new, "t1", H1, None) == "0 1 * * * echo other\n")
+    check("cron-edit-other-label-untouched", ("old " + m1) in km.cron_edit(cur, "t2", H1, None))
+    # 보안 판정 3: 다른 설치 자리의 같은 이름 줄 · 해시 없는 옛 꼴 줄은 손대지 않음
+    check("cron-mark-per-home", km.cron_mark("t1", H1) != km.cron_mark("t1", H2) and km.cron_mark("t1", H1).startswith("# km-tiro:t1:"))
+    check("cron-edit-other-home-untouched", ("old " + m1) in km.cron_edit(cur, "t1", H2, None) and not km.cron_has(cur, "t1", H2))
+    oldform = "*/5 * * * * /x/km_tiro.py sync # km-tiro:t1\n"
+    check("cron-old-form-not-ours", not km.cron_has(oldform, "t1", H1) and km.cron_edit(oldform, "t1", H1, None) == oldform)
     sp = _P(TMP) / "with space" / ".km-tiro"
     check("cron-line-quotes", ("'%s'" % sp) in km.cron_line("t1", "/usr/bin/python3", sp, 30))
     import plistlib as _pl
@@ -470,9 +477,11 @@ try:
         check("schtasks-rejects-custom-home", True)
     svc2, _ = km.systemd_units("km-tiro-t", "/usr/bin/python3", _P("/opt/a%u b/$HOME/.km-tiro"), 30)
     check("systemd-escapes-percent-dollar", "a%%u b/$$HOME" in svc2.split("ExecStart=")[1] and "KM_TIRO_HOME=/opt/a%%u b/$HOME" in svc2)
-    check("cron-edit-keeps-formfeed-line", km.cron_edit("0 1 * * * echo a\x0cb\n", "t1", None) == "0 1 * * * echo a\x0cb\n")
-    check("cron-has-exact-label", not km.cron_has("*/5 * * * * x # km-tiro:km-tiro-sync2\n", "km-tiro-sync")
-          and km.cron_has("*/5 * * * * x # km-tiro:km-tiro-sync\n", "km-tiro-sync"))
+    check("cron-edit-keeps-formfeed-line", km.cron_edit("0 1 * * * echo a\x0cb\n", "t1", H1, None) == "0 1 * * * echo a\x0cb\n")
+    check("cron-has-exact-label", not km.cron_has("*/5 * * * * x %s\n" % km.cron_mark("km-tiro-sync2", H1), "km-tiro-sync", H1)
+          and km.cron_has("*/5 * * * * x %s\n" % km.cron_mark("km-tiro-sync", H1), "km-tiro-sync", H1))
+    # 보안 판정 1-①: 윈도 덮어쓰기(/F)는 우리 작업이라고 확인했을 때만
+    check("schtasks-no-force-by-default", "/F" not in a30 and "/F" in km.schtasks_create_args("km-tiro-t", "pythonw.exe", dh, 30, replace=True))
     for plat, bad in (("mac", "com.apple.evil"), ("linux-systemd", "foo-sync"), ("windows", "Microsoft-x"), ("linux-cron", "km-tiro-")):
         try:
             km.auto_label(plat, bad)
@@ -515,16 +524,18 @@ try:
         os.makedirs(FB)
         os.makedirs(FD)
         stubs = {
-            "launchctl": 'case "$1" in\n bootstrap) [ -f "$KM_FAKE_DIR/boot-fail" ] && { echo "Bootstrap failed: 5" >&2; exit 5; }; touch "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
-                         ' load) [ -f "$KM_FAKE_DIR/boot-fail" ] && exit 5; touch "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
+            "launchctl": 'case "$1" in\n bootstrap) [ -f "$KM_FAKE_DIR/boot-fail" ] && { echo "Bootstrap failed: 5" >&2; exit 5; }; cp "$3" "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
+                         ' load) [ -f "$KM_FAKE_DIR/boot-fail" ] && exit 5; cp "$3" "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
                          ' bootout) rm -f "$KM_FAKE_DIR/mac-${2##*/}";;\n'
-                         ' list) [ -f "$KM_FAKE_DIR/mac-$2" ] && { echo \'{ "LastExitStatus" = 0; }\'; exit 0; }; exit 113;;\n'
+                         ' list) [ -f "$KM_FAKE_DIR/mac-$2" ] && { echo \'{ "LastExitStatus" = 0; }\'; cat "$KM_FAKE_DIR/mac-$2"; exit 0; }; exit 113;;\n'
                          'esac\n',
             "crontab": '[ "$1" = "-l" ] && [ -f "$KM_FAKE_DIR/cron-fail" ] && { echo "crontab: Permission denied" >&2; exit 2; }\n'
+                       'if [ "$1" = "-l" ] && [ -f "$KM_FAKE_DIR/cron-race" ]; then rm -f "$KM_FAKE_DIR/cron-race"; cat "$KM_FAKE_DIR/cron"; echo "0 2 * * * added-by-other" >> "$KM_FAKE_DIR/cron"; exit 0; fi\n'
                        'if [ "$1" = "-l" ]; then [ -f "$KM_FAKE_DIR/cron" ] && { cat "$KM_FAKE_DIR/cron"; exit 0; }; echo "no crontab" >&2; exit 1; fi\n'
                        'if [ "$1" = "-" ]; then cat > "$KM_FAKE_DIR/cron"; fi\n',
             "systemctl": 'u="$3"; case "$2" in\n is-active) [ -f "$KM_FAKE_DIR/sd-$u" ] && { echo active; exit 0; }; echo inactive; exit 3;;\n'
-                         ' enable) touch "$KM_FAKE_DIR/sd-$4";;\n disable) rm -f "$KM_FAKE_DIR/sd-$4";;\nesac\n',
+                         ' enable) touch "$KM_FAKE_DIR/sd-$4";;\n disable) rm -f "$KM_FAKE_DIR/sd-$4";;\n'
+                         ' show) [ -f "$KM_FAKE_DIR/sd-frag-$6" ] && cat "$KM_FAKE_DIR/sd-frag-$6"; exit 0;;\nesac\n',
         }
         for name, body in stubs.items():
             pth = os.path.join(FB, name)
@@ -613,9 +624,16 @@ try:
         rc, out = run("auto", "off", "--platform", "mac", "--label", "com.km-tiro.foreign", env_extra=FENV, key=None)
         rc2, out2 = run("auto", "on", "--platform", "mac", "--label", "com.km-tiro.foreign", env_extra=FENV, key=None)
         check("foreign-plist-untouched", rc == 2 and rc2 == 2 and open(fp, "rb").read() == fbytes, (out + out2).strip()[:100])
+        # 최상위가 dict 가 아닌 plist · EnvironmentVariables 가 문자열인 plist 도 «남의 것»으로 거절(예외 0)
+        for fb in (b'<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><string>someone else</string></plist>\n',
+                   _pl.dumps({"Label": "com.km-tiro.foreign", "ProgramArguments": ["/x/km_tiro.py"], "EnvironmentVariables": "KM_TIRO_HOME"})):
+            open(fp, "wb").write(fb)
+            rc, out = run("auto", "off", "--platform", "mac", "--label", "com.km-tiro.foreign", env_extra=FENV, key=None)
+            check("foreign-odd-plist-refused %d" % len(fb), rc == 2 and "km-tiro 가 만든 것이 아니라" in out
+                  and "Traceback" not in out and open(fp, "rb").read() == fb, out.strip()[:100])
         os.remove(fp)
         cron_path = os.path.join(FD, "cron")
-        foreign_cron = "0 1 * * * echo other\n*/5 * * * * evil # km-tiro:km-tiro-sync\n"
+        foreign_cron = "0 1 * * * echo other\n*/5 * * * * evil %s\n" % km.cron_mark("km-tiro-sync", _P(HOME))
         open(cron_path, "w").write(foreign_cron)
         rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
         rc2, out2 = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
@@ -626,6 +644,95 @@ try:
         rc, out = run("auto", "on", "--platform", "linux-systemd", env_extra=FENV, key=None)
         check("foreign-systemd-unit-untouched", rc == 2 and open(ftimer).read() == "[Timer]\nOnCalendar=daily\n", out.strip()[:100])
         os.remove(ftimer)
+
+        # ── 보안 판정 1-①: 다른 자리에서 이미 올라가 있는 같은 이름 · 다른 자리 unit · 링크 ──
+        ghost = os.path.join(FD, "mac-com.km-tiro.ghost")
+        open(ghost, "w").write('"ProgramArguments" = ( "/bin/echo"; "hi"; );\n')
+        rc, out = run("auto", "on", "--platform", "mac", "--label", "com.km-tiro.ghost", env_extra=FENV, key=None)
+        rc2, out2 = run("auto", "off", "--platform", "mac", "--label", "com.km-tiro.ghost", env_extra=FENV, key=None)
+        check("foreign-loaded-launchd-untouched", rc == 2 and rc2 == 2 and os.path.exists(ghost)
+              and not os.path.exists(os.path.join(TMP, "Library", "LaunchAgents", "com.km-tiro.ghost.plist")), (out + out2).strip()[:100])
+        os.remove(ghost)
+        frag = os.path.join(FD, "sd-frag-km-tiro-sync.timer")
+        open(frag, "w").write("/etc/systemd/user/km-tiro-sync.timer\n")
+        n_dis = calls().count("disable --now km-tiro-sync.timer")
+        rc, out = run("auto", "on", "--platform", "linux-systemd", env_extra=FENV, key=None)
+        rc2, out2 = run("auto", "off", "--platform", "linux-systemd", env_extra=FENV, key=None)
+        check("foreign-systemd-elsewhere-untouched", rc == 2 and rc2 == 2 and not os.path.exists(os.path.join(unit_dir, "km-tiro-sync.timer"))
+              and calls().count("disable --now km-tiro-sync.timer") == n_dis, (out + out2).strip()[:100])
+        os.remove(frag)
+        lnk = os.path.join(TMP, "Library", "LaunchAgents", "com.km-tiro.lnk.plist")
+        lnk_target = os.path.join(TMP, "lnk-target.plist")
+        os.symlink(lnk_target, lnk)
+        rc, out = run("auto", "on", "--platform", "mac", "--label", "com.km-tiro.lnk", env_extra=FENV, key=None)
+        check("sched-file-link-refused", rc == 2 and os.path.islink(lnk) and not os.path.exists(lnk_target), out.strip()[:100])
+        os.remove(lnk)
+        # 두 겹 따로: (가) 쓰기 함수 자체가 링크를 따라 쓰지 않음 (나) 우리 것처럼 보이는 파일로 가는 링크도 손대지 않음
+        wl = os.path.join(TMP, "wlink.plist")
+        wt = os.path.join(TMP, "wlink-target.plist")
+        os.symlink(wt, wl)
+        try:
+            km._write_sched_file(_P(wl), b"x")
+            check("write-sched-file-no-follow", False)
+        except km.ConfigError:
+            check("write-sched-file-no-follow", os.path.islink(wl) and not os.path.exists(wt))
+        os.remove(wl)
+        ours_t = os.path.join(TMP, "ours-target.plist")
+        open(ours_t, "wb").write(km.launchd_plist("com.km-tiro.lnk", "/usr/bin/python3", _P(HOME), 60))
+        ours_b = open(ours_t, "rb").read()
+        os.symlink(ours_t, lnk)
+        rc, out = run("auto", "on", "--platform", "mac", "--label", "com.km-tiro.lnk", env_extra=FENV, key=None)
+        check("sched-link-to-ours-refused", rc == 2 and os.path.islink(lnk) and open(ours_t, "rb").read() == ours_b
+              and not any("bootout" in l and "com.km-tiro.lnk" in l for l in calls().splitlines()), out.strip()[:100])
+        os.remove(lnk)
+
+        # ── 보안 판정 1-②: 다시 켜다 실패하면 원래 있던 우리 파일은 원래대로 ──
+        rc, out = run("auto", "on", "--platform", "mac", "--every", "30", env_extra=FENV, key=None)
+        keep = open(plist, "rb").read()
+        open(os.path.join(FD, "boot-fail"), "w").close()
+        rc, out = run("auto", "on", "--platform", "mac", "--every", "60", env_extra=FENV, key=None)
+        os.remove(os.path.join(FD, "boot-fail"))
+        check("auto-on-fail-keeps-old-plist", rc == 2 and os.path.exists(plist) and open(plist, "rb").read() == keep
+              and os.path.exists(os.path.join(HOME, "auto.json")), out.strip()[:100])
+        rc, out = run("auto", "off", "--platform", "mac", env_extra=FENV, key=None)
+        check("auto-off-after-kept", rc == 0 and not os.path.exists(plist), out.strip()[:100])
+        svc_p = os.path.join(unit_dir, "km-tiro-sync.service")
+        rc, out = run("auto", "on", "--platform", "linux-systemd", "--every", "120", env_extra=FENV, key=None)
+        keep_t, keep_s = open(ftimer, "rb").read(), open(svc_p, "rb").read()
+        sd_fail = os.path.join(FB, "systemctl")
+        sd_body = open(sd_fail).read()
+        open(sd_fail, "w").write(sd_body.replace(' restart)', ' restart) exit 9;;\n xrestart)') if ' restart)' in sd_body
+                                 else sd_body.replace("esac", " restart) exit 9;;\nesac"))
+        rc, out = run("auto", "on", "--platform", "linux-systemd", "--every", "60", env_extra=FENV, key=None)
+        open(sd_fail, "w").write(sd_body)
+        check("systemd-fail-keeps-old-units", rc == 2 and open(ftimer, "rb").read() == keep_t and open(svc_p, "rb").read() == keep_s, out.strip()[:100])
+        rc, out = run("auto", "off", "--platform", "linux-systemd", env_extra=FENV, key=None)
+
+        # ── 보안 판정 2: 읽은 뒤 crontab 이 바뀌면 쓰지 않음(켜기·끄기) ──
+        open(cron_path, "w").write("0 1 * * * echo other\n")
+        open(os.path.join(FD, "cron-race"), "w").close()
+        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
+        cron = open(cron_path).read()
+        check("cron-race-on-refused", rc == 2 and "다른 곳에서 crontab" in out and cron == "0 1 * * * echo other\n0 2 * * * added-by-other\n", repr(cron)[:120])
+        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
+        open(os.path.join(FD, "cron-race"), "w").close()
+        rc2, out2 = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
+        cron = open(cron_path).read()
+        check("cron-race-off-refused", rc == 0 and rc2 == 2 and "km_tiro.py" in cron and cron.count("added-by-other") == 2, out2.strip()[:80] + " | " + repr(cron)[-80:])
+        rc, out = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
+        check("cron-off-after-race", rc == 0 and "km_tiro.py" not in open(cron_path).read())
+
+        # ── 보안 판정 3: 다른 설치 자리의 같은 이름 줄 · 옛 꼴 줄은 켜고 꺼도 그대로 ──
+        other = "*/5 * * * * KM_TIRO_HOME=/opt/other /usr/bin/python3 /opt/other/bin/km_tiro.py sync %s\n" % km.cron_mark("km-tiro-sync", _P("/opt/other"))
+        oldf = "*/7 * * * * /usr/bin/python3 /opt/old/km_tiro.py sync # km-tiro:km-tiro-sync\n"
+        open(cron_path, "w").write("0 1 * * * echo other\n" + other + oldf)
+        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
+        mid = open(cron_path).read()
+        rc2, out2 = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
+        after = open(cron_path).read()
+        check("cron-other-home-line-untouched", rc == 0 and rc2 == 0 and other in mid and oldf in mid and mid.count("km_tiro.py") == 3
+              and after == "0 1 * * * echo other\n" + other + oldf, repr(after)[:160])
+        open(cron_path, "w").write("0 1 * * * echo other\n")
 
     # ── 겹침 막기 ──
     lockp = os.path.join(HOME, "sync.lock")

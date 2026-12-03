@@ -140,7 +140,7 @@ python3 ~/.km-tiro/bin/km_tiro.py auto off               # 끄고 예약 파일�
 |---|---|---|---|
 | macOS | launchd | `~/Library/LaunchAgents/com.km-tiro.sync.plist` | 켠 즉시 한 번 돌고 그 뒤 간격마다 · 잠자기 중 놓친 차례는 깨어날 때 한 번 |
 | 리눅스 | systemd 사용자 타이머(있으면) | `~/.config/systemd/user/km-tiro-sync.service` · `.timer` | 로그아웃 뒤에도 돌리려면 `loginctl enable-linger $USER` |
-| 리눅스 | cron(`--platform linux-cron`) | crontab 에 `# km-tiro:km-tiro-sync` 표시가 붙은 한 줄 | 간격 = 60을 나누는 분(5·10·15·20·30) 또는 24를 나누는 시간 · 다른 crontab 줄은 건드리지 않음 |
+| 리눅스 | cron(`--platform linux-cron`) | crontab 에 `# km-tiro:km-tiro-sync:<설치 자리 지문 8자>` 표시가 붙은 한 줄 | 간격 = 60을 나누는 분(5·10·15·20·30) 또는 24를 나누는 시간 · 다른 crontab 줄(다른 설치 자리의 같은 이름 줄 포함)은 건드리지 않음 · 읽은 뒤 다른 곳에서 crontab 이 바뀌면 쓰지 않고 멈춤 |
 | 윈도 | 작업 스케줄러 | 작업 이름 `km-tiro-sync` | 기본 자리(`사용자 폴더\.km-tiro`)만 지원 · 검은 창이 안 뜨게 `pythonw` 를 씀 |
 
 - 손으로 넣고 싶으면 `auto print`(등록 없이 내용만 보기)로 예약 파일 내용과 켜기·끄기 명령을 볼 수 있습니다. 예: `python3 ~/.km-tiro/bin/km_tiro.py auto print --platform linux-cron --every 30`

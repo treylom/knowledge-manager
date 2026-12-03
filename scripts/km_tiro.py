@@ -806,9 +806,12 @@ def plist_is_ours(path: Path) -> bool:
         d = plistlib.loads(path.read_bytes())
     except Exception:
         return False
+    if not isinstance(d, dict):
+        return False
     args = d.get("ProgramArguments") or []
+    env = d.get("EnvironmentVariables") or {}
     return (isinstance(args, list) and any(isinstance(x, str) and x.endswith("km_tiro.py") for x in args)
-            and "KM_TIRO_HOME" in (d.get("EnvironmentVariables") or {}))
+            and isinstance(env, dict) and "KM_TIRO_HOME" in env)
 
 
 def unit_is_ours(path: Path) -> bool:
@@ -819,21 +822,41 @@ def unit_is_ours(path: Path) -> bool:
     return KM_MARK in t and (path.suffix != ".service" or "km_tiro.py" in t)
 
 
-def cron_foreign(text: str, label: str) -> bool:
+def cron_mark(label: str, home: Path) -> str:
+    """cron 줄 끝 표시 = 이름 + 설치 자리(KM_TIRO_HOME) 지문 8자. 다른 자리의 같은 이름 줄은 남의 줄로 본다.
+    해시 없는 옛 꼴(«# km-tiro:<이름>»)은 이 판 전 배포가 없어 받지 않는다 — 남의 줄처럼 그대로 둔다."""
+    h = hashlib.sha256(os.path.abspath(str(home)).encode("utf-8")).hexdigest()[:8]
+    return "# km-tiro:%s:%s" % (label, h)
+
+
+def cron_foreign(text: str, label: str, home: Path) -> bool:
     """우리 표시가 붙었는데 km_tiro.py 실행 줄이 아닌 줄이 있으면 남의 줄로 본다."""
-    mark = "# km-tiro:" + label
+    mark = cron_mark(label, home)
     return any(l.rstrip().endswith(mark) and "km_tiro.py" not in l for l in _cron_lines(text))
 
 
 def _guard_ours(platform: str, label: str, home: Path) -> None:
     """지우거나 덮기 전: 그 자리에 있는 것이 우리가 만든 것인지 본다. 아니면 손대지 않고 멈춘다."""
     p = auto_paths(home, label)
-    if platform == "mac" and Path(p["plist"]).exists() and not plist_is_ours(Path(p["plist"])):
-        raise ConfigError("같은 이름의 예약 파일이 있지만 km-tiro 가 만든 것이 아니라 손대지 않았습니다: %s" % p["plist"])
+    files = {"mac": [p["plist"]], "linux-systemd": [p["service"], p["timer"]]}.get(platform, [])
+    for f in files:
+        if os.path.islink(f):
+            raise ConfigError("예약 파일 자리가 링크라서 손대지 않았습니다: %s" % f)
+    if platform == "mac":
+        if Path(p["plist"]).exists() and not plist_is_ours(Path(p["plist"])):
+            raise ConfigError("같은 이름의 예약 파일이 있지만 km-tiro 가 만든 것이 아니라 손대지 않았습니다: %s" % p["plist"])
+        rc, out = _run(["launchctl", "list", label])          # 다른 자리 plist 로 이미 올라가 있는 같은 이름
+        if rc == 0 and "km_tiro.py" not in out:
+            raise ConfigError("같은 이름(%s)으로 이미 올라가 있는 예약이 km-tiro 가 만든 것이 아니라 손대지 않았습니다." % label)
     if platform == "linux-systemd":
         for f in (p["service"], p["timer"]):
             if Path(f).exists() and not unit_is_ours(Path(f)):
                 raise ConfigError("같은 이름의 systemd 파일이 있지만 km-tiro 가 만든 것이 아니라 손대지 않았습니다: %s" % f)
+        for unit, mine in ((label + ".timer", p["timer"]), (label + ".service", p["service"])):
+            rc, out = _run(["systemctl", "--user", "show", "-p", "FragmentPath", "--value", unit])
+            frag = out.strip() if rc == 0 else ""
+            if frag and os.path.abspath(frag) != os.path.abspath(mine):
+                raise ConfigError("같은 이름의 systemd 단위가 다른 자리(%s)에 있어 손대지 않았습니다." % frag)
     if platform == "windows":
         rc, out = _run(["schtasks", "/Query", "/TN", label, "/XML"])
         if rc == 0 and "km_tiro.py" not in out:
@@ -872,9 +895,9 @@ def cron_line(label: str, py: str, home: Path, minutes: int) -> str:
     for v in (p["out"], p["err"]):
         if "%" in v or "\n" in v:
             raise ConfigError("cron 줄에 쓸 수 없는 글자(%·줄바꿈)가 경로에 있습니다: " + v)
-    return "%s KM_TIRO_HOME=%s %s -I -B %s sync --scheduled >> %s 2>> %s # km-tiro:%s" % (
+    return "%s KM_TIRO_HOME=%s %s -I -B %s sync --scheduled >> %s 2>> %s %s" % (
         cron_schedule(minutes), shlex.quote(str(home)), shlex.quote(py), shlex.quote(p["script"]),
-        shlex.quote(p["out"]), shlex.quote(p["err"]), label)
+        shlex.quote(p["out"]), shlex.quote(p["err"]), cron_mark(label, home))
 
 
 def _cron_lines(text: str) -> list:
@@ -884,14 +907,14 @@ def _cron_lines(text: str) -> list:
     return lines
 
 
-def cron_has(text: str, label: str) -> bool:
-    mark = "# km-tiro:" + label
+def cron_has(text: str, label: str, home: Path) -> bool:
+    mark = cron_mark(label, home)
     return any(l.rstrip().endswith(mark) for l in _cron_lines(text))
 
 
-def cron_edit(current: str, label: str, line: str | None) -> str:
-    """기존 crontab 글에서 이 예약 줄만 빼고(line 이 있으면 끝에 새로 붙여) 돌려준다. 다른 줄은 그대로."""
-    mark = "# km-tiro:" + label
+def cron_edit(current: str, label: str, home: Path, line: str | None) -> str:
+    """기존 crontab 글에서 이 설치의 이 예약 줄만 빼고(line 이 있으면 끝에 새로 붙여) 돌려준다. 다른 줄은 그대로."""
+    mark = cron_mark(label, home)
     keep = [l for l in _cron_lines(current) if not l.rstrip().endswith(mark)]
     if line:
         keep.append(line)
@@ -908,6 +931,33 @@ def _crontab_read() -> str:
     if rc == 1 and "no crontab" in out.lower():
         return ""
     raise ConfigError("지금 crontab 을 읽지 못해 손대지 않았습니다(코드 %d): %s" % (rc, out.strip()[:200]))
+
+
+def _crontab_write(seen: str, new: str, what: str) -> None:
+    """읽은 뒤 다른 곳에서 crontab 이 바뀌었으면 쓰지 않는다(그 사이 들어온 남의 줄을 잃지 않게)."""
+    if _crontab_read() != seen:
+        raise ConfigError("다른 곳에서 crontab 을 바꾸는 중이라 손대지 않았습니다 — 잠시 뒤 다시 실행하세요.")
+    rc, out = _run(["crontab", "-"], stdin=new)
+    if rc != 0:
+        raise ConfigError(what + out.strip()[:300])
+
+
+def _write_sched_file(path: Path, data: bytes) -> None:
+    """예약 파일 쓰기: 링크면 거절 · 임시 파일(O_EXCL|O_NOFOLLOW)에 쓰고 이름 바꾸기 — 링크 너머 파일을 자르지 않는다."""
+    if os.path.islink(str(path)):
+        raise ConfigError("예약 파일 자리가 링크라서 쓰지 않았습니다: %s" % path)
+    tmp = path.with_name(".%s.km-tiro-%d.tmp" % (path.name, os.getpid()))
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o644)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(str(tmp), str(path))
+    except BaseException:
+        try:
+            os.unlink(str(tmp))
+        except OSError:
+            pass
+        raise
 
 
 def _sd_quote(v: str, exec_line: bool = False) -> str:
@@ -936,7 +986,7 @@ def systemd_units(label: str, py: str, home: Path, minutes: int) -> tuple:
     return service, timer
 
 
-def schtasks_create_args(label: str, py: str, home: Path, minutes: int) -> list:
+def schtasks_create_args(label: str, py: str, home: Path, minutes: int, replace: bool = False) -> list:
     p = auto_paths(home, label)
     if str(home) != str(Path.home() / ".km-tiro"):
         raise ConfigError("윈도 작업 스케줄러는 환경변수를 넘기지 못해 기본 자리(사용자 폴더\\.km-tiro)만 씁니다. KM_TIRO_HOME 을 지우고 다시 세팅하세요.")
@@ -944,7 +994,8 @@ def schtasks_create_args(label: str, py: str, home: Path, minutes: int) -> list:
     if len(tr) > 261:
         raise ConfigError("작업 스케줄러 명령이 261자를 넘습니다(파이썬·사용자 폴더 경로가 김). 직접 등록 방법은 안내 문서를 보세요.")
     sched = ["/SC", "MINUTE", "/MO", str(minutes)] if minutes < 1440 else ["/SC", "DAILY"]
-    return ["schtasks", "/Create", "/F", "/TN", label] + sched + ["/TR", tr]
+    force = ["/F"] if replace else []          # 덮어쓰기(/F)는 우리 작업이라고 확인했을 때만
+    return ["schtasks", "/Create"] + force + ["/TN", label] + sched + ["/TR", tr]
 
 
 def _run(cmd: list, stdin: str | None = None) -> tuple:
@@ -961,7 +1012,7 @@ def _gui() -> str:
     return "gui/%d" % os.getuid()
 
 
-def auto_is_on(platform: str, label: str) -> tuple:
+def auto_is_on(platform: str, label: str, home: Path) -> tuple:
     """(켜짐 여부, 덧붙일 말) — 컴퓨터에 지금 등록돼 있는지 직접 묻는다."""
     if platform == "mac":
         rc, out = _run(["launchctl", "list", label])
@@ -971,7 +1022,7 @@ def auto_is_on(platform: str, label: str) -> tuple:
         return True, ("마지막 종료 코드 %s" % m.group(1)) if m else ""
     if platform == "linux-cron":
         rc, out = _run(["crontab", "-l"])
-        return (rc == 0 and cron_has(out, label)), ""
+        return (rc == 0 and cron_has(out, label, home)), ""
     if platform == "linux-systemd":
         rc, out = _run(["systemctl", "--user", "is-active", label + ".timer"])
         return rc == 0, out.strip()
@@ -982,18 +1033,39 @@ def auto_is_on(platform: str, label: str) -> tuple:
 def auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -> list:
     """등록하다 실패하면 이번에 만든 것을 거둬들이고 오류를 올린다."""
     _guard_ours(platform, label, home)          # 남의 것이면 되돌림도 하지 않고 바로 멈춤
-    if platform == "linux-cron":
-        cur = _crontab_read()
-        if cron_foreign(cur, label):
-            raise ConfigError("crontab 에 같은 표시(# km-tiro:%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % label)
+    p = auto_paths(home, label)
+    files = {"mac": [p["plist"]], "linux-systemd": [p["service"], p["timer"]]}.get(platform, [])
+    before = {f: (Path(f).read_bytes() if Path(f).is_file() else None) for f in files}
+    was_on = auto_is_on(platform, label, home)[0] if files else False
     try:
         return _auto_install(platform, label, py, home, minutes)
     except ConfigError:
-        try:
-            auto_remove(platform, label, home)
-        except (ConfigError, OSError):
-            pass
+        _rollback(platform, label, p, before, was_on)
         raise
+
+
+def _rollback(platform: str, label: str, p: dict, before: dict, was_on: bool) -> None:
+    """설치 실패 뒤: 이번에 새로 만든 파일만 지우고, 원래 있던 (우리) 파일은 원래 바이트로 되돌린다.
+    cron·윈도는 마지막 쓰기 한 번이 실패한 것이라 바뀐 것이 없다."""
+    if platform == "mac":
+        _run(["launchctl", "bootout", "%s/%s" % (_gui(), label)])
+    elif platform == "linux-systemd" and not was_on:
+        _run(["systemctl", "--user", "disable", "--now", label + ".timer"])
+    for f, old in before.items():
+        try:
+            if old is None:
+                if Path(f).exists() and not os.path.islink(f):
+                    Path(f).unlink()
+            else:
+                _write_sched_file(Path(f), old)
+        except (OSError, ConfigError):
+            pass
+    if platform == "linux-systemd":
+        _run(["systemctl", "--user", "daemon-reload"])
+        if was_on:
+            _run(["systemctl", "--user", "restart", label + ".timer"])
+    elif platform == "mac" and was_on and before.get(p["plist"]) is not None:
+        _run(["launchctl", "bootstrap", _gui(), p["plist"]])
 
 
 def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -> list:
@@ -1009,7 +1081,7 @@ def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) 
         dst = Path(p["plist"])
         dst.parent.mkdir(parents=True, exist_ok=True)
         _run(["launchctl", "bootout", "%s/%s" % (_gui(), label)])
-        dst.write_bytes(launchd_plist(label, py, home, minutes))
+        _write_sched_file(dst, launchd_plist(label, py, home, minutes))
         made.append(str(dst))
         rc, out = _run(["launchctl", "bootstrap", _gui(), str(dst)])
         if rc != 0:
@@ -1018,17 +1090,15 @@ def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) 
             raise ConfigError("launchd 등록 실패: " + out.strip()[:300])
     elif platform == "linux-cron":
         cur = _crontab_read()
-        if cron_foreign(cur, label):
-            raise ConfigError("crontab 에 같은 표시(# km-tiro:%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % label)
-        rc, out = _run(["crontab", "-"], stdin=cron_edit(cur, label, cron_line(label, py, home, minutes)))
-        if rc != 0:
-            raise ConfigError("crontab 등록 실패: " + out.strip()[:300])
-        made.append("crontab 줄 «# km-tiro:%s»" % label)
+        if cron_foreign(cur, label, home):
+            raise ConfigError("crontab 에 같은 표시(%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % cron_mark(label, home))
+        _crontab_write(cur, cron_edit(cur, label, home, cron_line(label, py, home, minutes)), "crontab 등록 실패: ")
+        made.append("crontab 줄 «%s»" % cron_mark(label, home))
     elif platform == "linux-systemd":
         service, timer = systemd_units(label, py, home, minutes)
         Path(p["service"]).parent.mkdir(parents=True, exist_ok=True)
-        Path(p["service"]).write_text(service, encoding="utf-8")
-        Path(p["timer"]).write_text(timer, encoding="utf-8")
+        _write_sched_file(Path(p["service"]), service.encode("utf-8"))
+        _write_sched_file(Path(p["timer"]), timer.encode("utf-8"))
         made += [p["service"], p["timer"]]
         for cmd in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", label + ".timer"],
                     ["systemctl", "--user", "restart", label + ".timer"]):       # 이미 돌던 타이머도 새 간격으로
@@ -1036,7 +1106,8 @@ def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) 
             if rc != 0:
                 raise ConfigError("systemd 등록 실패(%s): %s" % (" ".join(cmd[2:]), out.strip()[:300]))
     else:
-        rc, out = _run(schtasks_create_args(label, py, home, minutes))
+        rq, oq = _run(["schtasks", "/Query", "/TN", label, "/XML"])
+        rc, out = _run(schtasks_create_args(label, py, home, minutes, replace=(rq == 0 and "km_tiro.py" in oq)))
         if rc != 0:
             raise ConfigError("작업 스케줄러 등록 실패: " + out.strip()[:300])
         made.append("작업 스케줄러 «%s»" % label)
@@ -1054,13 +1125,11 @@ def auto_remove(platform: str, label: str, home: Path) -> list:
             gone.append(p["plist"])
     elif platform == "linux-cron":
         cur = _crontab_read()
-        if cron_foreign(cur, label):
-            raise ConfigError("crontab 에 같은 표시(# km-tiro:%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % label)
-        if cron_has(cur, label):
-            rc, out = _run(["crontab", "-"], stdin=cron_edit(cur, label, None))
-            if rc != 0:
-                raise ConfigError("crontab 에서 줄을 빼지 못했습니다: " + out.strip()[:200])
-            gone.append("crontab 줄 «# km-tiro:%s»" % label)
+        if cron_foreign(cur, label, home):
+            raise ConfigError("crontab 에 같은 표시(%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % cron_mark(label, home))
+        if cron_has(cur, label, home):
+            _crontab_write(cur, cron_edit(cur, label, home, None), "crontab 에서 줄을 빼지 못했습니다: ")
+            gone.append("crontab 줄 «%s»" % cron_mark(label, home))
     elif platform == "linux-systemd":
         _run(["systemctl", "--user", "disable", "--now", label + ".timer"])
         for f in (p["timer"], p["service"]):
@@ -1371,7 +1440,7 @@ def cmd_auto(a) -> int:
         print(auto_template(platform, label, auto_python(a.python), home, _minutes(a)), end="")
         return EXIT_OK
     if a.action == "status":
-        on, extra = auto_is_on(platform, label)
+        on, extra = auto_is_on(platform, label, home)
         st = read_json(p_state(), {})
         print("[km-tiro 시간마다 자동]")
         print("  컴퓨터 예약: %s (%s · 이름 %s%s)" % ("켜짐" if on else "꺼짐", platform, label, (" · " + extra) if extra else ""))
@@ -1405,8 +1474,8 @@ def cmd_auto(a) -> int:
         try:
             made = auto_install(platform, label, py, home, minutes)
         except ConfigError:
-            if p_auto().exists():          # 앞 예약은 이미 지웠거나 되돌림에 같이 지워짐 — «켜짐» 기록을 남기지 않음
-                p_auto().unlink()
+            if p_auto().exists() and (old_p, old_l) != (platform, label):   # 다른 앞 예약은 이미 지움 — 기록 지움
+                p_auto().unlink()                                           # 같은 예약이면 원래 것으로 되돌렸으니 기록 둠
             raise
         write_json(p_auto(), {"platform": platform, "label": label, "every_min": minutes, "python": py,
                               "installed_at": iso(now_utc())})
@@ -1420,7 +1489,7 @@ def cmd_auto(a) -> int:
         return EXIT_OK
     # off
     gone = auto_remove(platform, label, home)
-    on, _ = auto_is_on(platform, label)
+    on, _ = auto_is_on(platform, label, home)
     if on:
         print("예약을 지우려 했지만 아직 등록돼 있습니다(%s · 이름 %s). 안내 문서의 손으로 끄기를 보세요." % (platform, label))
         return EXIT_PARTIAL
