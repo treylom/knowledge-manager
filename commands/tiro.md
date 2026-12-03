@@ -1,5 +1,5 @@
 ---
-description: 티로(Tiro) 회의 기록을 볼트로 가져오기 — 처음 세팅 · 지금 한 번 가져오기 · 기간/노트 골라 가져오기 · 상태 보기 (가져오기는 LLM 없이 도는 코드)
+description: 티로(Tiro) 회의 기록을 볼트로 가져오기 — 처음 세팅 · 지금 한 번 가져오기 · 기간/노트 골라 가져오기 · 시간마다 자동 켜기/끄기 · 상태 보기 (가져오기는 LLM 없이 도는 코드)
 allowed-tools: Bash, Read, AskUserQuestion
 ---
 
@@ -36,8 +36,9 @@ T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/script
 | `setup` | 2. 처음 세팅 |
 | `now` | 3. 지금 한 번 가져오기 |
 | `pick` | 4. 기간·노트 골라 가져오기 |
-| `status` | 5. 상태 보기 |
-| (없음) | 5 의 상태를 먼저 보여 준 뒤, AskUserQuestion 으로 «처음 세팅 / 지금 가져오기 / 골라 가져오기 / 상태만 보기» 중 고르게 한다. 상태가 «설정 없음»이면 «처음 세팅»을 먼저 권한다. |
+| `auto` | 5. 시간마다 자동 (`auto on` · `auto off` · `auto status`) |
+| `status` | 6. 상태 보기 |
+| (없음) | 6 의 상태를 먼저 보여 준 뒤, AskUserQuestion 으로 «처음 세팅 / 지금 가져오기 / 골라 가져오기 / 시간마다 자동 / 상태만 보기» 중 고르게 한다. 상태가 «설정 없음»이면 «처음 세팅»을 먼저 권한다. |
 
 ## 2. 처음 세팅 (`/km:tiro setup`)
 
@@ -100,7 +101,7 @@ python3 -I -B "$T" check
 
 - `워크스페이스 1 개` → 끝. «지금 가져오기(`/km:tiro now`)나 골라 가져오기(`/km:tiro pick`)를 해 보세요»로 마무리.
 - 2 개 이상 → `python3 -I -B "$T" workspaces` 로 목록을 보여 주고 AskUserQuestion 으로 하나(또는 «전부»)를 고르게 한 뒤 `setup --workspace <guid>` 또는 `setup --workspace all` 을 실행한다.
-- 오류는 아래 «6. 오류가 날 때»를 따른다.
+- 오류는 아래 «7. 오류가 날 때»를 따른다.
 
 ## 3. 지금 한 번 가져오기 (`/km:tiro now`)
 
@@ -136,7 +137,40 @@ T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/script
 
 모든 Bash 블록은 0 절의 찾기 줄로 시작한다(Bash 호출마다 따로 실행되므로 `$T` 가 이어지지 않는다).
 
-## 5. 상태 보기 (`/km:tiro status`)
+## 5. 시간마다 자동 (`/km:tiro auto on|off|status`)
+
+컴퓨터 예약(맥 launchd · 리눅스 systemd 타이머 또는 cron · 윈도 작업 스케줄러)에 «지금 한 번 가져오기»를 정해진 간격으로 걸어 둔다. 예약이 부르는 것은 파이썬 코드뿐이라 **AI 토큰이 들지 않고, Claude 를 켜 두지 않아도 돈다.**
+
+### 5-1. 켜기 (`auto on`)
+
+1. 키 자리부터 본다(6 절 상태 보기). 컴퓨터 예약은 셸 환경변수를 읽지 못하므로 **키 파일 길이어야 한다.** «환경변수»면 2-4 의 키 파일 방법(`set-key`)을 사용자 터미널에서 먼저 하게 한다. 키를 대화로 받지 않는다.
+2. AskUserQuestion 으로 간격을 고르게 한다: «1시간마다(추천)» = 60 / «30분마다» = 30 / «3시간마다» = 180 / «하루 한 번» = 1440 / 그 밖(5~1440분 사이 숫자). 리눅스 cron 은 60을 나누는 분(5·10·15·20·30)이나 24를 나누는 시간만 된다.
+3. 켠다:
+
+```bash
+T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/scripts/km_tiro.py"; [ -f "$T" ] || T="$HOME/.km-tiro/bin/km_tiro.py"; [ -f "$T" ] || T="$(find "$HOME/.claude/plugins/cache" -name km_tiro.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$T" auto on --every 60
+```
+
+결과에 «만든 것»(예약 파일 자리)과 «예약 실행 기록» 자리가 나온다. 맥은 켠 즉시 한 번 돌고 그 뒤 간격마다 돈다(잠자기 중 놓친 차례는 깨어날 때 한 번). 운영체제는 알아서 고르며, 리눅스에서 cron 을 쓰고 싶으면 `--platform linux-cron` 을 붙인다.
+
+### 5-2. 상태 · 끄기
+
+```bash
+T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/scripts/km_tiro.py"; [ -f "$T" ] || T="$HOME/.km-tiro/bin/km_tiro.py"; [ -f "$T" ] || T="$(find "$HOME/.claude/plugins/cache" -name km_tiro.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$T" auto status
+```
+
+켜짐/꺼짐 · 간격 · 마지막 가져오기 결과 · 예약 실행 오류 기록 끝 3줄을 보여 준다. 끄기는 같은 꼴로 `auto off` — 예약 파일까지 지우고 꺼졌는지 다시 확인한다.
+
+### 5-3. 직접 등록하고 싶을 때
+
+`auto print` 는 등록하지 않고 예약 파일 내용과 켜기·끄기 명령만 보여 준다(`--platform mac|linux-cron|linux-systemd|windows` · `--every N`). 회사 컴퓨터처럼 직접 손으로 넣어야 할 때 이 내용을 보여 준다.
+
+- 예약이 도는데 파일이 안 생기고 오류 기록에 «Operation not permitted»가 있으면(맥): 볼트가 «문서»·«데스크톱»·iCloud Drive 안이라 맥 개인 정보 보호가 막은 것일 수 있다. 사용자에게 «시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한»에 `/usr/bin/python3` 을 더하는 방법을 안내한다.
+- 예약은 세팅 때 만든 사본(`~/.km-tiro/bin/km_tiro.py`)을 부른다. 플러그인을 새 판으로 올린 뒤에는 `/km:tiro setup` 을 한 번 다시 하면 사본이 바뀐다(예약은 그대로).
+
+## 6. 상태 보기 (`/km:tiro status`)
 
 ```bash
 T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/scripts/km_tiro.py"; [ -f "$T" ] || T="$HOME/.km-tiro/bin/km_tiro.py"; [ -f "$T" ] || T="$(find "$HOME/.claude/plugins/cache" -name km_tiro.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
@@ -145,7 +179,7 @@ python3 -I -B "$T" status
 
 저장 폴더 · 키 자리(있음/없음만 · 값은 안 보임) · 마지막 실행 · 연속 실패 · 가져온/잠긴/기다리는 노트 수를 보여 준다.
 
-## 6. 오류가 날 때 (종료 코드)
+## 7. 오류가 날 때 (종료 코드)
 
 | 코드 | 뜻 | 안내 |
 |---|---|---|
@@ -154,7 +188,7 @@ python3 -I -B "$T" status
 | 3 | 키 거절(401)·권한 없음(403) | 키 전체(점 앞뒤)를 다시 넣거나, 키 권한에 note:read 가 있는지 확인 |
 | 4 | 네트워크·티로 서버·요청 한도(분당 600회) | 잠시 뒤 다시. 계속되면 `status` 의 연속 실패 수 확인 |
 
-## 7. 가져온 뒤 — 지식 노트로 정리하기
+## 8. 가져온 뒤 — 지식 노트로 정리하기
 
 이 명령은 회의 기록을 «그대로» 저장만 한다(LLM 정리 없음). 핵심·결정·할 일을 뽑은 지식 노트로 만들고 싶으면, 사용자가 고른 파일을 `/km:knowledge-manager` 에 넘기라고 안내한다. 예:
 
@@ -164,6 +198,6 @@ python3 -I -B "$T" status
 
 자동으로 정리까지 돌리지는 않는다(사용자가 고른 회의만 정리).
 
-## 8. 키 없이 쓰는 다른 길 (안내만)
+## 9. 키 없이 쓰는 다른 길 (안내만)
 
 API 키 없이 대화 중에 티로 노트를 읽고 싶으면, 티로 공식 MCP 커넥터를 쓸 수 있다: Claude 앱 «커넥터»(데스크톱 앱에서는 «플러그인»)에서 Tiro 를 연결(주소 `https://mcp.tiro.ooo/mcp`). 공식 안내: https://docs.tiro.ooo/ko/guide/start/ai-connect/claude — 이 길은 대화 안에서 읽는 것이라 볼트에 파일이 쌓이지 않는다.

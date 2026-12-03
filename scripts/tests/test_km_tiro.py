@@ -427,6 +427,131 @@ try:
     check("set-key-rejects-bad", rc == 2)
     logtxt = open(os.path.join(HOME, "logs", "km-tiro.log"), encoding="utf-8").read()
     check("log-has-no-key", "FAKE-SECRET" not in logtxt and len(logtxt) > 0)
+
+    # ── 세팅 전 읽기 명령은 아무것도 만들지 않음 ──
+    NONE_HOME = os.path.join(TMP, "never-made")
+    for args in (["status"], ["check"], ["sync"], ["list"], ["pull", "--days", "1"]):
+        rc, out = run(*args, env_extra={"KM_TIRO_HOME": NONE_HOME})
+        check("no-config-exit2 " + args[0], rc == 2, out.strip()[:60])
+    check("no-config-creates-nothing", not os.path.exists(NONE_HOME))
+
+    # ── 시간마다 자동: 순수 함수(설치 0) ──
+    from pathlib import Path as _P
+    check("cron-schedule", km.cron_schedule(5) == "*/5 * * * *" and km.cron_schedule(60) == "0 */1 * * *"
+          and km.cron_schedule(180) == "0 */3 * * *" and km.cron_schedule(1440) == "0 0 * * *")
+    for bad in (45, 300, 7):
+        try:
+            km.cron_schedule(bad)
+            check("cron-schedule-rejects %d" % bad, False)
+        except km.ConfigError:
+            check("cron-schedule-rejects %d" % bad, True)
+    cur = "0 1 * * * echo other\n*/5 * * * * old # km-tiro:t1\n"
+    new = km.cron_edit(cur, "t1", "*/30 * * * * new # km-tiro:t1")
+    check("cron-edit-replace-keeps-others", "echo other" in new and "new # km-tiro:t1" in new and "old" not in new)
+    check("cron-edit-remove", km.cron_edit(new, "t1", None) == "0 1 * * * echo other\n")
+    check("cron-edit-other-label-untouched", "old # km-tiro:t1" in km.cron_edit(cur, "t2", None))
+    sp = _P(TMP) / "with space" / ".km-tiro"
+    check("cron-line-quotes", ("'%s'" % sp) in km.cron_line("t1", "/usr/bin/python3", sp, 30))
+    import plistlib as _pl
+    pl = _pl.loads(km.launchd_plist("com.km-tiro.t", "/usr/bin/python3", sp, 30))
+    check("launchd-plist", pl["Label"] == "com.km-tiro.t" and pl["StartInterval"] == 1800 and pl["RunAtLoad"] is True
+          and pl["EnvironmentVariables"]["KM_TIRO_HOME"] == str(sp) and pl["ProgramArguments"][-2:] == ["sync", "--scheduled"])
+    svc, tmr = km.systemd_units("km-tiro-t", "/usr/bin/python3", sp, 30)
+    check("systemd-units", "OnUnitActiveSec=30min" in tmr and ('"%s"' % (sp / "bin" / "km_tiro.py")) in svc and "Type=oneshot" in svc)
+    dh = _P.home() / ".km-tiro"
+    a30 = km.schtasks_create_args("km-tiro-t", "pythonw.exe", dh, 30)
+    a1440 = km.schtasks_create_args("km-tiro-t", "pythonw.exe", dh, 1440)
+    check("schtasks-args", a30[a30.index("/SC") + 1] == "MINUTE" and a30[a30.index("/MO") + 1] == "30"
+          and a1440[a1440.index("/SC") + 1] == "DAILY" and "sync --scheduled" in a30[-1])
+    try:
+        km.schtasks_create_args("km-tiro-t", "py", sp, 30)
+        check("schtasks-rejects-custom-home", False)
+    except km.ConfigError:
+        check("schtasks-rejects-custom-home", True)
+    try:
+        km.auto_label("mac", "bad label!")
+        check("label-validated", False)
+    except km.ConfigError:
+        check("label-validated", True)
+
+    # ── 시간마다 자동: 가짜 예약 명령으로 켜기·상태·끄기(진짜 컴퓨터 예약 0) ──
+    if os.name != "nt":
+        FB = os.path.join(TMP, "fakebin")
+        FD = os.path.join(TMP, "fakestate")
+        os.makedirs(FB)
+        os.makedirs(FD)
+        stubs = {
+            "launchctl": 'case "$1" in\n bootstrap) touch "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
+                         ' bootout) rm -f "$KM_FAKE_DIR/mac-${2##*/}";;\n'
+                         ' list) [ -f "$KM_FAKE_DIR/mac-$2" ] && { echo \'{ "LastExitStatus" = 0; }\'; exit 0; }; exit 113;;\n'
+                         ' unload|load) ;;\nesac\n',
+            "crontab": 'if [ "$1" = "-l" ]; then [ -f "$KM_FAKE_DIR/cron" ] && { cat "$KM_FAKE_DIR/cron"; exit 0; }; echo "no crontab" >&2; exit 1; fi\n'
+                       'if [ "$1" = "-" ]; then cat > "$KM_FAKE_DIR/cron"; fi\n',
+            "systemctl": 'u="$3"; case "$2" in\n is-active) [ -f "$KM_FAKE_DIR/sd-$u" ] && { echo active; exit 0; }; echo inactive; exit 3;;\n'
+                         ' enable) touch "$KM_FAKE_DIR/sd-$4";;\n disable) rm -f "$KM_FAKE_DIR/sd-$4";;\nesac\n',
+        }
+        for name, body in stubs.items():
+            pth = os.path.join(FB, name)
+            with open(pth, "w") as f:
+                f.write('#!/bin/sh\necho "%s $*" >> "$KM_FAKE_DIR/calls"\n%s' % (name, body))
+            os.chmod(pth, 0o755)
+        with open(os.path.join(FD, "cron"), "w") as f:
+            f.write("0 1 * * * echo other\n")
+        FENV = {"PATH": FB + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"), "KM_FAKE_DIR": FD}
+
+        def calls():
+            p = os.path.join(FD, "calls")
+            return open(p).read() if os.path.exists(p) else ""
+
+        rc, out = run("setup", "--key-source", "env", env_extra=FENV)
+        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV)
+        check("auto-on-env-key-refused", rc == 2 and "키 파일" in out and not os.path.exists(os.path.join(HOME, "auto.json"))
+              and "crontab -" not in calls(), out.strip()[:80])
+        rc, out = run("setup", "--key-source", "file", env_extra=FENV)
+        rc, out = run("auto", "on", "--every", "3", "--platform", "linux-cron", env_extra=FENV)
+        check("auto-on-every-too-short", rc == 2 and "crontab -" not in calls())
+
+        plist = os.path.join(TMP, "Library", "LaunchAgents", "com.km-tiro.sync.plist")
+        rc, out = run("auto", "on", "--platform", "mac", "--every", "30", env_extra=FENV, key=None)
+        check("auto-on-mac", rc == 0 and os.path.isfile(plist) and "bootstrap" in calls()
+              and _pl.load(open(plist, "rb"))["StartInterval"] == 1800, out.strip()[:120])
+        rc, out = run("auto", "status", env_extra=FENV, key=None)
+        check("auto-status-mac-on", "켜짐" in out and "30분" in out, out.strip()[:120])
+        rc, out = run("auto", "off", env_extra=FENV, key=None)
+        check("auto-off-mac", rc == 0 and not os.path.exists(plist) and not os.path.exists(os.path.join(HOME, "auto.json")), out.strip()[:120])
+        rc, out = run("auto", "status", "--platform", "mac", env_extra=FENV, key=None)
+        check("auto-status-mac-off", "꺼짐" in out)
+
+        rc, out = run("auto", "on", "--platform", "linux-cron", "--every", "60", env_extra=FENV, key=None)
+        cron = open(os.path.join(FD, "cron")).read()
+        check("auto-on-cron", rc == 0 and "echo other" in cron and "# km-tiro:km-tiro-sync" in cron and cron.count("km-tiro:") == 1, out.strip()[:120])
+        rc, out = run("auto", "on", "--platform", "linux-cron", "--every", "30", env_extra=FENV, key=None)
+        cron = open(os.path.join(FD, "cron")).read()
+        check("auto-on-cron-again-replaces", cron.count("km-tiro:") == 1 and "*/30 " in cron)
+        rc, out = run("auto", "off", env_extra=FENV, key=None)
+        cron = open(os.path.join(FD, "cron")).read()
+        check("auto-off-cron-keeps-others", rc == 0 and cron == "0 1 * * * echo other\n", repr(cron))
+
+        unit_dir = os.path.join(TMP, ".config", "systemd", "user")
+        rc, out = run("auto", "on", "--platform", "linux-systemd", "--every", "120", env_extra=FENV, key=None)
+        check("auto-on-systemd", rc == 0 and os.path.isfile(os.path.join(unit_dir, "km-tiro-sync.timer"))
+              and "enable --now km-tiro-sync.timer" in calls(), out.strip()[:120])
+        rc, out = run("auto", "off", env_extra=FENV, key=None)
+        check("auto-off-systemd", rc == 0 and not os.listdir(unit_dir) and "disable --now km-tiro-sync.timer" in calls())
+        rc, out = run("auto", "on", "--platform", "windows", env_extra=FENV, key=None)
+        check("auto-windows-custom-home-refused", rc == 2)
+
+    # ── 겹침 막기 ──
+    lockp = os.path.join(HOME, "sync.lock")
+    open(lockp, "w").close()
+    rc, out = run("sync", key=None)
+    check("lock-busy-skips", rc == 0 and "건너뜁니다" in out and os.path.exists(lockp), out.strip()[:80])
+    old = os.path.getmtime(lockp) - 3 * 3600
+    os.utime(lockp, (old, old))
+    rc, out = run("sync", key=None)
+    check("lock-stale-taken", "[km-tiro sync]" in out and not os.path.exists(lockp), out.strip()[:80])
+    rc, out = run("sync", key=None)
+    check("lock-released-after-run", not os.path.exists(lockp) and "[km-tiro sync]" in out)
 finally:
     srv.shutdown()
     shutil.rmtree(TMP, ignore_errors=True)
