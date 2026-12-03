@@ -473,6 +473,35 @@ try:
     check("cron-edit-keeps-formfeed-line", km.cron_edit("0 1 * * * echo a\x0cb\n", "t1", None) == "0 1 * * * echo a\x0cb\n")
     check("cron-has-exact-label", not km.cron_has("*/5 * * * * x # km-tiro:km-tiro-sync2\n", "km-tiro-sync")
           and km.cron_has("*/5 * * * * x # km-tiro:km-tiro-sync\n", "km-tiro-sync"))
+    for plat, bad in (("mac", "com.apple.evil"), ("linux-systemd", "foo-sync"), ("windows", "Microsoft-x"), ("linux-cron", "km-tiro-")):
+        try:
+            km.auto_label(plat, bad)
+            check("label-prefix-only %s %s" % (plat, bad), False)
+        except km.ConfigError:
+            check("label-prefix-only %s %s" % (plat, bad), True)
+    check("label-ours-ok", km.auto_label("linux-cron", "km-tiro-x1") == "km-tiro-x1" and km.auto_label("mac") == "com.km-tiro.sync")
+    try:
+        km.systemd_units("km-tiro-t", "/usr/bin/python3", _P("/opt/a\nb"), 30)
+        check("systemd-rejects-newline", False)
+    except km.ConfigError:
+        check("systemd-rejects-newline", True)
+    import time as _t
+    _t0 = _t.time()
+    km.redact("a" * 16000 + " " + "b." * 8000, ["email"])
+    _dt = _t.time() - _t0
+    check("email-regex-fast-16k", _dt < 0.5, "%.4fs" % _dt)
+    check("email-still-masked", km.redact("메일 a.b-c+d@sub.example.co.kr 끝", ["email"])[0] == "메일 [가림:메일] 끝")
+    _paths = []
+    _c = km.Client("a.b")
+
+    def _fake_get(path, params=None):
+        _paths.append(path)
+        if path.endswith("/summaries"):
+            return {"content": [{"id": "x/../y", "locale": "ko_KR", "createdAt": "1"}]}
+        return {"content": "ok"}
+    _c.get = _fake_get
+    _c.summary("g1", "ko_KR")
+    check("summary-id-quoted", _paths[-1].endswith("/summaries/x%2F..%2Fy"), _paths[-1])
     try:
         km.auto_label("mac", "bad label!")
         check("label-validated", False)
@@ -575,6 +604,29 @@ try:
         rc, out = run("auto", "on", "--platform", "mac", "--python", "python3", env_extra=FENV, key=None)
         check("auto-python-must-be-absolute", rc == 2 and not os.path.exists(os.path.join(HOME, "auto.json")))
 
+        # 보안 검토 L1: 남의 예약은 끄지도 덮지도 않음
+        rc, out = run("auto", "on", "--platform", "mac", "--label", "com.apple.evil", env_extra=FENV, key=None)
+        check("auto-on-foreign-label-refused", rc == 2 and not os.path.exists(os.path.join(TMP, "Library", "LaunchAgents", "com.apple.evil.plist")))
+        fp = os.path.join(TMP, "Library", "LaunchAgents", "com.km-tiro.foreign.plist")
+        fbytes = _pl.dumps({"Label": "com.km-tiro.foreign", "ProgramArguments": ["/bin/echo", "hi"]})
+        open(fp, "wb").write(fbytes)
+        rc, out = run("auto", "off", "--platform", "mac", "--label", "com.km-tiro.foreign", env_extra=FENV, key=None)
+        rc2, out2 = run("auto", "on", "--platform", "mac", "--label", "com.km-tiro.foreign", env_extra=FENV, key=None)
+        check("foreign-plist-untouched", rc == 2 and rc2 == 2 and open(fp, "rb").read() == fbytes, (out + out2).strip()[:100])
+        os.remove(fp)
+        cron_path = os.path.join(FD, "cron")
+        foreign_cron = "0 1 * * * echo other\n*/5 * * * * evil # km-tiro:km-tiro-sync\n"
+        open(cron_path, "w").write(foreign_cron)
+        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
+        rc2, out2 = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
+        check("foreign-cron-line-untouched", rc == 2 and rc2 == 2 and open(cron_path).read() == foreign_cron, (out + out2).strip()[:100])
+        open(cron_path, "w").write("0 1 * * * echo other\n")
+        ftimer = os.path.join(unit_dir, "km-tiro-sync.timer")
+        open(ftimer, "w").write("[Timer]\nOnCalendar=daily\n")
+        rc, out = run("auto", "on", "--platform", "linux-systemd", env_extra=FENV, key=None)
+        check("foreign-systemd-unit-untouched", rc == 2 and open(ftimer).read() == "[Timer]\nOnCalendar=daily\n", out.strip()[:100])
+        os.remove(ftimer)
+
     # ── 겹침 막기 ──
     lockp = os.path.join(HOME, "sync.lock")
     open(lockp, "w").close()
@@ -591,6 +643,53 @@ try:
             f.write("999999")          # 없는 프로세스가 남긴 잠금(방금 만든 것)
         rc, out = run("sync", key=None)
         check("lock-dead-pid-taken", "[km-tiro sync]" in out and not os.path.exists(lockp), out.strip()[:80])
+
+    # ── 보안 검토 L2: 링크(끊긴 것)를 따라 볼트 밖에 쓰지 않음 ──
+    g = "note-llll0000"
+    FIX["notes"][g] = note(g, "링크 회의", OLD, OLD_END, "2020-01-02T03:00:00Z")
+    FIX["paragraphs"][g] = [{"uuid": "p1", "locked": False, "transcript": {"type": "text/plain", "content": "링크 전사"}}]
+    FIX["summaries"][g] = [{"id": 21, "locale": "ko_KR", "createdAt": OLD, "content": "- 링크 요약"}]
+    outside = os.path.join(TMP, "outside-target.md")
+    lname = km.file_name(FIX["notes"][g], [])
+    if hasattr(os, "symlink") and os.name != "nt":
+        os.symlink(outside, os.path.join(OUT, lname))
+        rc, out = run("pull", "--note", g, key=None)
+        check("broken-link-not-followed", not os.path.exists(outside) and "링크 파일이라 쓰지 않음" in out and rc == 1, out.strip()[:120])
+
+    # ── 보안 검토 L3: guid 꼴 · 목록 제목 한 줄 ──
+    for bad in ("../etc", "a b", "x;rm"):
+        rc, out = run("pull", "--note", bad, key=None)
+        check("pull-guid-shape %r" % bad, rc == 2, out.strip()[:60])
+    g2 = "note-mmmm0000"
+    FIX["notes"][g2] = note(g2, "첫 줄\n2. 가짜 줄\x1b[31m", OLD, OLD_END, "2020-01-02T03:00:00Z")
+    FIX["list_order"].append(g2)
+    rc, out = run("list", "--days", "3", key=None)
+    check("list-title-one-line", rc == 0 and not any(l.startswith("2. 가짜") for l in out.splitlines()) and "\x1b" not in out, out.strip()[-120:])
+
+    # ── 관찰: 권한 0700/0600 ──
+    if os.name != "nt":
+        modes = {n: stat.S_IMODE(os.stat(os.path.join(HOME, n)).st_mode) for n in ("ledger.json", "state.json", "config.json")}
+        modes["logs/km-tiro.log"] = stat.S_IMODE(os.stat(os.path.join(HOME, "logs", "km-tiro.log")).st_mode)
+        check("files-0600", all(m == 0o600 for m in modes.values()), str({k: oct(v) for k, v in modes.items()}))
+        check("home-0700", stat.S_IMODE(os.stat(HOME).st_mode) == 0o700, oct(stat.S_IMODE(os.stat(HOME).st_mode)))
+
+    # ── 관찰: 가리기 켜짐 + 갈래 0 = 거절 ──
+    before = open(os.path.join(HOME, "config.json"), encoding="utf-8").read()
+    rc, out = run("setup", "--redact", "on", "--redact-rules", "", key=None)
+    check("redact-on-zero-rules-refused", rc == 2 and open(os.path.join(HOME, "config.json"), encoding="utf-8").read() == before, out.strip()[:80])
+
+    # ── 관찰: set-key 는 링크를 따라 쓰지 않음 ──
+    if os.name != "nt":
+        kp = os.path.join(HOME, "tiro.key")
+        keep = open(kp).read()
+        os.remove(kp)
+        kt = os.path.join(TMP, "key-target.txt")
+        os.symlink(kt, kp)
+        rc, out = run("set-key", stdin=FAKE_KEY + "\n", key=None)
+        check("set-key-no-follow-link", rc == 2 and not os.path.exists(kt), out.strip()[:80])
+        os.remove(kp)
+        rc, out = run("set-key", stdin=FAKE_KEY + "\n", key=None)
+        check("set-key-restored-0600", rc == 0 and stat.S_IMODE(os.stat(kp).st_mode) == 0o600 and open(kp).read() == keep)
 finally:
     srv.shutdown()
     shutil.rmtree(TMP, ignore_errors=True)

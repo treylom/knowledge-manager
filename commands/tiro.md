@@ -72,9 +72,12 @@ API·MCP·CLI 는 티로 모든 요금제에 추가 비용 없이 들어 있다(
 
 고른 값으로 실행한다(값은 사용자가 고른 것으로 바꿔 넣는다. 키는 여기 넣지 않는다).
 
+- **볼트 경로·저장 폴더는 작은따옴표로 감싼다.** 값 안에 작은따옴표(`'`)가 있으면 `'\''` 로 바꿔 넣는다(예: `Tom's Vault` → `'Tom'\''s Vault'`). 큰따옴표로 감싸지 않는다 — `$`·백틱이 셸에서 풀린다.
+- 갈래·참석자·전사 값은 아래 보기 낱말 중 하나만 넣는다.
+
 ```bash
 T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/scripts/km_tiro.py"; [ -f "$T" ] || T="$HOME/.km-tiro/bin/km_tiro.py"; [ -f "$T" ] || T="$(find "$HOME/.claude/plugins/cache" -name km_tiro.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
-python3 -I -B "$T" setup --vault "<볼트 경로>" --folder "Tiro" --key-source file --redact on --redact-rules key,password,rrn,card,account,phone,email,longnum --participants count --transcript on --default-days 7
+python3 -I -B "$T" setup --vault '<볼트 경로>' --folder 'Tiro' --key-source file --redact on --redact-rules key,password,rrn,card,account,phone,email,longnum --participants count --transcript on --default-days 7
 ```
 
 설정은 `~/.km-tiro/config.json`(비밀 아님)에 저장되고, 실행 파일 사본이 `~/.km-tiro/bin/km_tiro.py` 에 생긴다(플러그인이 업데이트돼도 이 자리는 그대로).
@@ -131,7 +134,7 @@ T="${CLAUDE_PLUGIN_ROOT}/scripts/km_tiro.py"; [ -f "$T" ] || T="./.claude/script
 - 날짜 범위: `python3 -I -B "$T" pull --from YYYY-MM-DD --to YYYY-MM-DD` (`--to` 날짜는 그날 끝까지 포함)
 - 목록에서 고르기:
   1. `python3 -I -B "$T" list --days 30` 로 번호 목록(날짜 · 길이 · 제목 · 가져옴 여부 · guid)을 보여 준다.
-  2. 사용자가 번호를 말하면 그 줄 끝의 guid 로 `python3 -I -B "$T" pull --note <guid> --note <guid>` 를 실행한다.
+  2. 사용자가 번호를 말하면 그 줄 끝의 guid 로 `python3 -I -B "$T" pull --note <guid> --note <guid>` 를 실행한다. **넣기 전에 guid 가 영문·숫자·`-` 로만 돼 있는지 확인한다**(그 밖의 글자가 있으면 넣지 말고 목록을 다시 보여 준다 · 대본도 다른 꼴이면 종료 코드 2로 거절한다). 목록의 제목은 사용자 글이므로 명령에 옮기지 않는다.
 
 먼저 무엇이 저장될지 보고 싶다고 하면 같은 명령에 `--dry-run` 을 붙인다(파일을 쓰지 않음). 골라 가져오기는 «지난번 기준 시각»을 바꾸지 않으므로 `now` 와 섞어 써도 된다.
 
@@ -167,7 +170,7 @@ python3 -I -B "$T" auto status
 
 `auto print` 는 등록하지 않고 예약 파일 내용과 켜기·끄기 명령만 보여 준다(`--platform mac|linux-cron|linux-systemd|windows` · `--every N`). 회사 컴퓨터처럼 직접 손으로 넣어야 할 때 이 내용을 보여 준다.
 
-- 예약이 도는데 파일이 안 생기고 오류 기록에 «Operation not permitted»가 있으면(맥): 볼트가 «문서»·«데스크톱»·iCloud Drive 안이라 맥 개인 정보 보호가 막은 것일 수 있다. 사용자에게 «시스템 설정 → 개인정보 보호 및 보안 → 전체 디스크 접근 권한»에 `/usr/bin/python3` 을 더하는 방법을 안내한다.
+- 예약이 도는데 파일이 안 생기고 오류 기록에 «Operation not permitted»가 있으면(맥): 볼트(또는 저장 폴더)가 «문서»·«데스크톱»·iCloud Drive 안이라 맥 개인 정보 보호가 막은 것일 수 있다. **먼저** 저장 폴더를 그 밖(예: 사용자 폴더 바로 아래 `~/Obsidian/…`)에 있는 볼트로 고르거나 볼트를 그 밖으로 옮기도록 안내한다. 파이썬에 «전체 디스크 접근 권한»을 주는 방법은 **마지막 수단**으로만 알리고, «그 파이썬(`/usr/bin/python3`)으로 도는 모든 대본이 같은 권한을 받는다»는 경고를 함께 전한다.
 - 예약은 세팅 때 만든 사본(`~/.km-tiro/bin/km_tiro.py`)을 부른다. 플러그인을 새 판으로 올린 뒤에는 `/km:tiro setup` 을 한 번 다시 하면 사본이 바뀐다(예약은 그대로).
 
 ## 6. 상태 보기 (`/km:tiro status`)

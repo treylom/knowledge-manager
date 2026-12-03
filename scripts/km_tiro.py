@@ -126,10 +126,31 @@ def read_json(path: Path, default):
         return default
 
 
+_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+
+
+def ensure_dir(path: Path) -> None:
+    """설정 홈과 그 아래 폴더는 나만 읽게(0700) 만든다."""
+    path.mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":
+        for d in (km_home(), path):
+            try:
+                if d == km_home() or km_home() in d.parents:
+                    os.chmod(str(d), 0o700)
+            except OSError:
+                pass
+
+
 def write_json(path: Path, data) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_dir(path.parent)
     tmp = path.with_name(path.name + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        tmp.unlink()
+    except OSError:
+        pass
+    fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(json.dumps(data, ensure_ascii=False, indent=2))
     os.replace(str(tmp), str(path))
 
 
@@ -139,8 +160,9 @@ def log_line(msg: str) -> None:
         if not km_home().is_dir():
             return
         p = p_log()
-        p.parent.mkdir(parents=True, exist_ok=True)
-        with p.open("a", encoding="utf-8") as f:
+        ensure_dir(p.parent)
+        fd = os.open(str(p), os.O_WRONLY | os.O_CREAT | os.O_APPEND | _NOFOLLOW, 0o600)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(now_utc().isoformat(timespec="seconds") + " " + msg + "\n")
     except OSError:
         pass
@@ -321,7 +343,7 @@ class Client:
             return None
         same = [i for i in items if i.get("locale") == locale]
         pick = max(same or items, key=lambda i: i.get("createdAt") or "")
-        detail = self.get("/v1/external/notes/%s/summaries/%s" % (g, pick.get("id")))
+        detail = self.get("/v1/external/notes/%s/summaries/%s" % (g, urllib.parse.quote(str(pick.get("id")), safe="")))
         content = detail.get("content")
         if isinstance(content, dict):
             return content.get("content") or None
@@ -365,7 +387,7 @@ _RULES = [
     ("account", "계좌", r"((?:계좌|통장)(?:번호)?[^\n\d]{0,10})(\d[\d-]{7,}\d)", "keep1"),
     ("phone", "전화", r"(?:\+?82" + _SEP + r"?\(?0?\)?" + _SEP + r"?|(?<!\d)0)1[016789]" + _SEP + r"?\d{3,4}" + _SEP + r"?\d{4}(?!\d)", None),
     ("phone", "전화", r"(?<!\d)0(?:2|[3-6][1-5]|70|50\d|80)" + _SEP + r"?\)?" + _SEP + r"?\d{3,4}" + _SEP + r"?\d{4}(?!\d)", None),
-    ("email", "메일", r"[A-Za-z0-9._%+\-]+[@＠][A-Za-z0-9.\-]+\.[A-Za-z]{2,}", None),
+    ("email", "메일", r"(?<![A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]{1,64}[@＠][A-Za-z0-9.\-]{1,253}\.[A-Za-z]{2,24}(?![A-Za-z])", None),
     ("longnum", "번호", r"(?<!\d)\d{2,6}-\d{2,6}-\d{2,8}(?:-\d{1,6})?(?!\d)", "long"),
 ]
 _COMPILED = [(n, lab, re.compile(p), mode) for n, lab, p, mode in _RULES]
@@ -570,6 +592,12 @@ class Run:
         data = text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
         target = self.out_dir / (prev.get("path") or file_name(note, rules))
         was_saved = prev.get("status") == "saved"
+        if os.path.islink(str(target)):
+            # 링크(끊긴 것 포함)를 따라가면 볼트 밖에 쓸 수 있다 — 쓰지 않고 «손댄 파일»로 센다
+            self.res["conflict"] += 1
+            self.pending.pop(guid, None)
+            self.messages.append("링크 파일이라 쓰지 않음: %s" % target.name)
+            return
         if target.exists() or was_saved:
             disk = sha_bytes(target.read_bytes()) if target.exists() else None
             if prev.get("sha256") != disk:
@@ -593,7 +621,16 @@ class Run:
             self.messages.append("(미리 보기) %s: %s" % ("다시 저장" if kind == "updated" else "저장", target.name))
             return
         target.parent.mkdir(parents=True, exist_ok=True)
-        with open(str(target), "wb") as f:
+        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW | getattr(os, "O_BINARY", 0)
+        if kind == "saved":
+            flags |= os.O_EXCL
+        try:
+            fd = os.open(str(target), flags, 0o644)
+        except OSError as e:
+            self.res["conflict"] += 1
+            self.messages.append("쓰지 못함(그 자리에 다른 파일·링크): %s (%s)" % (target.name, e.__class__.__name__))
+            return
+        with os.fdopen(fd, "wb") as f:
             f.write(data)
         self.ledger[guid] = {"status": "saved", "path": target.name, "sha256": sha_bytes(data),
                              "tiro_updated_at": note.get("updatedAt"), "saved_at": iso(now)}
@@ -709,7 +746,8 @@ class RunLock:
 AUTO_MIN_MINUTES = 5
 AUTO_LABEL_MAC = "com.km-tiro.sync"
 AUTO_LABEL_OTHER = "km-tiro-sync"
-_LABEL_RX = re.compile(r"^[A-Za-z0-9._-]{3,64}$")
+_LABEL_TAIL = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+LABEL_PREFIX = {"mac": "com.km-tiro."}       # 그 밖 운영체제 = "km-tiro-"
 PLATFORMS = ["mac", "linux-cron", "linux-systemd", "windows"]
 
 
@@ -725,8 +763,9 @@ def auto_platform(given: str | None = None) -> str:
 
 def auto_label(platform: str, given: str | None = None) -> str:
     label = given or (AUTO_LABEL_MAC if platform == "mac" else AUTO_LABEL_OTHER)
-    if not _LABEL_RX.match(label):
-        raise ConfigError("예약 이름은 영문·숫자·. _ - 로 3~64자입니다.")
+    prefix = LABEL_PREFIX.get(platform, "km-tiro-")
+    if not label.startswith(prefix) or not _LABEL_TAIL.match(label[len(prefix):]):
+        raise ConfigError("예약 이름은 «%s» 로 시작하고 뒤는 영문·숫자·. _ - 1~64자입니다(남의 예약을 건드리지 않게)." % prefix)
     return label
 
 
@@ -757,6 +796,48 @@ def auto_paths(home: Path, label: str) -> dict:
         "service": str(Path.home() / ".config" / "systemd" / "user" / (label + ".service")),
         "timer": str(Path.home() / ".config" / "systemd" / "user" / (label + ".timer")),
     }
+
+
+KM_MARK = "# km-tiro: made by km_tiro.py auto"
+
+
+def plist_is_ours(path: Path) -> bool:
+    try:
+        d = plistlib.loads(path.read_bytes())
+    except Exception:
+        return False
+    args = d.get("ProgramArguments") or []
+    return (isinstance(args, list) and any(isinstance(x, str) and x.endswith("km_tiro.py") for x in args)
+            and "KM_TIRO_HOME" in (d.get("EnvironmentVariables") or {}))
+
+
+def unit_is_ours(path: Path) -> bool:
+    try:
+        t = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return KM_MARK in t and (path.suffix != ".service" or "km_tiro.py" in t)
+
+
+def cron_foreign(text: str, label: str) -> bool:
+    """우리 표시가 붙었는데 km_tiro.py 실행 줄이 아닌 줄이 있으면 남의 줄로 본다."""
+    mark = "# km-tiro:" + label
+    return any(l.rstrip().endswith(mark) and "km_tiro.py" not in l for l in _cron_lines(text))
+
+
+def _guard_ours(platform: str, label: str, home: Path) -> None:
+    """지우거나 덮기 전: 그 자리에 있는 것이 우리가 만든 것인지 본다. 아니면 손대지 않고 멈춘다."""
+    p = auto_paths(home, label)
+    if platform == "mac" and Path(p["plist"]).exists() and not plist_is_ours(Path(p["plist"])):
+        raise ConfigError("같은 이름의 예약 파일이 있지만 km-tiro 가 만든 것이 아니라 손대지 않았습니다: %s" % p["plist"])
+    if platform == "linux-systemd":
+        for f in (p["service"], p["timer"]):
+            if Path(f).exists() and not unit_is_ours(Path(f)):
+                raise ConfigError("같은 이름의 systemd 파일이 있지만 km-tiro 가 만든 것이 아니라 손대지 않았습니다: %s" % f)
+    if platform == "windows":
+        rc, out = _run(["schtasks", "/Query", "/TN", label, "/XML"])
+        if rc == 0 and "km_tiro.py" not in out:
+            raise ConfigError("같은 이름의 작업이 있지만 km-tiro 가 만든 것이 아니라 손대지 않았습니다: %s" % label)
 
 
 def launchd_plist(label: str, py: str, home: Path, minutes: int) -> bytes:
@@ -839,13 +920,16 @@ def _sd_quote(v: str, exec_line: bool = False) -> str:
 
 def systemd_units(label: str, py: str, home: Path, minutes: int) -> tuple:
     p = auto_paths(home, label)
+    for v in (py, str(home)):
+        if "\n" in v or "\r" in v:
+            raise ConfigError("systemd 값에 줄바꿈이 든 경로는 쓸 수 없습니다: %r" % v)
     service = "\n".join([
-        "[Unit]", "Description=km-tiro: Tiro meeting import (no LLM)", "",
+        KM_MARK, "[Unit]", "Description=km-tiro: Tiro meeting import (no LLM)", "",
         "[Service]", "Type=oneshot",
         "Environment=%s" % _sd_quote("KM_TIRO_HOME=" + str(home)),
         "ExecStart=%s -I -B %s sync --scheduled" % (_sd_quote(py, True), _sd_quote(p["script"], True)), ""])
     timer = "\n".join([
-        "[Unit]", "Description=km-tiro: run every %d minutes" % minutes, "",
+        KM_MARK, "[Unit]", "Description=km-tiro: run every %d minutes" % minutes, "",
         "[Timer]", "OnActiveSec=1min", "OnBootSec=2min", "OnUnitActiveSec=%dmin" % minutes,
         "Unit=%s.service" % label, "",
         "[Install]", "WantedBy=timers.target", ""])
@@ -897,6 +981,11 @@ def auto_is_on(platform: str, label: str) -> tuple:
 
 def auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -> list:
     """등록하다 실패하면 이번에 만든 것을 거둬들이고 오류를 올린다."""
+    _guard_ours(platform, label, home)          # 남의 것이면 되돌림도 하지 않고 바로 멈춤
+    if platform == "linux-cron":
+        cur = _crontab_read()
+        if cron_foreign(cur, label):
+            raise ConfigError("crontab 에 같은 표시(# km-tiro:%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % label)
     try:
         return _auto_install(platform, label, py, home, minutes)
     except ConfigError:
@@ -909,6 +998,7 @@ def auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -
 
 def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -> list:
     p = auto_paths(home, label)
+    _guard_ours(platform, label, home)
     if platform == "linux-cron":
         cron_line(label, py, home, minutes)          # 간격·경로 검사를 먼저(아무것도 만들기 전)
     elif platform == "windows":
@@ -928,6 +1018,8 @@ def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) 
             raise ConfigError("launchd 등록 실패: " + out.strip()[:300])
     elif platform == "linux-cron":
         cur = _crontab_read()
+        if cron_foreign(cur, label):
+            raise ConfigError("crontab 에 같은 표시(# km-tiro:%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % label)
         rc, out = _run(["crontab", "-"], stdin=cron_edit(cur, label, cron_line(label, py, home, minutes)))
         if rc != 0:
             raise ConfigError("crontab 등록 실패: " + out.strip()[:300])
@@ -953,6 +1045,7 @@ def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) 
 
 def auto_remove(platform: str, label: str, home: Path) -> list:
     p = auto_paths(home, label)
+    _guard_ours(platform, label, home)
     gone = []
     if platform == "mac":
         _run(["launchctl", "bootout", "%s/%s" % (_gui(), label)])
@@ -961,6 +1054,8 @@ def auto_remove(platform: str, label: str, home: Path) -> list:
             gone.append(p["plist"])
     elif platform == "linux-cron":
         cur = _crontab_read()
+        if cron_foreign(cur, label):
+            raise ConfigError("crontab 에 같은 표시(# km-tiro:%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % label)
         if cron_has(cur, label):
             rc, out = _run(["crontab", "-"], stdin=cron_edit(cur, label, None))
             if rc != 0:
@@ -1023,6 +1118,8 @@ def cmd_setup(a) -> int:
         cfg["redact_rules"] = rules
     if a.transcript:
         cfg["transcript"] = a.transcript == "on"
+    if cfg.get("redact", True) and not cfg.get("redact_rules"):
+        raise ConfigError("가리기를 켰는데 가릴 갈래가 0개입니다(실제로 아무것도 안 가림). 갈래를 고르거나 `--redact off` 로 끄세요.")
     if Path(cfg["folder"]).is_absolute() or ".." in Path(cfg["folder"]).parts:
         raise ConfigError("--folder 는 볼트 안 상대 경로로 주세요(예: Tiro 또는 Meetings/Tiro).")
     home = km_home()
@@ -1053,12 +1150,22 @@ def cmd_set_key(a) -> int:
     if "." not in key:
         raise ConfigError("키 꼴이 맞지 않습니다(점 앞뒤 전체가 필요). 저장하지 않았습니다.")
     path = p_key()
-    path.parent.mkdir(parents=True, exist_ok=True)
+    ensure_dir(path.parent)
     if os.name != "nt":
-        fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        if os.path.islink(str(path)):
+            raise ConfigError("키 자리가 링크라서 쓰지 않았습니다: %s (링크를 지우고 다시 하세요)" % path)
+        tmp = path.with_name(path.name + ".tmp")
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        try:
+            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600)
+        except OSError as e:
+            raise ConfigError("키 파일을 만들지 못했습니다: %s" % e)
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(key + "\n")
-        os.chmod(str(path), 0o600)
+        os.replace(str(tmp), str(path))
     else:
         path.write_text(key + "\n", encoding="utf-8")
     cfg = read_json(p_config(), None)
@@ -1120,7 +1227,7 @@ def cmd_list(a) -> int:
         mins = round((n.get("recordingDurationSeconds") or 0) / 60)
         st = (ledger.get(n.get("guid")) or {}).get("status") or "새 노트"
         st = {"saved": "가져옴", "locked": "잠김"}.get(st, st)
-        title, _ = redact(n.get("title") or "제목 없음", rules)
+        title, _ = redact(one_line(n.get("title") or "제목 없음"), rules)
         print("%d. %s · %d분 · %s · [%s] · %s" % (
             i, when.astimezone().strftime("%Y-%m-%d %H:%M") if when else "-", mins, title, st, n.get("guid")))
     return EXIT_OK
@@ -1171,6 +1278,13 @@ def cmd_sync(a) -> int:
     return run_status(run)
 
 
+GUID_RX = re.compile(r"^[A-Za-z0-9-]{1,100}$")
+
+
+def one_line(text: str) -> str:
+    return re.sub(r"[\x00-\x1f\x7f\u2028\u2029]+", " ", text or "").strip()
+
+
 def cmd_pull(a) -> int:
     cfg = load_config()
     client = _client(cfg)
@@ -1178,6 +1292,9 @@ def cmd_pull(a) -> int:
     now = now_utc()
     if not a.note and not (a.days or a.from_):
         raise ConfigError("기간(--days N 또는 --from YYYY-MM-DD [--to YYYY-MM-DD])이나 --note 를 주세요.")
+    for g in a.note or []:
+        if not GUID_RX.match(g):
+            raise ConfigError("노트 guid 꼴이 아닙니다(영문·숫자·- 만): %r" % g[:40])
     try:
         if a.note:
             for g in a.note:
