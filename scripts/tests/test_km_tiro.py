@@ -61,8 +61,9 @@ def fresh_fixture():
                 {"uuid": "p1", "locked": False, "transcript": {"type": "text/plain", "content": "통째 전사"},
                  "diarizedSegments": [
                      {"content": "제 번호는 010-1234-5678 이고 메일은 someone@example.com 입니다.",
-                      "speaker": {"label": "화자 1", "personName": None}},
-                     {"content": "회의는 2026-12-03 에 다시 합니다.", "speaker": {"label": "화자 2"}}]}],
+                      "speaker": {"label": "SPEAKER_7", "personName": "가상실명갑"}},
+                     {"content": "회의는 2026-12-03 에 다시 합니다.", "speaker": {"label": "SPEAKER_3"}},
+                     {"content": "네 알겠습니다.", "speaker": {"label": "SPEAKER_7", "personName": "가상실명갑"}}]}],
             "note-bbbb2222": [
                 {"uuid": "p1", "locked": False, "transcript": {"type": "text/plain", "content": "앞부분 미리 보기"}},
                 {"uuid": "p2", "locked": True, "transcript": {"type": "text/plain", "content": "xxxx xxxx xxxx"}}],
@@ -136,6 +137,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             n = FIX["notes"].get(m.group(1))
             return self.send(200, n) if n else self.send(404, {"error": {"code": 404000}})
         m = re.match(r"^/v1/external/notes/([^/]+)/paragraphs$", p)
+        if m and m.group(1) in FIX.get("para_403", ()):
+            return self.send(403, {"error": {"code": 403000, "errorType": "insufficient_scope"}})
         if m:
             return self.send(200, {"content": FIX["paragraphs"].get(m.group(1), []), "nextCursor": None})
         m = re.match(r"^/v1/external/notes/([^/]+)/summaries$", p)
@@ -206,6 +209,11 @@ try:
     for name, s in pos.items():
         out, c = km.redact(s, ALL)
         check("redact-positive-" + name, c.get(name, 0) >= 1 and "[가림:" in out, out)
+    for label, s, name in (("foreign-rrn", "외국인 900101-5234567", "rrn"), ("amex", "카드 3782 822463 10005", "card"),
+                           ("bearer", "Authorization: Bearer abcdefghijklmnop1234", "key"),
+                           ("jwt", "토큰 eyJhbGciOiJI.eyJzdWIiOiIx.SflKxwRJSMeK", "key")):
+        out, c = km.redact(s, ALL)
+        check("redact-positive-" + label, c.get(name, 0) >= 1, out)
     neg = ["회의는 2026-12-03 10:00 에", "버전 1.8.19", "참석 12명", "암호화 방식 논의"]
     for s in neg:
         out, c = km.redact(s, ALL)
@@ -263,7 +271,9 @@ try:
                  "transcript: included", "redacted: true"):
         check("frontmatter " + key_, key_ in body)
     check("summary-ko-picked", "한국어 요약 첫 줄" in body and "english" not in body)
-    check("diarized-used", "**화자 1**:" in body and "통째 전사" not in body)
+    check("diarized-used", "**화자 1**:" in body and "**화자 2**:" in body and "통째 전사" not in body)
+    check("speaker-name-hidden-count-mode", "가상실명갑" not in body and "SPEAKER_" not in body)
+    check("speaker-order-stable", body.count("**화자 1**:") == 2 and body.count("**화자 2**:") == 1)
     check("redact-phone-email-in-file", "[가림:전화]" in body and "[가림:메일]" in body and "010-1234-5678" not in body and "someone@example.com" not in body)
     check("date-kept", "2026-12-03" in body)
     check("participant-names-not-in-file", "참석자0" not in body)
@@ -304,7 +314,7 @@ try:
     FIX["notes"]["note-aaaa1111"]["updatedAt"] = "2020-01-04T00:00:00Z"
     rc, out = run("sync")
     body = open(os.path.join(OUT, a_files[0]), encoding="utf-8").read()
-    check("user-edit-preserved", "내가 덧붙인 메모" in body and "고친 파일 보존 1" in out, out.strip().splitlines()[0])
+    check("user-edit-preserved", "내가 덧붙인 메모" in body and "손댄 파일 보존 1" in out, out.strip().splitlines()[0])
 
     # ── 실패 때 since 그대로 · 백오프 ──
     st = state()
@@ -337,7 +347,8 @@ try:
 
     # ── 골라 가져오기: since 안 건드림 · 미리 보기 · 가리기 끄기 ──
     FIX["notes"]["note-ffff6666"] = note("note-ffff6666", "고른 회의", OLD, OLD_END, "2020-01-02T03:00:00Z")
-    FIX["paragraphs"]["note-ffff6666"] = [{"uuid": "p1", "locked": False, "transcript": {"type": "text/plain", "content": "연락은 other@example.com"}}]
+    FIX["paragraphs"]["note-ffff6666"] = [{"uuid": "p1", "locked": False, "transcript": {"type": "text/plain", "content": "연락은 other@example.com"},
+                                           "diarizedSegments": [{"content": "연락은 other@example.com", "speaker": {"label": "SPEAKER_1", "personName": "가상실명을"}}]}]
     FIX["summaries"]["note-ffff6666"] = [{"id": 9, "locale": "ko_KR", "createdAt": OLD, "content": "- 고른 요약"}]
     since_before = state()["since"]
     rc, out = run("pull", "--note", "note-ffff6666", "--dry-run")
@@ -349,6 +360,7 @@ try:
     check("pull-note-saved", len(f_files) == 1)
     check("redact-off-raw-kept", "other@example.com" in fb and "redacted: false" in fb)
     check("participants-names-mode", '"참석자0"' in fb)
+    check("speaker-name-shown-names-mode", "**가상실명을**:" in fb)
     check("pull-keeps-since", state()["since"] == since_before)
     rc, out = run("pull")
     check("pull-needs-range-exit2", rc == 2)
@@ -365,6 +377,41 @@ try:
     rc, out = run("sync")
     check("multi-ws-all-ok", rc in (0, 1))
     FIX["workspaces"].pop()
+
+    # ── 독립 검증이 짚은 빈 칸: 중간 멈춤 · 파일 이름 가리기 · CR 줄바꿈 · 옮긴 파일 · 날짜 오류 · --to 단독 ──
+    rc, out = run("setup", "--redact", "on", "--redact-rules", ",".join(ALL), "--participants", "count")
+    for g, t in (("note-gggg7777", "중간 멈춤 첫째"), ("note-hhhh8888", "중간 멈춤 둘째"),
+                 ("note-iiii9999", "연락 010-1234-5678 회의"), ("note-jjjj0000", "줄바꿈 회의")):
+        FIX["notes"][g] = note(g, t, OLD, OLD_END, "2020-01-02T03:00:00Z")
+        FIX["paragraphs"][g] = [{"uuid": "p1", "locked": False, "transcript": {"type": "text/plain", "content": "전사 " + g}}]
+        FIX["summaries"][g] = [{"id": 30, "locale": "ko_KR", "createdAt": OLD, "content": "- 요약"}]
+    FIX["summaries"]["note-jjjj0000"][0]["content"] = "- a\r\n- b\r\n"
+    FIX["para_403"] = {"note-hhhh8888"}
+    rc, out = run("pull", "--note", "note-gggg7777", "--note", "note-hhhh8888")
+    check("mid-failure-exit3", rc == 3, out.strip()[:80])
+    FIX["para_403"] = set()
+    FIX["notes"]["note-gggg7777"]["updatedAt"] = "2020-01-05T00:00:00Z"
+    rc, out = run("pull", "--note", "note-gggg7777")
+    check("mid-failure-ledger-kept", "다시 저장 1" in out and "손댄 파일 보존 0" in out, out.strip().splitlines()[0])
+    rc, out = run("pull", "--note", "note-iiii9999")
+    i_files = [n for n in files() if "iiii9999" in n]
+    check("filename-redacted", len(i_files) == 1 and "010-1234-5678" not in i_files[0] and "가림" in i_files[0], str(i_files))
+    rc, out = run("pull", "--note", "note-jjjj0000")
+    FIX["notes"]["note-jjjj0000"]["updatedAt"] = "2020-01-05T00:00:00Z"
+    rc, out = run("pull", "--note", "note-jjjj0000")
+    check("crlf-reimport-not-conflict", "다시 저장 1" in out, out.strip().splitlines()[0])
+    j_file = [n for n in files() if "jjjj0000" in n][0]
+    os.makedirs(os.path.join(VAULT, "Archive"), exist_ok=True)
+    shutil.move(os.path.join(OUT, j_file), os.path.join(VAULT, "Archive", j_file))
+    FIX["notes"]["note-jjjj0000"]["updatedAt"] = "2020-01-06T00:00:00Z"
+    rc, out = run("pull", "--note", "note-jjjj0000")
+    check("moved-file-not-recreated", not any("jjjj0000" in n for n in files()) and "옮기거나 지운" in out, out.strip().splitlines()[0])
+    rc, out = run("pull", "--note", "note-jjjj0000")
+    check("moved-file-reported-once", "이미 있음 1" in out, out.strip().splitlines()[0])
+    rc, out = run("pull", "--from", "2026-13-45")
+    check("bad-date-exit2", rc == 2, out.strip()[:80])
+    rc, out = run("pull", "--days", "3", "--to", "2026-01-01")
+    check("to-without-from-exit2", rc == 2, out.strip()[:80])
 
     # ── 키 파일 길 ──
     rc, out = run("set-key", stdin=FAKE_KEY + "\n", key=None)

@@ -170,7 +170,10 @@ def parse_time(value) -> dt.datetime | None:
         return None
     y, mo, d, h, mi, s, frac, tz = m.groups()
     micro = int((frac or "0")[:6].ljust(6, "0"))
-    base = dt.datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0), int(s or 0), micro)
+    try:
+        base = dt.datetime(int(y), int(mo), int(d), int(h or 0), int(mi or 0), int(s or 0), micro)
+    except ValueError:
+        return None
     if tz is None:
         return base.astimezone() if h is not None else base.replace(tzinfo=dt.datetime.now().astimezone().tzinfo)
     if tz == "Z":
@@ -345,11 +348,14 @@ _SEP = r"[-. \u2010-\u2015\u2212]"
 # (설정 이름, 바꿔 넣을 이름표, 정규식, 방식) — 넓은 규칙 → 좁은 규칙 순서
 _RULES = [
     ("key", "키", r"\b(?:sk-|xox[abpr]-|ghp_|gho_|AKIA|AIza)[A-Za-z0-9_\-]{10,}", None),
+    ("key", "키", r"\beyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}", None),
+    ("key", "키", r"(?i:\bbearer\s+)[A-Za-z0-9._\-]{16,}", None),
     ("password", "비밀번호", _SECRET_WORDS + r"([^\n'\"“‘]{0,20}?)(['\"“‘][^'\"”’\n]{1,60}['\"”’])", "last"),
     ("password", "비밀번호", _SECRET_WORDS + r"([^\n\[]{0,30}?)(?<![\w])([^\s\[]*\d[^\s\[]*)", "last"),
     ("password", "비밀번호", _SECRET_WORDS + r"(\s*(?:는|은|이|가|:|=|is)?\s*)([^\s,.)\[]{2,})", "last"),
-    ("rrn", "주민번호", r"(?<!\d)\d{6}\s*-?\s*[1-4]\d{6}(?!\d)", None),
+    ("rrn", "주민번호", r"(?<!\d)\d{6}\s*-?\s*[1-8]\d{6}(?!\d)", None),    # 5~8 = 외국인등록번호
     ("card", "카드", r"(?<!\d)\d{4}" + _SEP + r"?\d{4}" + _SEP + r"?\d{4}" + _SEP + r"?\d{4}(?!\d)", None),
+    ("card", "카드", r"(?<!\d)3[47]\d{2}" + _SEP + r"?\d{6}" + _SEP + r"?\d{5}(?!\d)", None),   # 4-6-5 자리 카드
     ("account", "계좌", r"((?:계좌|통장)(?:번호)?[^\n\d]{0,10})(\d[\d-]{7,}\d)", "keep1"),
     ("phone", "전화", r"(?:\+?82" + _SEP + r"?\(?0?\)?" + _SEP + r"?|(?<!\d)0)1[016789]" + _SEP + r"?\d{3,4}" + _SEP + r"?\d{4}(?!\d)", None),
     ("phone", "전화", r"(?<!\d)0(?:2|[3-6][1-5]|70|50\d|80)" + _SEP + r"?\)?" + _SEP + r"?\d{3,4}" + _SEP + r"?\d{4}(?!\d)", None),
@@ -400,8 +406,10 @@ def yq(v) -> str:
     return json.dumps(v, ensure_ascii=False)
 
 
-def transcript_text(paragraphs: list) -> str:
+def transcript_text(paragraphs: list, names: bool = False) -> str:
+    """화자 이름은 참석자 설정이 names 일 때만 쓴다. 그 밖에는 처음 나온 순서대로 «화자 1·2…»로 바꾼다."""
     blocks = []
+    seen = {}
     for p in paragraphs:
         segs = p.get("diarizedSegments") or []
         lines = []
@@ -410,7 +418,13 @@ def transcript_text(paragraphs: list) -> str:
             if not text:
                 continue
             sp = s.get("speaker") or {}
-            label = sp.get("personName") or sp.get("label") or "?"
+            raw = sp.get("personName") or sp.get("label") or "?"
+            if names:
+                label = raw
+            else:
+                if raw not in seen:
+                    seen[raw] = "화자 %d" % (len(seen) + 1)
+                label = seen[raw]
             lines.append("**%s**: %s" % (label, text))
         if lines:
             blocks.append("\n".join(lines))
@@ -479,15 +493,17 @@ def build_markdown(note: dict, summary, summary_state: str, transcript: str | No
     return text, total
 
 
-def file_name(note: dict) -> str:
+def file_name(note: dict, rules=()) -> str:
+    """파일 이름 = 날짜-제목-guid끝8자.md · 제목은 가리기를 거친 뒤 씀(파일 이름에 전화번호 등이 남지 않게)."""
     when = note_time(note)
     day = when.astimezone().strftime("%Y-%m-%d") if when else "0000-00-00"
     guid = re.sub(r"[^A-Za-z0-9]", "", note.get("guid") or "")[-8:] or "noguid"
-    return "%s-%s-%s.md" % (day, slugify(note.get("title") or ""), guid)
+    title = redact(note.get("title") or "", rules)[0]
+    return "%s-%s-%s.md" % (day, slugify(title), guid)
 
 
-def sha(text: str) -> str:
-    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+def sha_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 # ───────────────────────── 가져오기 본체 ─────────────────────────
@@ -509,7 +525,8 @@ class Run:
         if not guid:
             self.res["failed"] += 1
             return
-        title = note.get("title") or "제목 없음"
+        rules = self.cfg.get("redact_rules") or [] if self.cfg.get("redact", True) else []
+        title = redact(note.get("title") or "제목 없음", rules)[0]
         prev = self.ledger.get(guid) or {}
         if prev.get("status") == "saved" and prev.get("tiro_updated_at") == note.get("updatedAt"):
             self.res["skipped"] += 1
@@ -540,17 +557,26 @@ class Run:
                 self.res["waiting"] += 1
                 self.pending[guid] = {"why": "summary", "since": iso(now)}
                 return
-        transcript = transcript_text(paras) if self.cfg.get("transcript", True) else None
+        transcript = transcript_text(paras, self.cfg.get("participants") == "names") if self.cfg.get("transcript", True) else None
         text, counts = build_markdown(note, summary, state, transcript, self.cfg)
         for k, v in counts.items():
             self.redacted[k] = self.redacted.get(k, 0) + v
-        target = self.out_dir / (prev.get("path") or file_name(note))
-        if target.exists():
-            disk = sha(target.read_text(encoding="utf-8"))
+        data = text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+        target = self.out_dir / (prev.get("path") or file_name(note, rules))
+        was_saved = prev.get("status") == "saved"
+        if target.exists() or was_saved:
+            disk = sha_bytes(target.read_bytes()) if target.exists() else None
             if prev.get("sha256") != disk:
+                # 사용자가 고쳤거나(해시 다름) 옮기거나 지운(파일 없음) 회의 — 덮어쓰거나 다시 만들지 않음
                 self.res["conflict"] += 1
                 self.pending.pop(guid, None)
-                self.messages.append("이미 고친 파일이라 덮어쓰지 않음: %s" % target.name)
+                self.messages.append(("손댄 파일이라 덮어쓰지 않음: %s" if disk else "옮기거나 지운 파일이라 다시 만들지 않음: %s") % target.name)
+                if not self.dry:
+                    prev = dict(prev)
+                    prev["tiro_updated_at"] = note.get("updatedAt")   # 같은 변경을 다음 실행에 또 알리지 않음
+                    prev["kept_user_copy"] = True
+                    self.ledger[guid] = prev
+                    self._persist()
                 return
             kind = "updated"
         else:
@@ -561,11 +587,17 @@ class Run:
             self.messages.append("(미리 보기) %s: %s" % ("다시 저장" if kind == "updated" else "저장", target.name))
             return
         target.parent.mkdir(parents=True, exist_ok=True)
-        with open(str(target), "w", encoding="utf-8", newline="\n") as f:
-            f.write(text)
-        self.ledger[guid] = {"status": "saved", "path": target.name, "sha256": sha(text),
+        with open(str(target), "wb") as f:
+            f.write(data)
+        self.ledger[guid] = {"status": "saved", "path": target.name, "sha256": sha_bytes(data),
                              "tiro_updated_at": note.get("updatedAt"), "saved_at": iso(now)}
+        self._persist()
         self.res[kind] += 1
+
+    def _persist(self) -> None:
+        """파일을 쓸 때마다 장부를 바로 남긴다 — 중간에 멈춰도 쓴 파일이 «손댄 파일»로 오판되지 않게."""
+        if not self.dry:
+            write_json(p_ledger(), self.ledger)
 
     @staticmethod
     def _short(title: str) -> str:
@@ -590,7 +622,7 @@ class Run:
 
 def print_result(kind: str, run: Run) -> None:
     r = run.res
-    print("[km-tiro %s] 저장 %d · 다시 저장 %d · 이미 있음 %d · 기다림 %d · 잠김 %d · 고친 파일 보존 %d · 실패 %d" % (
+    print("[km-tiro %s] 저장 %d · 다시 저장 %d · 이미 있음 %d · 기다림 %d · 잠김 %d · 손댄 파일 보존 %d · 실패 %d" % (
         kind, r["saved"], r["updated"], r["skipped"], r["waiting"], r["locked"], r["conflict"], r["failed"]))
     if run.redacted:
         print("  가린 값: " + ", ".join("%s %d" % (k, v) for k, v in sorted(run.redacted.items())))
@@ -697,6 +729,8 @@ def cmd_workspaces(a) -> int:
 
 def _window(a, cfg) -> tuple:
     now = now_utc()
+    if getattr(a, "to", None) and not getattr(a, "from_", None):
+        raise ConfigError("--to 는 --from 과 함께 씁니다(예: --from 2026-11-01 --to 2026-11-30).")
     if getattr(a, "from_", None):
         start = parse_time(a.from_)
         end = parse_time(a.to) if a.to else None
@@ -756,18 +790,23 @@ def cmd_sync(a) -> int:
                 except NotFound:
                     run.res["failed"] += 1
         run.recheck_pending(now, seen)
+        # 여기까지 오류 없이 왔을 때만 기준 시각을 이번 실행 시작으로 옮긴다
+        run.state.update({"since": iso(now), "fail_count": 0, "next_retry_at": None, "last_run": iso(now),
+                          "last_result": json.dumps(run.res, ensure_ascii=False)})
     except NetError as e:
         fails = int(state.get("fail_count", 0)) + 1
         run.state["fail_count"] = fails
         run.state["next_retry_at"] = iso(now + dt.timedelta(seconds=BACKOFF_S[min(fails, len(BACKOFF_S)) - 1]))
         run.state["last_run"] = iso(now)
         run.state["last_result"] = "fail: " + str(e)
-        run.save()
         log_line("sync fail %s" % e)
         raise
-    run.state.update({"since": iso(now), "fail_count": 0, "next_retry_at": None, "last_run": iso(now),
-                      "last_result": json.dumps(run.res, ensure_ascii=False)})
-    run.save()
+    except TiroError as e:
+        run.state["last_run"] = iso(now)
+        run.state["last_result"] = "fail: " + str(e)
+        raise
+    finally:
+        run.save()      # 어떤 경우든 장부·대기 목록은 남김(기준 시각은 위 성공 줄에서만 바뀜)
     print_result("sync", run)
     return run_status(run)
 
@@ -777,24 +816,26 @@ def cmd_pull(a) -> int:
     client = _client(cfg)
     run = Run(cfg, client, dry=a.dry_run)
     now = now_utc()
-    if a.note:
-        for g in a.note:
-            try:
-                run.process(client.note(g), now)
-            except NotFound:
-                run.res["failed"] += 1
-                run.messages.append("노트를 찾지 못함: %s" % g)
-    else:
-        if not (a.days or a.from_):
-            raise ConfigError("기간(--days N 또는 --from YYYY-MM-DD [--to YYYY-MM-DD])이나 --note 를 주세요.")
-        start, end = _window(a, cfg)
-        for ws in resolve_workspaces(client, cfg):
-            for n in client.notes(ws, start, end):
+    if not a.note and not (a.days or a.from_):
+        raise ConfigError("기간(--days N 또는 --from YYYY-MM-DD [--to YYYY-MM-DD])이나 --note 를 주세요.")
+    try:
+        if a.note:
+            for g in a.note:
                 try:
-                    run.process(n, now)
+                    run.process(client.note(g), now)
                 except NotFound:
                     run.res["failed"] += 1
-    run.save()       # since 는 건드리지 않음(골라 가져오기는 증분 기준과 따로)
+                    run.messages.append("노트를 찾지 못함: %s" % g)
+        else:
+            start, end = _window(a, cfg)
+            for ws in resolve_workspaces(client, cfg):
+                for n in client.notes(ws, start, end):
+                    try:
+                        run.process(n, now)
+                    except NotFound:
+                        run.res["failed"] += 1
+    finally:
+        run.save()   # 중간에 멈춰도 장부는 남김 · since 는 건드리지 않음(골라 가져오기는 증분 기준과 따로)
     print_result("pull" + (" 미리 보기" if a.dry_run else ""), run)
     return run_status(run)
 
