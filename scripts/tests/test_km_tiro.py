@@ -468,6 +468,11 @@ try:
         check("schtasks-rejects-custom-home", False)
     except km.ConfigError:
         check("schtasks-rejects-custom-home", True)
+    svc2, _ = km.systemd_units("km-tiro-t", "/usr/bin/python3", _P("/opt/a%u b/$HOME/.km-tiro"), 30)
+    check("systemd-escapes-percent-dollar", "a%%u b/$$HOME" in svc2.split("ExecStart=")[1] and "KM_TIRO_HOME=/opt/a%%u b/$HOME" in svc2)
+    check("cron-edit-keeps-formfeed-line", km.cron_edit("0 1 * * * echo a\x0cb\n", "t1", None) == "0 1 * * * echo a\x0cb\n")
+    check("cron-has-exact-label", not km.cron_has("*/5 * * * * x # km-tiro:km-tiro-sync2\n", "km-tiro-sync")
+          and km.cron_has("*/5 * * * * x # km-tiro:km-tiro-sync\n", "km-tiro-sync"))
     try:
         km.auto_label("mac", "bad label!")
         check("label-validated", False)
@@ -481,11 +486,13 @@ try:
         os.makedirs(FB)
         os.makedirs(FD)
         stubs = {
-            "launchctl": 'case "$1" in\n bootstrap) touch "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
+            "launchctl": 'case "$1" in\n bootstrap) [ -f "$KM_FAKE_DIR/boot-fail" ] && { echo "Bootstrap failed: 5" >&2; exit 5; }; touch "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
+                         ' load) [ -f "$KM_FAKE_DIR/boot-fail" ] && exit 5; touch "$KM_FAKE_DIR/mac-$(basename "$3" .plist)";;\n'
                          ' bootout) rm -f "$KM_FAKE_DIR/mac-${2##*/}";;\n'
                          ' list) [ -f "$KM_FAKE_DIR/mac-$2" ] && { echo \'{ "LastExitStatus" = 0; }\'; exit 0; }; exit 113;;\n'
-                         ' unload|load) ;;\nesac\n',
-            "crontab": 'if [ "$1" = "-l" ]; then [ -f "$KM_FAKE_DIR/cron" ] && { cat "$KM_FAKE_DIR/cron"; exit 0; }; echo "no crontab" >&2; exit 1; fi\n'
+                         'esac\n',
+            "crontab": '[ "$1" = "-l" ] && [ -f "$KM_FAKE_DIR/cron-fail" ] && { echo "crontab: Permission denied" >&2; exit 2; }\n'
+                       'if [ "$1" = "-l" ]; then [ -f "$KM_FAKE_DIR/cron" ] && { cat "$KM_FAKE_DIR/cron"; exit 0; }; echo "no crontab" >&2; exit 1; fi\n'
                        'if [ "$1" = "-" ]; then cat > "$KM_FAKE_DIR/cron"; fi\n',
             "systemctl": 'u="$3"; case "$2" in\n is-active) [ -f "$KM_FAKE_DIR/sd-$u" ] && { echo active; exit 0; }; echo inactive; exit 3;;\n'
                          ' enable) touch "$KM_FAKE_DIR/sd-$4";;\n disable) rm -f "$KM_FAKE_DIR/sd-$4";;\nesac\n',
@@ -540,6 +547,33 @@ try:
         check("auto-off-systemd", rc == 0 and not os.listdir(unit_dir) and "disable --now km-tiro-sync.timer" in calls())
         rc, out = run("auto", "on", "--platform", "windows", env_extra=FENV, key=None)
         check("auto-windows-custom-home-refused", rc == 2)
+        check("auto-systemd-restart-for-new-interval", "restart km-tiro-sync.timer" in calls())
+
+        # 검증 일꾼 지적 칸: crontab 읽기 실패 · 등록 실패 되돌림 · 예약 바꾸기 · 다른 이름 끄기 · --python
+        open(os.path.join(FD, "cron-fail"), "w").close()
+        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
+        cron = open(os.path.join(FD, "cron")).read()
+        check("auto-on-cron-read-fail-aborts", rc == 2 and cron == "0 1 * * * echo other\n"
+              and not os.path.exists(os.path.join(HOME, "auto.json")), out.strip()[:100])
+        os.remove(os.path.join(FD, "cron-fail"))
+        open(os.path.join(FD, "boot-fail"), "w").close()
+        rc, out = run("auto", "on", "--platform", "mac", env_extra=FENV, key=None)
+        check("auto-on-mac-fail-rolls-back", rc == 2 and not os.path.exists(plist)
+              and not os.path.exists(os.path.join(HOME, "auto.json")), out.strip()[:100])
+        os.remove(os.path.join(FD, "boot-fail"))
+        pa = os.path.join(TMP, "Library", "LaunchAgents", "com.km-tiro.aaa.plist")
+        pb = os.path.join(TMP, "Library", "LaunchAgents", "com.km-tiro.bbb.plist")
+        rc, out = run("auto", "on", "--platform", "mac", "--label", "com.km-tiro.aaa", env_extra=FENV, key=None)
+        rc, out = run("auto", "on", "--platform", "mac", "--label", "com.km-tiro.bbb", env_extra=FENV, key=None)
+        check("auto-on-switch-removes-old", rc == 0 and not os.path.exists(pa) and os.path.exists(pb)
+              and not os.path.exists(os.path.join(FD, "mac-com.km-tiro.aaa")) and "앞 예약 지움" in out, out.strip()[:100])
+        rc, out = run("auto", "off", "--platform", "mac", "--label", "com.km-tiro.zzz", env_extra=FENV, key=None)
+        check("auto-off-other-label-keeps-record", rc == 0 and os.path.exists(os.path.join(HOME, "auto.json"))
+              and os.path.exists(pb) and "그대로" in out, out.strip()[:100])
+        rc, out = run("auto", "off", env_extra=FENV, key=None)
+        check("auto-off-recorded-one", rc == 0 and not os.path.exists(pb) and not os.path.exists(os.path.join(HOME, "auto.json")))
+        rc, out = run("auto", "on", "--platform", "mac", "--python", "python3", env_extra=FENV, key=None)
+        check("auto-python-must-be-absolute", rc == 2 and not os.path.exists(os.path.join(HOME, "auto.json")))
 
     # ── 겹침 막기 ──
     lockp = os.path.join(HOME, "sync.lock")
@@ -552,6 +586,11 @@ try:
     check("lock-stale-taken", "[km-tiro sync]" in out and not os.path.exists(lockp), out.strip()[:80])
     rc, out = run("sync", key=None)
     check("lock-released-after-run", not os.path.exists(lockp) and "[km-tiro sync]" in out)
+    if os.name != "nt":
+        with open(lockp, "w") as f:
+            f.write("999999")          # 없는 프로세스가 남긴 잠금(방금 만든 것)
+        rc, out = run("sync", key=None)
+        check("lock-dead-pid-taken", "[km-tiro sync]" in out and not os.path.exists(lockp), out.strip()[:80])
 finally:
     srv.shutdown()
     shutil.rmtree(TMP, ignore_errors=True)

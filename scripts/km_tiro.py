@@ -657,24 +657,43 @@ class RunLock:
         self.path = km_home() / "sync.lock"
         self.fd = None
 
+    def _stale(self) -> bool:
+        try:
+            age = time.time() - self.path.stat().st_mtime
+            pid = int((self.path.read_text(encoding="utf-8").strip() or "0"))
+        except (OSError, ValueError):
+            return True
+        if age >= LOCK_STALE_S:
+            return True
+        if pid > 0 and os.name != "nt":
+            try:
+                os.kill(pid, 0)          # 잠근 프로세스가 아직 있는지만 묻는다(신호 안 보냄)
+            except ProcessLookupError:
+                return True              # 멈춘 실행이 남긴 잠금
+            except OSError:
+                return False
+        return False
+
     def __enter__(self):
         for _ in range(2):
             try:
                 self.fd = os.open(str(self.path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                os.write(self.fd, str(os.getpid()).encode())
-                return self
             except FileExistsError:
-                try:
-                    age = time.time() - self.path.stat().st_mtime
-                except OSError:
-                    continue
-                if age < LOCK_STALE_S:
-                    raise Busy()
+                if not self._stale():
+                    raise Busy(str(self.path))
                 try:
                     self.path.unlink()
                 except OSError:
                     pass
-        raise Busy()
+                continue
+            except OSError as e:
+                raise ConfigError("잠금 파일을 만들 수 없습니다(%s): %s" % (self.path, e))
+            try:
+                os.write(self.fd, str(os.getpid()).encode())
+            except OSError:
+                pass
+            return self
+        raise Busy(str(self.path))
 
     def __exit__(self, *exc):
         if self.fd is not None:
@@ -714,6 +733,8 @@ def auto_label(platform: str, given: str | None = None) -> str:
 def auto_python(given: str | None = None) -> str:
     """예약이 부를 파이썬. 맥 기본 파이썬(개발자 도구 안 실제 경로)은 판이 바뀌어도 그대로인 /usr/bin/python3 로 적는다."""
     if given:
+        if not os.path.isabs(given) or not os.path.isfile(given):
+            raise ConfigError("--python 은 있는 파이썬 파일의 전체 경로로 주세요(예: /usr/bin/python3).")
         return given
     exe = sys.executable or "python3"
     real = os.path.realpath(exe)
@@ -767,22 +788,53 @@ def cron_line(label: str, py: str, home: Path, minutes: int) -> str:
     for v in (py, str(home)):
         if "%" in v or "\n" in v:
             raise ConfigError("cron 줄에 쓸 수 없는 글자(%·줄바꿈)가 경로에 있습니다: " + v)
-    return "%s KM_TIRO_HOME=%s %s -I -B %s sync --scheduled >> %s 2>&1 # km-tiro:%s" % (
+    for v in (p["out"], p["err"]):
+        if "%" in v or "\n" in v:
+            raise ConfigError("cron 줄에 쓸 수 없는 글자(%·줄바꿈)가 경로에 있습니다: " + v)
+    return "%s KM_TIRO_HOME=%s %s -I -B %s sync --scheduled >> %s 2>> %s # km-tiro:%s" % (
         cron_schedule(minutes), shlex.quote(str(home)), shlex.quote(py), shlex.quote(p["script"]),
-        shlex.quote(p["out"]), label)
+        shlex.quote(p["out"]), shlex.quote(p["err"]), label)
+
+
+def _cron_lines(text: str) -> list:
+    lines = text.split("\n")          # splitlines 는 \x0c 같은 글자에서도 끊어 남의 줄을 망가뜨림
+    if lines and lines[-1] == "":
+        lines.pop()
+    return lines
+
+
+def cron_has(text: str, label: str) -> bool:
+    mark = "# km-tiro:" + label
+    return any(l.rstrip().endswith(mark) for l in _cron_lines(text))
 
 
 def cron_edit(current: str, label: str, line: str | None) -> str:
     """기존 crontab 글에서 이 예약 줄만 빼고(line 이 있으면 끝에 새로 붙여) 돌려준다. 다른 줄은 그대로."""
     mark = "# km-tiro:" + label
-    keep = [l for l in current.splitlines() if not l.rstrip().endswith(mark)]
+    keep = [l for l in _cron_lines(current) if not l.rstrip().endswith(mark)]
     if line:
         keep.append(line)
     return ("\n".join(keep) + "\n") if keep else ""
 
 
-def _sd_quote(v: str) -> str:
-    return '"' + v.replace("\\", "\\\\").replace('"', '\\"') + '"'
+def _crontab_read() -> str:
+    """지금 crontab 글. «crontab 없음»만 빈 글로 보고, 그 밖의 실패는 멈춘다(남의 줄을 지우지 않게)."""
+    rc, out = _run(["crontab", "-l"])
+    if rc == 0:
+        return out
+    if rc == 127:
+        raise ConfigError("crontab 명령이 없습니다. cron 을 설치하거나 --platform linux-systemd 를 쓰세요.")
+    if rc == 1 and "no crontab" in out.lower():
+        return ""
+    raise ConfigError("지금 crontab 을 읽지 못해 손대지 않았습니다(코드 %d): %s" % (rc, out.strip()[:200]))
+
+
+def _sd_quote(v: str, exec_line: bool = False) -> str:
+    """systemd 값 따옴표. %(지정자)는 %% 로, 실행 줄의 $(변수)는 $$ 로 막는다."""
+    v = v.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%")
+    if exec_line:
+        v = v.replace("$", "$$")
+    return '"' + v + '"'
 
 
 def systemd_units(label: str, py: str, home: Path, minutes: int) -> tuple:
@@ -791,7 +843,7 @@ def systemd_units(label: str, py: str, home: Path, minutes: int) -> tuple:
         "[Unit]", "Description=km-tiro: Tiro meeting import (no LLM)", "",
         "[Service]", "Type=oneshot",
         "Environment=%s" % _sd_quote("KM_TIRO_HOME=" + str(home)),
-        "ExecStart=%s -I -B %s sync --scheduled" % (_sd_quote(py), _sd_quote(p["script"])), ""])
+        "ExecStart=%s -I -B %s sync --scheduled" % (_sd_quote(py, True), _sd_quote(p["script"], True)), ""])
     timer = "\n".join([
         "[Unit]", "Description=km-tiro: run every %d minutes" % minutes, "",
         "[Timer]", "OnActiveSec=1min", "OnBootSec=2min", "OnUnitActiveSec=%dmin" % minutes,
@@ -835,7 +887,7 @@ def auto_is_on(platform: str, label: str) -> tuple:
         return True, ("마지막 종료 코드 %s" % m.group(1)) if m else ""
     if platform == "linux-cron":
         rc, out = _run(["crontab", "-l"])
-        return (rc == 0 and ("# km-tiro:" + label) in out), ""
+        return (rc == 0 and cron_has(out, label)), ""
     if platform == "linux-systemd":
         rc, out = _run(["systemctl", "--user", "is-active", label + ".timer"])
         return rc == 0, out.strip()
@@ -844,7 +896,23 @@ def auto_is_on(platform: str, label: str) -> tuple:
 
 
 def auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -> list:
+    """등록하다 실패하면 이번에 만든 것을 거둬들이고 오류를 올린다."""
+    try:
+        return _auto_install(platform, label, py, home, minutes)
+    except ConfigError:
+        try:
+            auto_remove(platform, label, home)
+        except (ConfigError, OSError):
+            pass
+        raise
+
+
+def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -> list:
     p = auto_paths(home, label)
+    if platform == "linux-cron":
+        cron_line(label, py, home, minutes)          # 간격·경로 검사를 먼저(아무것도 만들기 전)
+    elif platform == "windows":
+        schtasks_create_args(label, py, home, minutes)
     (home / "logs").mkdir(parents=True, exist_ok=True)
     made = []
     if platform == "mac":
@@ -859,10 +927,7 @@ def auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -
         if rc != 0:
             raise ConfigError("launchd 등록 실패: " + out.strip()[:300])
     elif platform == "linux-cron":
-        rc, cur = _run(["crontab", "-l"])
-        if rc == 127:
-            raise ConfigError("crontab 명령이 없습니다. cron 을 설치하거나 --platform linux-systemd 를 쓰세요.")
-        cur = cur if rc == 0 else ""
+        cur = _crontab_read()
         rc, out = _run(["crontab", "-"], stdin=cron_edit(cur, label, cron_line(label, py, home, minutes)))
         if rc != 0:
             raise ConfigError("crontab 등록 실패: " + out.strip()[:300])
@@ -873,7 +938,8 @@ def auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -
         Path(p["service"]).write_text(service, encoding="utf-8")
         Path(p["timer"]).write_text(timer, encoding="utf-8")
         made += [p["service"], p["timer"]]
-        for cmd in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", label + ".timer"]):
+        for cmd in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", label + ".timer"],
+                    ["systemctl", "--user", "restart", label + ".timer"]):       # 이미 돌던 타이머도 새 간격으로
             rc, out = _run(cmd)
             if rc != 0:
                 raise ConfigError("systemd 등록 실패(%s): %s" % (" ".join(cmd[2:]), out.strip()[:300]))
@@ -891,13 +957,14 @@ def auto_remove(platform: str, label: str, home: Path) -> list:
     if platform == "mac":
         _run(["launchctl", "bootout", "%s/%s" % (_gui(), label)])
         if Path(p["plist"]).exists():
-            _run(["launchctl", "unload", "-w", p["plist"]])
             Path(p["plist"]).unlink()
             gone.append(p["plist"])
     elif platform == "linux-cron":
-        rc, cur = _run(["crontab", "-l"])
-        if rc == 0 and ("# km-tiro:" + label) in cur:
-            _run(["crontab", "-"], stdin=cron_edit(cur, label, None))
+        cur = _crontab_read()
+        if cron_has(cur, label):
+            rc, out = _run(["crontab", "-"], stdin=cron_edit(cur, label, None))
+            if rc != 0:
+                raise ConfigError("crontab 에서 줄을 빼지 못했습니다: " + out.strip()[:200])
             gone.append("crontab 줄 «# km-tiro:%s»" % label)
     elif platform == "linux-systemd":
         _run(["systemctl", "--user", "disable", "--now", label + ".timer"])
@@ -1174,9 +1241,13 @@ def _minutes(a) -> int:
 
 
 def cmd_auto(a) -> int:
-    info = read_json(p_auto(), {}) if a.action in ("status", "off") else {}
-    platform = auto_platform(a.platform or info.get("platform"))
-    label = auto_label(platform, a.label or info.get("label"))
+    info = read_json(p_auto(), {})
+    if a.action == "on":
+        platform = auto_platform(a.platform)
+        label = auto_label(platform, a.label)
+    else:
+        platform = auto_platform(a.platform or info.get("platform"))
+        label = auto_label(platform, a.label or info.get("label"))
     home = km_home()
     script = home / "bin" / "km_tiro.py"
     if a.action == "print":
@@ -1190,6 +1261,10 @@ def cmd_auto(a) -> int:
         if info:
             print("  간격: %s분 · 켠 시각: %s" % (info.get("every_min"), info.get("installed_at")))
         print("  마지막 가져오기: %s · 결과: %s" % (st.get("last_run") or "-", st.get("last_result") or "-"))
+        if platform == "linux-systemd":
+            print("  예약 실행 기록: journalctl --user -u %s.service" % label)
+        elif platform == "windows":
+            print("  예약 실행 기록: %s (작업 스케줄러 «기록» 탭도)" % p_log())
         err = Path(auto_paths(home, label)["err"])
         if err.is_file() and err.stat().st_size:
             tail = err.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-3:]
@@ -1206,9 +1281,18 @@ def cmd_auto(a) -> int:
         if not script.is_file():
             raise ConfigError("실행 파일 사본이 없습니다(%s). `/km:tiro setup` 을 다시 실행하세요." % script)
         py = auto_python(a.python)
+        old_p, old_l = info.get("platform"), info.get("label")
+        if old_p and old_l and (old_p, old_l) != (platform, label):
+            for g in auto_remove(old_p, old_l, home):
+                print("  앞 예약 지움: " + g)
+        try:
+            made = auto_install(platform, label, py, home, minutes)
+        except ConfigError:
+            if p_auto().exists():          # 앞 예약은 이미 지웠거나 되돌림에 같이 지워짐 — «켜짐» 기록을 남기지 않음
+                p_auto().unlink()
+            raise
         write_json(p_auto(), {"platform": platform, "label": label, "every_min": minutes, "python": py,
                               "installed_at": iso(now_utc())})
-        made = auto_install(platform, label, py, home, minutes)
         print("시간마다 자동을 켰습니다 — %d분마다 (%s · 이름 %s · LLM 호출 없음)" % (minutes, platform, label))
         for m in made:
             print("  만든 것: " + m)
@@ -1219,12 +1303,14 @@ def cmd_auto(a) -> int:
         return EXIT_OK
     # off
     gone = auto_remove(platform, label, home)
-    if p_auto().exists():
-        p_auto().unlink()
     on, _ = auto_is_on(platform, label)
     if on:
         print("예약을 지우려 했지만 아직 등록돼 있습니다(%s · 이름 %s). 안내 문서의 손으로 끄기를 보세요." % (platform, label))
         return EXIT_PARTIAL
+    if p_auto().exists() and (info.get("platform"), info.get("label")) == (platform, label):
+        p_auto().unlink()
+    elif info.get("label"):
+        print("  참고: 기록된 다른 예약(%s · 이름 %s)은 그대로입니다." % (info.get("platform"), info.get("label")))
     print("시간마다 자동을 껐습니다." if gone else "켜져 있는 예약이 없었습니다(%s · 이름 %s)." % (platform, label))
     for g in gone:
         print("  지운 것: " + g)
@@ -1281,8 +1367,8 @@ def main(argv=None) -> int:
             try:
                 with RunLock():
                     return handlers[a.cmd](a)
-            except Busy:
-                print("다른 가져오기가 아직 돌고 있어 이번에는 건너뜁니다.")
+            except Busy as b:
+                print("다른 가져오기가 아직 돌고 있어 이번에는 건너뜁니다(잠금 파일 %s · 2시간 넘으면 저절로 풀림)." % b)
                 log_line("%s skipped (another run holds the lock)" % a.cmd)
                 return EXIT_OK
         return handlers[a.cmd](a)
