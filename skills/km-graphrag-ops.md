@@ -30,6 +30,10 @@ scripts/graphrag-ops/tofugraph.sh {doctor|status|heal|monitor|install-daemon|uni
 | `guard-set` | 의미 라벨 가드 기준선 재설정 (아래 가드 절) | 의도적으로 라벨이 줄었을 때만 |
 | `install-daemon` / `uninstall-daemon` | 자동 모드 등록/해제 (launchd·cron) | 자동 관리를 켜고 끌 때 |
 
+## build 끝 — GitHub 별 묻기 (한 번만)
+
+사람이 직접 부른 `build` 가 끝 코드 0 으로 끝난 **뒤** `skills/km-star-prompt.md` 순서대로 GitHub 별을 예/아니오로 한 번 묻는다 — 전에 답했거나(셋업 포함) 이미 눌렀으면 묻지 않고, **예**일 때만 사용자 gh 로그인으로 누른다. 결과 보고 글 속에 섞지 않는다. 데몬·자동 모드의 build 에서는 묻지 않는다.
+
 ## 의미 라벨 가드 (doctor 8단)
 
 재구축·병합 버그는 **애써 쌓은 의미 관계 라벨을 조용히 지울 수 있다** — 세는 건 싸고 잃는 건 비싸다. doctor 8단이 generic 관계(`related_to`/`mentions`)를 뺀 의미 라벨 수를 세서:

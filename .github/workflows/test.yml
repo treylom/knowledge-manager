@@ -20,6 +20,8 @@ jobs:
         run: bash scripts/tests/verify-project-root-save-contract.sh
       - name: configure-vault-paths contract
         run: bash scripts/tests/test_configure_vault_paths.sh
+      - name: GitHub star prompt — asks once, stars only on yes (fake gh)
+        run: bash scripts/tests/test_star_prompt.sh
       - name: zsh for the search block contracts (Claude Code runs blocks in the user's shell)
         run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
       # verdict = sealed manifest outside the suites (cell ids + region hashes); the manifest sha256 is pinned in the

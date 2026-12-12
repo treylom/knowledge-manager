@@ -753,6 +753,26 @@ echo "   폴더를 나누거나 허브를 더 만드는 게 고민되면 /km:int
 
 ---
 
+## Phase 5.9: GitHub 별 묻기 (예/아니오 · 한 번만)
+
+완료 화면을 쓰기 **전에** 한 번 확인한다. 별은 사용자 자신의 GitHub 계정에 남는 일이라, 사용자가 고르는 창에서 «예»를 고른 때만 누른다(OpenCodex 설치 끝 별 질문과 같은 방식). 순서 정본 = `skills/km-star-prompt.md`.
+
+```bash
+KM_STAR="${CLAUDE_PLUGIN_ROOT}/scripts/star-prompt.sh"
+[ -f "$KM_STAR" ] || KM_STAR="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name star-prompt.sh -path '*km*' 2>/dev/null | sort | tail -1)"
+KM_STAR_REPOS="treylom/knowledge-manager"
+case "${CLAUDE_PLUGIN_ROOT:-$KM_STAR}" in */tofukyung-plugins/*) KM_STAR_REPOS="$KM_STAR_REPOS treylom/tofukyung-plugins";; esac
+echo "repos=$KM_STAR_REPOS"
+if [ -f "$KM_STAR" ]; then bash "$KM_STAR" check $KM_STAR_REPOS; else echo no-gh; fi
+```
+
+- 출력 `ask` 일 때만 `AskUserQuestion` 으로 한 번 묻는다 — 질문 «Knowledge Manager 가 유용하셨다면 GitHub 별(Star)을 눌러 주시겠어요? (<repos 저장소 이름들> · 내 gh 로그인으로 누릅니다)» · 고르기 **예, 눌러 줄게요** / **아니오**. 완료 화면 속이나 긴 글 끝에 섞지 않는다.
+- **예** → `bash "$KM_STAR" yes $KM_STAR_REPOS` · **아니오** → `bash "$KM_STAR" no $KM_STAR_REPOS`. 나온 줄을 완료 화면 맨 아래에 그대로 붙인다. 답은 이 컴퓨터에 남아 재설정·대량 처리 끝에서 다시 묻지 않는다.
+- `answered`(전에 답함) · `starred`(이미 누름) · `no-gh` · `no-login` · 고르지 않고 넘어감 → 묻지도 누르지도 않는다. `no-gh` · `no-login` 이면 완료 화면 맨 아래에 `bash "$KM_STAR" link $KM_STAR_REPOS` 가 낸 줄만 붙인다.
+- 사용자가 **예**를 고르기 전에는 `yes` 를 부르지 않는다. 사용자 대신 답하거나 셋업을 맡긴 것에서 동의를 짐작하지 않는다.
+
+---
+
 ## Phase 6: 완료!
 
 ```
