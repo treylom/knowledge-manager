@@ -766,7 +766,7 @@ echo "repos=$KM_STAR_REPOS"
 if [ -f "$KM_STAR" ]; then bash "$KM_STAR" check $KM_STAR_REPOS; else echo no-gh; fi
 ```
 
-- 출력 `ask` 일 때만 `AskUserQuestion` 으로 한 번 묻는다 — 질문 «Knowledge Manager 가 유용하셨다면 GitHub 별(Star)을 눌러 주시겠어요? (<repos 저장소 이름들> · 내 gh 로그인으로 누릅니다)» · 고르기 **예, 눌러 줄게요** / **아니오**. 완료 화면 속이나 긴 글 끝에 섞지 않는다.
+- 출력 `ask` 일 때만 `AskUserQuestion` 으로 한 번 묻는다 — 질문 «Knowledge Manager가 유용하셨다면 GitHub 별(Star)을 눌러 주시겠어요? (<repos 저장소 이름들> · 내 gh 로그인으로 누릅니다)» · 고르기 **예, 별을 누를게요** / **아니오**. 완료 화면 속이나 긴 글 끝에 섞지 않는다.
 - **예** → `bash "$KM_STAR" yes $KM_STAR_REPOS` · **아니오** → `bash "$KM_STAR" no $KM_STAR_REPOS`. 나온 줄을 완료 화면 맨 아래에 그대로 붙인다. 답은 이 컴퓨터에 남아 재설정·대량 처리 끝에서 다시 묻지 않는다.
 - `answered`(전에 답함) · `starred`(이미 누름) · `no-gh` · `no-login` · 고르지 않고 넘어감 → 묻지도 누르지도 않는다. `no-gh` · `no-login` 이면 완료 화면 맨 아래에 `bash "$KM_STAR" link $KM_STAR_REPOS` 가 낸 줄만 붙인다.
 - 사용자가 **예**를 고르기 전에는 `yes` 를 부르지 않는다. 사용자 대신 답하거나 셋업을 맡긴 것에서 동의를 짐작하지 않는다.

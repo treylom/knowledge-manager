@@ -49,7 +49,7 @@ case "$cmd" in
   yes)
     remember yes
     if ! gh_ok || ! gh_login; then
-      echo "gh 로그인이 없어 자동으로 누르지 못했습니다. 아래에서 직접 눌러 주시면 감사하겠습니다:"; links "$@"; exit 0
+      echo "gh 로그인이 없어 자동으로 누르지 못했습니다. 아래 링크에서 직접 눌러 주시면 감사하겠습니다:"; links "$@"; exit 0
     fi
     for r in "$@"; do
       if [ "${STAR_PROMPT_DRY_RUN:-0}" = 1 ]; then
@@ -57,15 +57,15 @@ case "$cmd" in
       elif "$GH" api -X PUT "/user/starred/$r" >/dev/null 2>&1; then
         echo "  별을 눌렀습니다: https://github.com/$r"
       else
-        echo "  자동으로 누르지 못했습니다 — 직접 눌러 주세요: https://github.com/$r"
+        echo "  자동으로 누르지 못했습니다. 아래 링크에서 직접 눌러 주세요: https://github.com/$r"
       fi
     done
     echo "감사합니다! ⭐" ;;
   no)
     remember no
-    echo "알겠습니다. 나중에 마음이 바뀌시면 여기서 누르실 수 있어요:"; links "$@" ;;
+    echo "알겠습니다. 나중에 마음이 바뀌시면 아래에서 누르실 수 있습니다:"; links "$@" ;;
   link)
-    echo "유용하셨다면 GitHub 에서 별을 눌러 주세요:"; links "$@" ;;
+    echo "유용하셨다면 GitHub에서 별을 눌러 주세요:"; links "$@" ;;
   *) echo "usage: star-prompt.sh check|yes|no|link OWNER/REPO [...]" >&2; exit 2 ;;
 esac
 exit 0

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.8.20 (2026-12-12) — 셋업·대량 작업 끝에 GitHub 별을 예/아니오로 한 번 묻기
+- 새 도우미 `scripts/star-prompt.sh`(`check|yes|no|link OWNER/REPO…` · bash 3.2 이상 · 맥/리눅스/WSL 공용 명령만): gh 가 깔려 있고 로그인돼 있을 때만 묻고, 사용자가 **예**를 고른 때만 사용자 자신의 gh 로그인으로 `gh api -X PUT /user/starred/<저장소>` 를 부른다. 아니오·무응답·gh 미설치·로그인 안 됨이면 누르지 않는다. 한 번 답하면 `${XDG_STATE_HOME:-~/.local/state}/tofukyung-star/` 에 답을 남겨 다시 묻지 않는다(이미 별을 눌렀으면 묻지 않음). 토큰은 받거나 저장하지 않는다. `STAR_PROMPT_DRY_RUN=1` = 누르지 않고 명령만 보임.
+- 순서 정본 새 `skills/km-star-prompt.md`: 고르는 창(`AskUserQuestion`)으로 «Knowledge Manager가 유용하셨다면 GitHub 별(Star)을 눌러 주시겠어요? (<저장소 이름들> · 내 gh 로그인으로 누릅니다)» — **예, 별을 누를게요** / **아니오** · 고르는 창이 없는 곳(Codex 등)은 응답 맨 위 한 줄. tofukyung-plugins 마켓플레이스로 깔았으면 질문에 그 저장소 이름도 밝히고 «예»면 둘 다 누른다.
+- 묻는 자리: `/km:setup` 끝(Phase 5.9) · Mode R 대량 재편 끝 · `/km:reform apply` 끝 · 사람이 직접 부른 GraphRAG `build` 가 끝 코드 0 으로 끝난 뒤 · `/knowledge-manager-at` 처리 결과 보고 뒤. 어느 자리든 한 번 답했으면 다시 묻지 않는다.
+- 시험: 새 `scripts/tests/test_star_prompt.sh`(가짜 gh · 7경우: 예 · 예 마른 실행 · 아니오 · gh 없음 · 로그인 없음 · 이미 답함 · 이미 별) — CI 에 추가.
+- 사용자가 할 일: 없음. 별을 누르고 싶지 않으면 질문에 «아니오»를 고르면 다시 묻지 않는다.
+- 매니페스트 1.8.19→1.8.20(.claude-plugin · .codex-plugin) · `scripts/tests/test_search_tier2_axes.sh` 버전 고정 2줄.
+
 ## 1.8.19 (2026-12-03) — `/km:tiro` 티로 회의 기록 가져오기(처음 세팅 · 지금 한 번 · 기간/노트 골라 가져오기 · 시간마다 자동)
 - 새 명령 `commands/tiro.md`(`/km:tiro setup|now|pick|auto|status`): 티로(tiro.ooo) 회의 기록(요약 + 전사)을 볼트의 고른 폴더에 회의 1개 = 마크다운 파일 1개로 저장한다. 실제 가져오기는 새 대본 `scripts/km_tiro.py`(Python 표준 라이브러리만 · 3.9 이상 · LLM 호출 0)가 티로 공식 API(`GET /v1/external/workspaces` → `/workspaces/{guid}/notes` → `/notes/{guid}/paragraphs` · `/summaries`)를 읽기만 해서 한다.
 - 가져오기 규칙: 같은 회의는 장부(`~/.km-tiro/ledger.json`, 회의 guid 기준)로 한 번만 저장 · 티로에서 내용이 바뀌면 사용자가 손대지 않은 파일만 다시 저장(고치거나 옮기거나 지운 파일은 덮어쓰거나 다시 만들지 않음 · «손댄 파일 보존») · 장부는 파일 하나 쓸 때마다 저장(중간에 끊겨도 앞서 쓴 기록 유지) · 무료 사용량 초과로 전사가 가려져 온 회의(`locked`)는 저장하지 않음 · 녹음 중이거나 요약이 아직 없는 회의는 기다렸다가 다음 실행에 다시 봄 · «지금 한 번»은 지난번 기준 시각에서 24시간 되짚어 조회하고 기준 시각은 성공했을 때만 전진 · 요청 한도(429)는 한 번 기다려 재시도.
