@@ -451,7 +451,10 @@ def confirm_text(vault, tasks, already, prefs):
     by_folder = {}
     for t in tasks:
         by_folder[t["folder"]] = by_folder.get(t["folder"], 0) + 1
-    lines = ["노트 %d개를 넣을까요? (볼트: %s)" % (len(tasks), vault),
+    _home = os.path.realpath(os.path.expanduser("~")).rstrip(os.sep)
+    _rv = os.path.realpath(vault)
+    shown = ("~" + _rv[len(_home):]) if (_rv == _home or _rv.startswith(_home + os.sep)) else vault  # 화면에 사용자 이름이 안 보이게
+    lines = ["노트 %d개를 넣을까요? (볼트: %s)" % (len(tasks), shown),
              "- 저장 폴더: " + " · ".join("%s %d" % kv for kv in sorted(by_folder.items()))]
     if already:
         lines.append("- 이미 있어 건너뜀: %d" % len(already))
