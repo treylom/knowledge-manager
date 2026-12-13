@@ -480,6 +480,15 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertEqual(rbj.returncode, 2)
         self.assertIn("error", json.loads(rbj.stdout))
 
+    def test_h_lines_format_zero_hits_prints_one_line(self):
+        rb = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--format", "lines"])
+        self.assertEqual(rb.returncode, 0, rb.stderr)
+        q = self.run_py(FTS_SCRIPT, ["query", "--vault", self.vault, "--q", "ZZNOSUCHWORDZZ", "--format", "lines"])
+        self.assertEqual(q.returncode, 0, q.stderr)
+        self.assertEqual(q.stdout.strip(), '검색 결과 0건 — "ZZNOSUCHWORDZZ"')
+        qj = self.run_py(FTS_SCRIPT, ["query", "--vault", self.vault, "--q", "ZZNOSUCHWORDZZ"])
+        self.assertEqual(json.loads(qj.stdout)["n_hits"], 0)  # 기본 json 그대로
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

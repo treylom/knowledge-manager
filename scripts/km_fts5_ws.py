@@ -1390,6 +1390,8 @@ def main(argv=None) -> int:
         hits = search_ws_uni(db_p, args.q, top_k=args.top_k, snippet_max_bytes=args.snippet_max_bytes)
         ms = round((time.perf_counter() - t0) * 1000.0, 2)
         if args.format == "lines":
+            if not hits:
+                print(f'검색 결과 0건 — "{args.q}"')
             for path, score, heading, snip in hits:
                 h_part = f" § {heading}" if heading else ""
                 print(f"[fts] {path}{h_part} ({score:.4f})")

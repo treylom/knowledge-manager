@@ -49,6 +49,14 @@ python3 -I -B "$KM_BULK" "<원본폴더>"
 - **일부만** — 사용자가 번호를 말하면 그 번호의 «넣기» 줄만 §3 으로
 - **멈추기** — 아무것도 쓰지 않고 끝낸다
 
+고르는 창(`AskUserQuestion`)을 쓸 수 없는 환경에서는 같은 세 가지를 글로 묻고 답을 기다린다.
+
+넣기가 하는 일은 새 노트를 만드는 것만이 아니다. 아래도 함께 일어날 수 있으니 확인할 때 미리 알린다.
+
+- 관련된 기존 노트 끝에 «관련 노트» 줄을 붙일 수 있다(기존 노트가 고쳐진다).
+- 목차 노트를 만들 수 있다.
+- `Research/_km-log.md` 기록 파일을 만든다.
+
 ## 3. 파일마다 한 건 저장
 
 «넣기» 줄을 표 순서대로 **한 파일씩 순차**로 처리한다(병렬 ❌).
@@ -75,6 +83,8 @@ python3 -I -B "$KM_BULK" "<원본폴더>"
 ```bash
 python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py" build --vault "$VAULT_PATH" --format lines
 ```
+
+색인을 `--exclude` 로 지었던 볼트라면 같은 `--exclude` 를 붙여 다시 지어야 한다(빼먹으면 뺀 폴더가 다시 색인에 들어간다). 예: `... build --vault "$VAULT_PATH" --exclude 90-정답 --format lines`
 
 ## 제약
 
