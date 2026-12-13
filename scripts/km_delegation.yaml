@@ -1,0 +1,71 @@
+# km 위임 명세 (KM 1.8.23 · 공개용) — /km:bulk · /km:setup 이 서브에이전트(«일꾼»)에 맡기는 일을 못 박는 파일.
+#
+# 읽는 대본: scripts/km_delegation_gate.py (표준 라이브러리만 · PyYAML 없이 읽는다).
+# 그래서 이 파일은 아래 꼴만 쓴다 — «키: 값» · 2칸 들여쓰기 · «- 값» 목록 · «- 키: 값» 목록 · 줄 맨 앞 «#» 주석.
+# 앵커(&·*)·여러 줄 글(| >)·한 줄 목록([a, b]) 같은 다른 YAML 문법은 읽지 못한다(읽다 멈추고 exit 2).
+#
+# 일꾼 모델을 바꾸려면 model 칸만 고친다(예: haiku → sonnet). 명령 글(commands/bulk.md ·
+# commands/knowledge-manager-setup.md)은 모델 이름을 직접 적지 않고 대본이 찍은 발주 표의 값을 쓴다.
+version: 1
+commands:
+  bulk:
+    # Agent 도구 subagent_type — 플러그인 설치 = km:knowledge-manager · 프로젝트 설치(.claude/agents/) = knowledge-manager
+    agent: km:knowledge-manager
+    agent_project_install: knowledge-manager
+    # Agent 호출에 그대로 넣는 model 값(에이전트 정의의 model 보다 이 값이 쓰인다)
+    model: haiku
+    # 한 응답에서 동시에 띄우는 일꾼 수 — 끝나면 다음 묶음
+    batch: 4
+    # 최소 일꾼 수 = 넣을 파일 수(파일 하나 = 일꾼 하나) · 넣을 파일이 2개 이상이면 적어도 2
+    min_workers: tasks
+    min_workers_floor: 2
+    # 일꾼이 실패한 파일을 다시 맡기는 횟수(그래도 실패면 «실패»로 적고 계속 · 본 세션이 대신 쓰지 않음)
+    retry: 1
+    main_does:
+      - 목록 대본(km_bulk_plan.py) 출력만 보고 파일마다 저장 폴더를 정한다 — 원본 본문은 읽지 않는다
+      - 이 대본 plan 으로 발주 표를 찍고 확인 창을 한 번 띄운다
+      - 저장 폴더마다 목차 노트가 없으면 빈 틀로 먼저 만든다
+      - 발주 표대로 Agent 를 묶음마다 한 응답에서 동시에 띄운다
+      - 일꾼이 돌려준 줄로 목차 노트에 노트 줄을 붙인다
+      - 링크 검사(km_link_gate.py)를 넣은 노트 전체에 한 번 돌리고 미통과만 보강한다(최대 2회)
+      - 기록 파일(_km-log.md) · 구조 문서 갱신 · 이 대본 check · 끝 요약
+    worker_does:
+      - 원본 파일 하나를 읽고 정해진 저장 폴더에 노트 하나를 쓴다
+      - 노트 본문에 정해진 목차 노트 링크를 넣는다
+      - 끝에 영수증 한 줄을 남긴다(이 대본 receipt)
+    worker_must_not:
+      - 목차 노트 · 구조 문서(000-START-HERE) · 기록 파일(_km-log.md) 고치기
+      - 질문 창 띄우기
+      - 노트 둘 이상 쓰기
+      - 다른 일꾼 띄우기
+    worker_leaves:
+      - 노트 하나(정해진 저장 폴더 안)
+      - 영수증 한 줄 JSON(<기록 폴더>/receipts/<번호>.json)
+    worker_returns: «ok <볼트 상대 경로> | <제목>» 또는 «skip <까닭>» 또는 «fail <까닭>» 한 줄
+  setup:
+    agent: general-purpose
+    agent_project_install: general-purpose
+    model: haiku
+    batch: 4
+    min_workers: 2
+    # 볼트의 .md 가 이보다 많으면 볼트 훑기를 최상위 폴더별 일꾼으로 나눈다(최대 max_split 개)
+    split_over_notes: 2000
+    max_split: 6
+    tasks:
+      - id: vault-scan
+        work: 볼트 폴더 훑기 — 경로 존재 · .obsidian 폴더 유무 · 최상위 폴더 표(폴더별 .md 수) · 전체 .md 수 · 목차 노트 후보(-MOC.md · type MOC)
+      - id: env-check
+        work: 환경 점검 — claude CLI 판 · 웹 브라우저 자동 탐색 결과 · Obsidian CLI 경로와 판 · node 판 · 지금 등록된 MCP 목록 · 작업 폴더의 km-config.json 유무
+    main_does:
+      - 질문 창 전부(순서·수 그대로)
+      - 폴더 만들기 · MCP 설치 · km-config.json · USER-PROFILE.md · 구조 문서 저장(쓰기 전부)
+      - 이 대본 plan · check
+    worker_does:
+      - 읽고 모으는 일만 — 결과를 글로 돌려준다
+      - 끝에 영수증 한 줄을 남긴다(이 대본 receipt)
+    worker_must_not:
+      - 질문 창 띄우기
+      - 파일 쓰기 · 설치 · 설정 바꾸기(영수증 한 줄만 예외)
+    worker_leaves:
+      - 영수증 한 줄 JSON(<기록 폴더>/receipts/<번호>.json)
+    worker_returns: «키=값» 줄 묶음(마지막 줄 «done <번호>»)

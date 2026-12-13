@@ -1,6 +1,6 @@
 ---
 description: Knowledge Manager 셋업 위저드 (짧은 이름) — /km:knowledge-manager-setup과 동일
-allowedTools: Read, Write, Bash, Glob, Grep, AskUserQuestion
+allowedTools: Read, Write, Bash, Glob, Grep, AskUserQuestion, Agent, Task
 ---
 
 # /km:setup — 셋업 위저드

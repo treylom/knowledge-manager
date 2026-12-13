@@ -9,6 +9,7 @@ allowedTools: Read, Write, Bash, Glob, Grep, mcp__obsidian__*, mcp__notion__*, m
 > Agent Teams 풀스케일 버전: `/knowledge-manager-at` (tmux + .team-os 필요)
 > 에이전트 정의: `agents/knowledge-manager.md` 참조 (프로젝트 설치에서는 `.claude/agents/knowledge-manager.md` — install-to-project.sh 가 복사)
 > **⚡ km 파이프라인**: `km-pipeline.md` — Linting + Filed Back + Q&A 오버레이
+> **`/km:bulk` 일꾼으로 불렸을 때**(발주문 첫 줄 «너는 /km:bulk 의 일꾼이다»): `agents/knowledge-manager.md` «/km:bulk 일꾼일 때» 절이 이 문서보다 앞선다 — 질문 창 0 · 노트 하나만 직접 저장 · 목차 노트(MOC) 만들기·등록과 기록 파일은 본 세션(`commands/bulk.md` §3)이 한다 · 건너뛰는 STEP 은 그 절에 적혀 있다.
 
 ---
 
@@ -508,6 +509,7 @@ draft 가 아직 vault 밖 임시 파일이면 vault 안 `_meta/drafts/` 로 옮
 - 없으면 그 폴더 안에 `<폴더이름>-MOC.md` 를 먼저 만든다: `<폴더이름>` = 저장 대상 폴더의 마지막 이름(예: `Library/Papers/` → `Papers-MOC.md` · 고정 표 `10-논문/` → `10-논문-MOC.md` · `000-START-HERE/MOC-Map.md` 표에 그 폴더의 «생성 예정» 행이 있으면 그 이름 그대로) · frontmatter `type: MOC` · 본문에 이 노트로 가는 `- [[노트 파일명]]` 한 줄(STEP 5 에서 저장할 파일 이름, 확장자 뺌). 그다음 draft 본문에 `[[<폴더이름>-MOC]]` 를 넣고 아래 검사를 돌린다.
 - 같은 이름의 `-MOC.md` 가 볼트 다른 곳에 이미 있으면 검사기가 링크를 MOC 로 세지 못한다(파일 이름이 볼트 전체에서 1건일 때만 인정) — 상위 폴더 이름을 앞에 붙여 `<상위>-<폴더이름>-MOC.md` 로 만든다.
 - 저장 폴더에 MOC 가 이미 있으면 새로 만들지 않고 지금처럼 draft 에서 그 MOC 를 링크한다. 그 MOC 는 STEP 5.5-2 ④ 의 등록 대상에 늘 넣어, 5.5-3 a) 에서 이 노트 줄이 붙게 한다.
+- `/km:bulk` 일꾼이면 위 세 줄 대신: MOC 를 만들지도 등록하지도 않고 발주문의 `[[목차 노트]]` 를 draft 에 넣기만 한다(그 MOC 는 본 세션이 미리 만들고, 노트 줄도 본 세션이 붙인다 — `commands/bulk.md` §3-2 · §3-4).
 
 ```bash
 # DRAFT_PATH = STEP 4 로 넘길 draft 파일(vault 안 경로) · PLUGIN_ROOT = 이 플러그인 루트
@@ -747,7 +749,7 @@ IF lint_score < 0.7 after 3 rounds:
 
 ## STEP 5: STORE — 노트 저장 (lint 통과된 draft만!)
 
-**CRITICAL**: 노트 생성은 **반드시 Main이 직접** 수행합니다.
+**CRITICAL**: 노트 생성은 **반드시 Main이 직접** 수행합니다. (예외: `/km:bulk` 일꾼은 맡은 노트 하나를 직접 저장한다 — `agents/knowledge-manager.md` «/km:bulk 일꾼일 때»)
 **CRITICAL**: **STEP 4.5 lint를 실행한 draft만 저장한다.** lint 미실행(스킵) 시 이 단계 진입 금지.
 > lint_status가 "PASS" 또는 "WARN"이면 진행 가능. lint 자체를 실행하지 않은 경우만 차단.
 
@@ -925,6 +927,7 @@ YES(본인 글):
 
 4. MOC/인덱스 노트:
    해당 주제의 MOC에 새 노트가 아직 등록되지 않았으면 등록 대상
+   (/km:bulk 일꾼은 STEP 5.5 전체를 건너뛴다 — MOC 등록은 본 세션이 commands/bulk.md §3-4 에서 한다)
 
 → 업데이트 대상 목록 (최대 15개, 관련도순 정렬)
 ```
