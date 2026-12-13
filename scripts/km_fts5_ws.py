@@ -651,6 +651,38 @@ def cap_utf8_bytes(text: str, max_bytes: int = 160) -> str:
     return capped
 
 
+def _highlight_matches(rx, text: str, limit: int = 4) -> str:
+    """일치 낱말을 **낱말** 로 강조한다. 원문의 굵은 표시(**)는 먼저 지우고(글자는 남김),
+    [[ ]] 안 일치에는 강조를 넣지 않는다. 한도는 실제로 강조한 수 기준."""
+    text = text.replace("**", "")
+    spans = []
+    i = 0
+    while True:
+        a = text.find("[[", i)
+        if a < 0:
+            break
+        b = text.find("]]", a + 2)
+        if b < 0:
+            spans.append((a, len(text)))
+            break
+        spans.append((a, b + 2))
+        i = b + 2
+    out = []
+    last = 0
+    n = 0
+    for mm in rx.finditer(text):
+        if n >= limit:
+            break
+        if any(a <= mm.start() < b for a, b in spans):
+            continue
+        out.append(text[last:mm.start()])
+        out.append(f"**{mm.group(0)}**")
+        last = mm.end()
+        n += 1
+    out.append(text[last:])
+    return "".join(out)
+
+
 def _extract_highlighted_snippet(
     body: str,
     title: str,
@@ -691,14 +723,14 @@ def _extract_highlighted_snippet(
         start = max(0, m.start() - 40)
         end = min(len(search_text), m.end() + 140)
         win = search_text[start:end]
-        win_hl = rx.sub(lambda mm: f"**{mm.group(0)}**", win, count=4)
+        win_hl = _highlight_matches(rx, win)
         if start > 0:
             win_hl = "..." + win_hl.lstrip()
         return cap_utf8_bytes(win_hl, max_bytes)
 
     for fallback in (headings, title):
         if fallback and rx.search(fallback):
-            fb_hl = rx.sub(lambda mm: f"**{mm.group(0)}**", fallback, count=4)
+            fb_hl = _highlight_matches(rx, fallback)
             return cap_utf8_bytes(fb_hl, max_bytes)
 
     return cap_utf8_bytes((body or "").strip()[:300] or title or headings, max_bytes)
