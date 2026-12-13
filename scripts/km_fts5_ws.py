@@ -691,14 +691,14 @@ def _extract_highlighted_snippet(
         start = max(0, m.start() - 40)
         end = min(len(search_text), m.end() + 140)
         win = search_text[start:end]
-        win_hl = rx.sub(lambda mm: f"[[{mm.group(0)}]]", win, count=4)
+        win_hl = rx.sub(lambda mm: f"**{mm.group(0)}**", win, count=4)
         if start > 0:
             win_hl = "..." + win_hl.lstrip()
         return cap_utf8_bytes(win_hl, max_bytes)
 
     for fallback in (headings, title):
         if fallback and rx.search(fallback):
-            fb_hl = rx.sub(lambda mm: f"[[{mm.group(0)}]]", fallback, count=4)
+            fb_hl = rx.sub(lambda mm: f"**{mm.group(0)}**", fallback, count=4)
             return cap_utf8_bytes(fb_hl, max_bytes)
 
     return cap_utf8_bytes((body or "").strip()[:300] or title or headings, max_bytes)
