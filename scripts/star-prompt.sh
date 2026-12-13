@@ -20,6 +20,8 @@
 set -u
 
 cmd="${1:-}"; shift 2>/dev/null || true
+# zsh(맥 Claude Code 의 Bash)는 따옴표 없는 변수를 낱말로 나누지 않아 저장소 여럿이 한 덩어리로 온다 — 여기서 빈칸으로 다시 나눈다
+set -f; set -- $*; set +f
 [ "$#" -ge 1 ] || { echo "usage: star-prompt.sh check|yes|no|link OWNER/REPO [...]" >&2; exit 2; }
 for r in "$@"; do
   case "$r" in */*) ;; *) echo "OWNER/REPO 꼴이 아님: $r" >&2; exit 2;; esac
