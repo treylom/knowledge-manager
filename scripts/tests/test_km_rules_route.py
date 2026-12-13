@@ -702,18 +702,18 @@ class ReceiptVaultLookupTimeout(unittest.TestCase):
     SLOW = '#!/bin/bash\nsleep 40 &\necho partial\nsleep 40\necho late\n'
     FAST = '#!/bin/bash\necho a\necho b\necho c\n'
 
-    def run_line(self, body, shell):
+    def run_line(self, body, shell, vault_mode='same', with_vault=True):
         import shutil
         import time
         if not shutil.which(shell):
             self.skipTest(shell + ' 없음')
         line = [l for l in SEARCH_MD.read_text(encoding='utf-8').splitlines()
-                if l.startswith('if [ "${VAULT_MODE:-}" = other ]; then VL_HITS=skip;')]
+                if l.startswith('if [ "${VAULT_MODE:-}" = other ] && { [ -z "${VAULT_PATH:-}" ]')]  # 6.4판 첫머리
         self.assertEqual(len(line), 1)
         with tempfile.TemporaryDirectory() as td:
             (Path(td) / '.claude/scripts').mkdir(parents=True)
             (Path(td) / '.claude/scripts/vault-lookup.sh').write_text(body)
-            env = {**os.environ, 'VAULT_MODE': 'same', 'VAULT_PATH': td, 'QUERY': '영상 사진', 'KM_VL_TIMEOUT': '2'}
+            env = {**os.environ, 'VAULT_MODE': vault_mode, 'VAULT_PATH': td if with_vault else '', 'QUERY': '영상 사진', 'KM_VL_TIMEOUT': '2'}
             t = time.time()
             p = subprocess.run([shell, '-c', line[0]], capture_output=True, text=True, env=env, timeout=90, cwd=td)
             return p.stdout, time.time() - t
@@ -735,6 +735,16 @@ class ReceiptVaultLookupTimeout(unittest.TestCase):
             self.assertIn('VL_HITS=3', out, sh)
             self.assertNotIn('VL_UNAVAILABLE', out, sh)
             self.assertNotIn('timeout', out, sh)
+
+    def test_other_with_local_vault_runs_lookup(self):  # 6.4판 양성 · other 여도 이 볼트는 로컬로 찾는다
+        for sh in ('bash', 'zsh'):
+            out, _ = self.run_line(self.FAST, sh, vault_mode='other')
+            self.assertIn('VL_HITS=3', out, sh)
+
+    def test_other_without_vault_skips_lookup(self):  # 6.4판 음성 · 찾을 로컬 볼트가 없으면 로컬 0회
+        for sh in ('bash', 'zsh'):
+            out, _ = self.run_line(self.FAST, sh, vault_mode='other', with_vault=False)
+            self.assertIn('VL_HITS=skip', out, sh)
 
 
 class SearchMdContract(unittest.TestCase):

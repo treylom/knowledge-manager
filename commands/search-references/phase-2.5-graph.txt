@@ -7,7 +7,7 @@
 
 검색 엔진은 "어느 노트인가"까지만 안다. vault 의 진짜 구조 신호는 노트 안에 있다 — **frontmatter(태그·별칭·관련)와 wikilink 그래프(backlinks)를 활용**해야 검색이 똑똑해진다.
 
-> ⚠️ **Tier 1 `VAULT_MODE=other`(서버가 다른 vault 인덱싱 중)면 본 Phase 전체를 생략한다** — 로컬 vault 의 frontmatter·backlinks 는 서버 인덱스와 다른 지식그래프라 근거가 되지 않고, 로컬 grep 은 "로컬 접근 0회" 원칙을 깬다. 서버 본문(`body`) 기반으로만 답한다.
+> ⚠️ **6.4판(2026-12-13): `VAULT_PATH` 가 비었거나 그 폴더가 없을 때만 본 Phase 전체를 생략한다.** Tier 1 `VAULT_MODE=other`(서버가 다른 vault 인덱싱 중)는 «서버 결과가 이 볼트 것이 아니다»일 뿐이라, 이 볼트에서 고른 노트(Tier 2~4 결과)로는 frontmatter·backlinks 를 그대로 잰다. 서버 결과의 `source_note` 경로로는 돌리지 않는다(다른 볼트 경로 · 서버 결과는 기본 숨김 · `search.showOtherVaultIndex: true` 일 때만 서버 본문(`body`)을 다른 볼트 출처로 따로 보인다).
 
 ### A. frontmatter 구조 신호 (읽는 모든 노트 공통)
 노트를 Read 하면 본문 전에 frontmatter 를 먼저 해석한다:

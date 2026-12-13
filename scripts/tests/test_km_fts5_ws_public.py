@@ -4,8 +4,9 @@
 Verifies the 3 public-release acceptance criteria:
   (a) Build a local DB from a user's own synthetic vault (outside vault & git).
   (b) Query examples return ranked notes + matched heading + <=160B UTF-8 snippets.
-  (c) Toggle-off, missing DB, corrupt DB, empty vault, VAULT_MODE=other, and
-      missing SQLite FTS5 all fall back cleanly with exit 0 and zero crashes.
+  (c) Toggle-off, missing DB, corrupt DB, empty vault, VAULT_MODE=other with no local vault, and
+      missing SQLite FTS5 all fall back cleanly with exit 0 and zero crashes (VAULT_MODE=other with a
+      local vault still searches it — 6.4판).
 
 Usage:
   python3 -I -B scripts/tests/test_km_fts5_ws_public.py
@@ -282,7 +283,8 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertEqual(r_eq.returncode, 0, r_eq.stderr)
         self.assertEqual(json.loads(r_eq.stdout)["n_hits"], 0)
 
-        # 4. VAULT_MODE=other -> zero local reads, skips FTS cleanly
+        # 4. VAULT_MODE=other (6.4판 · 2026-12-13): the server indexes another vault, but VAULT_PATH is this
+        #    user's own vault -> this vault is still searched locally (FTS runs) and the server is labelled hidden.
         r_other = self.run_py(
             STAGE_SCRIPT,
             [
@@ -293,9 +295,25 @@ class PublicBodyFtsTests(unittest.TestCase):
             ],
         )
         self.assertEqual(r_other.returncode, 0, r_other.stderr)
-        self.assertIn("STRUCT_STATE=skip(other)", r_other.stdout)
-        self.assertNotIn("[fts]", r_other.stdout)
-        self.assertIn("fts=skip:0", r_other.stdout.strip().splitlines()[-1])
+        self.assertNotIn("STRUCT_STATE=skip(other)", r_other.stdout)
+        self.assertIn("[fts]", r_other.stdout)
+        self.assertIn("이 볼트 로컬 검색(", r_other.stdout)
+        self.assertIn("연결된 서버는 다른 볼트 색인이라 숨김", r_other.stdout)
+        self.assertRegex(r_other.stdout.strip().splitlines()[-1], r"fts=ok:[1-9]")
+        # 4b. pair: VAULT_MODE=other with no local vault (empty VAULT_PATH) -> zero local reads, skips FTS cleanly
+        r_other_nv = self.run_py(
+            STAGE_SCRIPT,
+            [
+                "--vault-path", "",
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "other",
+                "--query", "RRF 결합",
+            ],
+        )
+        self.assertEqual(r_other_nv.returncode, 0, r_other_nv.stderr)
+        self.assertIn("STRUCT_STATE=skip(other)", r_other_nv.stdout)
+        self.assertNotIn("[fts]", r_other_nv.stdout)
+        self.assertIn("fts=skip:0", r_other_nv.stdout.strip().splitlines()[-1])
 
         # 5. Simulated missing SQLite FTS5 -> validate_db degrades cleanly
         mod = load_fts_mod()

@@ -33,7 +33,11 @@
     하나라도 있으면 same · 0건이면 other · 대본 값이 --vault-mode(모델 값)를 이긴다 → VAULT_MODE_CHECK=<값>(k/n) model=<모델값>
     → VAULT_MODE=<값> 1줄. 셀 경로가 없거나 VAULT_PATH 가 없으면 모델 값 그대로(KM_STAGES vmode=model(<모델값>)).
     덧: 1단 확장 노트 가운데 같은 경로 목록에서 «볼트에 없음»으로 확인된 이름은 부르지 않는다(EXT_DROP=<n> 1줄 · 확인 못 한 이름은 그대로).
-  · VAULT_MODE=other(확인값 우선) → STRUCT_STATE=skip(other) 1줄 + KM_STAGES 1줄(로컬 읽기·CLI 0 · 확인했으면 VAULT_MODE_CHECK 1줄 더).
+  · 6.4판(2026-12-13): VAULT_MODE=other = «서버가 색인한 것이 이 볼트가 아니다»일 뿐 — VAULT_PATH 폴더가 있으면 이 볼트를
+    로컬로 정상 검색한다(구조 문서·VS·추천 태그·FTS5·CLI·1단 확장 전부 · 서버가 준 --tier1-top 이름은 다른 볼트 것이라 1단 확장에 안 씀).
+    VAULT_PATH 가 비었거나 폴더가 없을 때만 예전처럼 STRUCT_STATE=skip(other) 1줄 + KM_STAGES 1줄(로컬 읽기·CLI 0).
+    끝 줄 = «이 볼트 로컬 검색(<로컬 티어>) · 연결된 서버는 다른 볼트 색인이라 숨김»(--show-other 1 이면 서버 결과도 보인다는 표기)
+    · --graphrag-state disabled(config) = «검색 서버 꺼짐(설정)».
   · 출력 ≤ 80줄 · stderr 잡음 0 · 무슨 일이 나도 마지막 줄 = KM_STAGES · 끝 코드 0.
 
 KM_STAGES 칸(순서 고정): vault struct hubs vs tagrec cli ext prop bl ln tag type calls timeouts
@@ -93,7 +97,8 @@ def parse_args(argv):
             "--keywords": "keywords", "--query": "query", "--target-status": "target_status",
             "--tier1-top": "tier1_top", "--tier1-paths": "tier1_paths", "--tag-map": "tag_map",
             "--graphrag-state": "graphrag_state", "--tag-pick": "tag_pick", "--ext-notes": "ext_notes",
-            "--body-fts": "body_fts", "--body-fts-db": "body_fts_db", "--body-fts-snippet": "body_fts_snippet"}
+            "--body-fts": "body_fts", "--body-fts-db": "body_fts_db", "--body-fts-snippet": "body_fts_snippet",
+            "--show-other": "show_other"}
     a = {v: "" for v in keys.values()}
     unknown = []
     i = 0
@@ -384,7 +389,7 @@ def stage_tagrec(o, a, R, st, pick_run):
     tm_py = os.path.join(HERE, "km_tag_map.py")
     tag_map = find_tag_map(a)
     state, n, hits, n_to = "", 0, 0, 0
-    if a["vault_mode"] == "other":
+    if a["vault_mode"] == "other" and not (a["vault_path"] and os.path.isdir(a["vault_path"])):
         state = "skipped(other)"
     elif not (a["keywords"] or a["query"] or a["tag_pick"]):
         state = "skipped(none)"
@@ -686,10 +691,16 @@ def main(argv):
         if not vm.startswith("model("):
             o.mark("VAULT_MODE_CHECK=%s model=%s → VAULT_MODE=%s" % (vm, a["vault_mode"] or "empty", mode_used))
         a["vault_mode"] = mode_used
-        if a["vault_mode"] == "other":
+        if a["vault_mode"] == "other" and not (a["vault_path"] and os.path.isdir(a["vault_path"])):
+            # 6.4판: 찾을 로컬 볼트가 없을 때만 로컬 0회(예전 other 갈래 그대로)
             st.update(vault="skip", struct="skip", tagrec="skipped(other)")
             o.mark("STRUCT_STATE=skip(other)")
             return o, st, R, run
+        if a["vault_mode"] == "other":
+            # 6.4판: 서버 결과는 다른 볼트 것 — 그 이름으로 1단 확장하지 않고 이 볼트를 로컬로 찾는다
+            if a["tier1_top"]:
+                o("EXT_DROP=%d (다른 볼트 색인 결과 — 1단 확장에 안 씀)" % len([x for x in a["tier1_top"].split("|") if x.strip()]))
+            a["tier1_top"] = ""
         if unknown:
             o("KM_STAGE_ARGS=모르는 인자 %d개 무시(%s)" % (len(unknown), " ".join(unknown)[:60]))
         if not a["vault_name"] and a["vault_path"]:
@@ -738,14 +749,24 @@ def main(argv):
         guard("cli", stage_cli, o, a, R, st, cq)
         guard("ext", stage_ext, o, a, R, st, cq)
         hubs = st.get("hubs", "na")
-        if a["graphrag_state"] == "ok":
-            tier = "GraphRAG 서버"
-        elif st.get("fts") == "ok":
-            tier = "로컬 본문 색인(FTS5)"
+        if st.get("fts") == "ok":
+            local_tier = "로컬 본문 색인(FTS5)"
         elif st["cli"] in ("ok", "empty"):
-            tier = "Obsidian CLI"
+            local_tier = "Obsidian CLI"
         else:
-            tier = "텍스트 검색"
+            local_tier = "텍스트 검색"
+        if a["vault_mode"] == "other":
+            # 6.4판: 서버 색인 = 다른 볼트 → 이 볼트 로컬 검색이 본 검색 · 서버 결과는 기본 숨김
+            if a["show_other"] in ("1", "true", "yes", "on"):
+                tier = "이 볼트 로컬 검색(%s) + GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반)" % local_tier
+            else:
+                tier = "이 볼트 로컬 검색(%s) · 연결된 서버는 다른 볼트 색인이라 숨김" % local_tier
+        elif a["graphrag_state"] == "ok":
+            tier = "GraphRAG 서버"
+        elif a["graphrag_state"] == "disabled(config)":
+            tier = "%s · 검색 서버 꺼짐(설정)" % local_tier
+        else:
+            tier = local_tier
         fts_part = " + 본문 색인(%d건)" % st.get("fts_n", 0) if st.get("fts") == "ok" else ""
         graph = " + 그래프 확장(backlinks %d)" % st.get("bl", 0) if st.get("ext", "").startswith(("done", "partial")) else ""
         o("끝 줄(그대로 베껴 쓰기): 검색: %s · CLI %s(%d건) + 구조 문서(%d/3 참조 · 허브 %s · VS %d줄) + 태그 추천(%s)%s%s"

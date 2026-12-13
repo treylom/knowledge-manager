@@ -19,7 +19,8 @@ Cells (fixture map + vault in a temp folder, CLI = scripts/km_search_guard.py):
   O04 outlinks-limit    — limit caps links, truncated true
   C01 cli-exit          — route/menu exit 0 when ok, missing map → exit 3
   B01 block-bash/zsh    — the Phase 0.4-D block of commands/search.md, run as written: ambiguous → menu JSON;
-                          clear → only the marker; other → no menu; target_status=ambiguous forces the menu
+                          clear → only the marker; other with a local vault → menu (6.4판) · empty VAULT_PATH → no menu;
+                          target_status=ambiguous forces the menu
 Standard library only.
 """
 import importlib.util
@@ -187,17 +188,19 @@ with tempfile.TemporaryDirectory() as tmp:
             continue
         # 1.8.13: the block no longer parses MAP_RESULT — the Tier 2 stage script prints ROUTE_AMBIGUOUS and the
         # model passes it back (plus VAULT_PATH, from which the block derives STRUCT_DIR)
-        def run(route_ambiguous, vault_mode="same", target_status=""):
-            env = dict(os.environ, CLAUDE_PLUGIN_ROOT=REPO, VAULT_PATH=root,
+        def run(route_ambiguous, vault_mode="same", target_status="", vault_path=root):
+            env = dict(os.environ, CLAUDE_PLUGIN_ROOT=REPO, VAULT_PATH=vault_path,
                        ROUTE_AMBIGUOUS=route_ambiguous, QUERY_KEYWORDS="프롬프트",
                        VAULT_MODE=vault_mode, TARGET_STATUS=target_status)
             return subprocess.run([exe, "-c", block], capture_output=True, text=True, env=env).stdout
         amb = run("1")
         clear = run("0")
         other = run("1", vault_mode="other")
+        no_vault = run("1", vault_mode="other", vault_path="")
         forced = run("0", target_status="ambiguous")
         check(f"B01 block-{shell}", "ROUTE_AMBIGUOUS=1" in amb and '"mode": "keywords"' in amb
-              and clear.strip() == "ROUTE_AMBIGUOUS=0" and '"mode"' not in other
+              and clear.strip() == "ROUTE_AMBIGUOUS=0" and '"mode": "keywords"' in other
+              and no_vault.strip() == "ROUTE_AMBIGUOUS=1" and '"mode"' not in no_vault
               and '"mode": "keywords"' in forced, repr(clear))
 
 failed = [c for c, ok in results if not ok]
