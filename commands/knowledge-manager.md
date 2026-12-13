@@ -504,6 +504,11 @@ STEP 3 Phase C 교차 검증 표(Core → Graph Only → Retrieval Only 순)와 
 
 draft 가 아직 vault 밖 임시 파일이면 vault 안 `_meta/drafts/` 로 옮긴 뒤 그 vault 상대경로로 검사한다(`--notes` 지정 시 `--exclude` 가 무시되므로 기본 제외 글롭과 무관하게 검사된다).
 
+**저장 폴더에 MOC 가 없을 때(빈 볼트의 첫 노트 등)** — 검사를 돌리기 «전에» STEP 5 의 5-0 규칙(구조 문서 먼저)으로 저장 대상 폴더를 미리 정하고, 그 폴더에 MOC(파일명 `-MOC.md` · frontmatter `type: MOC` · tags `moc` 중 하나)가 있는지 본다.
+- 없으면 그 폴더 안에 `<폴더이름>-MOC.md` 를 먼저 만든다: `<폴더이름>` = 저장 대상 폴더의 마지막 이름(예: `Library/Papers/` → `Papers-MOC.md` · `000-START-HERE/MOC-Map.md` 표에 그 폴더의 «생성 예정» 행이 있으면 그 이름 그대로) · frontmatter `type: MOC` · 본문에 이 노트로 가는 `- [[노트 파일명]]` 한 줄(STEP 5 에서 저장할 파일 이름, 확장자 뺌). 그다음 draft 본문에 `[[<폴더이름>-MOC]]` 를 넣고 아래 검사를 돌린다.
+- 같은 이름의 `-MOC.md` 가 볼트 다른 곳에 이미 있으면 검사기가 링크를 MOC 로 세지 못한다(파일 이름이 볼트 전체에서 1건일 때만 인정) — 상위 폴더 이름을 앞에 붙여 `<상위>-<폴더이름>-MOC.md` 로 만든다.
+- 저장 폴더에 MOC 가 이미 있으면 새로 만들지 않고 지금처럼 draft 에서 그 MOC 를 링크한다. 그 MOC 는 STEP 5.5-2 ④ 의 등록 대상에 늘 넣어, 5.5-3 a) 에서 이 노트 줄이 붙게 한다.
+
 ```bash
 # DRAFT_PATH = STEP 4 로 넘길 draft 파일(vault 안 경로) · PLUGIN_ROOT = 이 플러그인 루트
 python3 "$PLUGIN_ROOT/scripts/km_link_gate.py" "$VAULT_PATH" --notes "$DRAFT_PATH"; GATE_RC=$?
@@ -787,6 +792,8 @@ Write({ file_path: "{vault_absolute_path}/적절한/경로/파일명.md", conten
 - vault 폴더 이름(`MyVault/`)을 prefix로 붙이지 말 것!
 
 ### 5-0. 저장 경로 결정 (CRITICAL — 모든 노트 생성 전 필수!)
+
+**구조 문서 먼저**: 볼트에 `000-START-HERE/VAULT-STRUCTURE.md`(또는 볼트 루트의 `VAULT-STRUCTURE.md`)가 있으면 경로를 정하기 전에 먼저 Read 해, 거기 적힌 폴더 트리·번호 접두 규칙에 맞는 폴더를 고른다(같은 폴더의 `MOC-Map.md` 가 있으면 함께 읽어 그 폴더의 허브를 확인). 사용자가 경로를 지정했으면 그것이 우선이다. 구조 문서에 맞는 자리가 없을 때만 아래 기본 규칙(`Mine/` · `Library/…`)을 쓴다. 고른 폴더와 근거(구조 문서 / 기본 규칙)를 결과 보고에 한 줄 적는다. 같은 뜻의 원문 = `skills/km-workflow.md` Phase 3.4 ③ «구조 선독».
 
 **Mine/ vs Library/ 라우팅**: 노트 생성 전 반드시 아래 규칙으로 경로를 결정합니다.
 
