@@ -121,16 +121,16 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 
 ## `/km:bulk` — 폴더째 일괄 저장 (계획 표 먼저, 넣기는 확인 뒤)
 
-**언제 쓰나**: 한 폴더에 쌓아 둔 원본 자료(`.md` `.txt` `.pdf`)를 노트로 한꺼번에 넣고 싶을 때. 링크 하나를 정리하는 `/km:knowledge-manager` 를 파일마다 대신 불러 줘요.
+**언제 쓰나**: 한 폴더에 쌓아 둔 원본 자료(`.md` `.txt` `.pdf`)를 노트로 한꺼번에 넣고 싶을 때. 파일마다 서브에이전트(따로 도는 일꾼 에이전트) 하나가 `/km:knowledge-manager` 절차로 노트 하나를 써요 — 한 번에 최대 4개씩 함께.
 
 **치는 법**
 ```
 /km:bulk ~/자료폴더 --plan
 /km:bulk ~/자료폴더
 ```
-`--plan` 은 어떤 파일을 넣고 어떤 파일을 왜 건너뛰는지 **표만** 보여 주고 아무것도 쓰지 않아요. `--plan` 없이 치면 같은 표를 보여 준 뒤 «표대로 넣기 · 일부만 · 멈추기» 를 물어보고, 고르면 파일을 하나씩 노트로 만들어요. 숨김 파일·링크·빈 파일·20MB 넘는 파일·그 밖의 종류는 건너뛰고 까닭을 적어요.
+`--plan` 은 어떤 파일을 넣고 어떤 파일을 왜 건너뛰는지 **표만** 보여 주고 아무것도 쓰지 않아요. `--plan` 없이 치면 같은 표를 보여 준 뒤 «표대로 넣기 · 일부만 · 멈추기» 를 물어보고, 고르면 일꾼들이 파일마다 노트를 만들어요(Agent 도구가 없는 환경은 하나씩 차례로). 숨김 파일·링크·빈 파일·20MB 넘는 파일·그 밖의 종류는 건너뛰고 까닭을 적어요.
 
-**결과는 어디에**: 노트는 `/km:knowledge-manager` 가 정한 저장 경로에 생겨요. 끝에 «넣은 것 · 건너뛴 것 · 실패» 요약이 나오고, 로컬 본문 색인을 쓰고 있다면 `km_fts5_ws.py build` 를 다시 치라는 한 줄이 붙어요. 원본 폴더의 파일은 읽기만 해요.
+**결과는 어디에**: 노트는 계획 표에 파일마다 적힌 저장 폴더에 생기고, 폴더의 목차 노트에 링크 줄이 붙어요. 끝에 «넣은 것 · 건너뛴 것 · 실패» 와 «일꾼 N개에 맡김 · 위임 확인» 요약이 나오고, 로컬 본문 색인을 쓰고 있다면 `km_fts5_ws.py build` 를 다시 치라는 한 줄이 붙어요. 원본 폴더의 파일은 읽기만 해요.
 
 **자주 하는 실수**: 노트를 더한 뒤 색인을 다시 만들지 않기 — `docs/body-fts-search.md` 의 build 를 다시 쳐야 새 노트가 검색돼요.
 
@@ -348,16 +348,16 @@ It asks five anchor questions one at a time and follows up once on each answer (
 
 ## `/km:bulk` — File a Whole Folder (Plan Table First, Filing After You Confirm)
 
-**When to use it**: When a folder of source material (`.md`, `.txt`, `.pdf`) should become notes in one go. It calls `/km:knowledge-manager` for each file in turn.
+**When to use it**: When a folder of source material (`.md`, `.txt`, `.pdf`) should become notes in one go. Each file is handed to its own subagent (a separate worker agent) that writes one note with the `/km:knowledge-manager` procedure — up to 4 at once.
 
 **How to type it**
 ```
 /km:bulk ~/sources --plan
 /km:bulk ~/sources
 ```
-`--plan` shows **only a table** — which files would go in and which are skipped, with the reason — and writes nothing. Without `--plan` it shows the same table, asks "file as listed · only some · stop", and then turns the files into notes one by one. Hidden files, links, empty files, files over 20 MB and other file types are skipped, each with its reason.
+`--plan` shows **only a table** — which files would go in and which are skipped, with the reason — and writes nothing. Without `--plan` it shows the same table, asks "file as listed · only some · stop", and then the workers turn the files into notes (one by one where the Agent tool is unavailable). Hidden files, links, empty files, files over 20 MB and other file types are skipped, each with its reason.
 
-**Where the result goes**: Notes land wherever `/km:knowledge-manager` saves them. At the end you get an "added · skipped · failed" summary, plus one line reminding you to re-run `km_fts5_ws.py build` if you use the local body index. Files in the source folder are only read.
+**Where the result goes**: Notes land in the save folder listed for each file in the plan table, and each folder's index note (MOC) gets a link line. At the end you get an "added · skipped · failed" summary with a "handed to N workers · delegation check" line, plus one line reminding you to re-run `km_fts5_ws.py build` if you use the local body index. Files in the source folder are only read.
 
 **Common mistake**: Forgetting to rebuild the index after adding notes — run the build from `docs/body-fts-search.md` again so the new notes show up in search.
 

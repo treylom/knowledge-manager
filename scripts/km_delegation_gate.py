@@ -30,6 +30,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SPEC = os.path.join(HERE, "km_delegation.yaml")
@@ -192,11 +193,25 @@ def scan_notes(vault):
     return sorted(out)
 
 
+def nfc(text):
+    return unicodedata.normalize("NFC", text or "")
+
+
+def vault_rel(vault, note):
+    """일꾼이 적은 노트 경로 → 볼트 상대 경로(NFC · / 구분). 볼트 밖 절대 경로는 그대로 둔다."""
+    n = (note or "").strip().replace("\\", "/")
+    if os.path.isabs(n):
+        real_v = nfc(os.path.realpath(vault).replace(os.sep, "/").rstrip("/")) + "/"
+        real_n = nfc(os.path.realpath(n).replace(os.sep, "/"))
+        return real_n[len(real_v):] if real_n.startswith(real_v) else real_n
+    return nfc(n)
+
+
 def counts_as_new_note(rel, mocs):
     top = rel.split("/", 1)[0]
     if top in NOT_NOTE_TOP or os.path.basename(rel) == LOG_NAME:
         return False
-    return os.path.basename(rel)[:-3] not in mocs
+    return nfc(os.path.basename(rel)[:-3]) not in mocs
 
 
 def norm_folder(folder):
@@ -265,16 +280,20 @@ def build_bulk(args, spec, vault):
     source, include = plan.get("source"), plan.get("include")
     if not source or not isinstance(include, list):
         raise Unmeasurable("--plan-json 이 km_bulk_plan.py --json 출력 꼴이 아님")
+    numbered = list(enumerate(include, 1))
     if args.only:
-        keep = {int(x) for x in re.split(r"[,\s]+", args.only.strip()) if x}
-        include = [it for i, it in enumerate(include, 1) if i in keep]
-    if not include:
+        try:
+            keep = {int(x) for x in re.split(r"[,\s]+", args.only.strip()) if x}
+        except ValueError:
+            raise Unmeasurable("--only 는 쉼표로 이은 번호: %r" % args.only)
+        numbered = [(i, it) for i, it in numbered if i in keep]
+    if not numbered:
         raise Unmeasurable("넣을 파일이 0건")
     notes = scan_notes(vault)
     planned = mocmap_planned(vault)
     tasks, moc_cache = [], {}
     width = max(2, len(str(len(include))))
-    for i, item in enumerate(include, 1):
+    for i, item in numbered:  # 번호 = 계획 표의 원래 번호(«일부만» 이어도 바꾸지 않음)
         rel = item.get("path")
         if rel not in assign:
             raise Unmeasurable("저장 폴더가 정해지지 않은 파일: %s" % rel)
@@ -428,17 +447,17 @@ def cmd_check(args):
         vault = rec["vault"]
         if not os.path.isdir(vault):
             raise Unmeasurable("볼트 폴더가 없음: %s" % vault)
-        mocs = {t["moc"] for t in rec["tasks"]}
+        mocs = {nfc(t["moc"]) for t in rec["tasks"]}
         claimed = set()
         for r in receipts.values():
             if r["status"] == "ok":
-                note = r.get("note", "").replace("\\", "/").lstrip("/")
+                note = vault_rel(vault, r.get("note", ""))
                 claimed.add(note)
-                if not note or not os.path.isfile(os.path.join(vault, note)):
+                if not note or os.path.isabs(note) or not os.path.isfile(os.path.join(vault, note)):
                     vanished.append("%s → %s" % (r["id"], note or "(경로 없음)"))
-        before = set(rec.get("notes_before") or [])
+        before = {nfc(x) for x in rec.get("notes_before") or []}
         for rel in scan_notes(vault):
-            if rel not in before and rel not in claimed and counts_as_new_note(rel, mocs):
+            if nfc(rel) not in before and nfc(rel) not in claimed and counts_as_new_note(rel, mocs):
                 unclaimed.append(rel)
         if unclaimed:
             reasons.append("영수증 없는 새 노트 %d개: %s" % (len(unclaimed), ", ".join(unclaimed)))

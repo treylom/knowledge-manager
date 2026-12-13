@@ -272,11 +272,11 @@ KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"
 [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
 [ -f "$KM_GATE" ] || KM_GATE="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_delegation_gate.py 2>/dev/null | sort | tail -1)"
 KM_BD="$(dirname "$KM_GATE")/km_browser_detect.py"; [ -f "$KM_BD" ] || KM_BD="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_browser_detect.py 2>/dev/null | sort | tail -1)"
-python3 -I -B "$KM_GATE" plan --command setup --vault "$VAULT_PATH" --runs-dir "${TMPDIR:-/tmp}/km-runs"
+python3 -I -B "$KM_GATE" plan --command setup --vault "<VAULT_PATH>" --runs-dir "${TMPDIR:-/tmp}/km-runs"
 echo "KM_GATE=$KM_GATE KM_BD=$KM_BD"
 ```
 
-- 발주 기록은 볼트 밖 임시 폴더에 둔다(셋업이 볼트에 만드는 파일은 그대로). 마지막 줄 `RUN=<기록 폴더>` 를 `KM_RUN` 으로 쓴다. exit 2 면 이 Phase 를 건너뛰고(본 세션이 각 Phase 명령을 직접) 완료 화면에 아래 «위임 미통과» 줄을 적는다.
+- `<VAULT_PATH>` 자리에는 Phase 2 에서 정한 경로를 글자 그대로 넣는다(Bash 호출끼리는 셸 변수가 이어지지 않는다). 발주 기록은 볼트 밖 임시 폴더에 둔다(셋업이 볼트에 만드는 파일은 그대로). 마지막 줄 `RUN=<기록 폴더>` 의 값을 발주문과 Phase 6 의 `<KM_RUN>` 자리에, 찍힌 `KM_GATE=` · `KM_BD=` 값을 발주문의 `<KM_GATE>` · `<KM_BD>` 자리에 그대로 넣는다. exit 2 면 이 Phase 를 건너뛰고(본 세션이 각 Phase 명령을 직접) 완료 화면에 아래 «위임 미통과» 줄을 적는다.
 - 발주 표의 줄마다 일꾼 하나 — **발주 표의 모든 줄을 한 응답 안의 Agent 호출로 동시에** 띄운다(빈 볼트도 볼트 훑기 + 환경 점검 = 최소 2). `subagent_type` = 발주 표의 «에이전트»(지금 명세 = `general-purpose`) · `model` = 발주 표의 «model» 값 그대로(지금 명세 = `haiku` · 본 세션 모델을 물려받지 않게).
 - 발주문은 아래 틀을 글자 그대로 쓰고 `<…>` 만 채운다.
 
@@ -826,7 +826,9 @@ if [ -f "$KM_STAR" ]; then bash "$KM_STAR" check $KM_STAR_REPOS; else echo no-gh
 완료 화면을 쓰기 **전에** 위임 확인을 한 번 한다(Phase 2.9 를 했을 때만 · 코드 관문):
 
 ```bash
-python3 -I -B "$KM_GATE" check --run "$KM_RUN"; echo "DELEGATION_RC=$?"
+KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
+[ -f "$KM_GATE" ] || KM_GATE="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_delegation_gate.py 2>/dev/null | sort | tail -1)"
+python3 -I -B "$KM_GATE" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 ```
 
 - exit 0 → 완료 화면 그대로.

@@ -37,7 +37,7 @@ skills: km-workflow, km-content-extraction, km-glm-ocr, km-social-media, km-expo
 
 ## /km:bulk 일꾼일 때 (발주문 첫 줄이 «너는 /km:bulk 의 일꾼이다»)
 
-`commands/bulk.md` §3 이 Agent 도구로 띄운 일꾼이면 **이 절이 이 파일과 `commands/knowledge-manager.md` 의 다른 지시보다 앞선다.** 맡은 일 = 원본 파일 하나 → 노트 하나. 누가 무엇을 하는지의 정본 = `scripts/km_delegation.yaml` `commands.bulk`.
+`commands/bulk.md` §3 이 Agent 도구로 띄운 일꾼이면 **이 절이 이 파일 · `commands/knowledge-manager.md` · 이 에이전트가 읽는 스킬 문서(`km-workflow` · `km-export-formats` · `km-link-strengthening` 등 — MOC 만들기·등록, 역방향 링크, 질문 단계 포함)의 다른 지시보다 앞선다.** 맡은 일 = 원본 파일 하나 → 노트 하나. 누가 무엇을 하는지의 정본 = `scripts/km_delegation.yaml` `commands.bulk`.
 
 - **질문 창을 띄우지 않는다.** 위 «MANDATORY WORKFLOW» 질문 · STEP 1 선호도 · STEP 1.5 PDF 질문 · STEP 2 증분 «이미 처리됨» 질문 · 6-5 엔티티 페이지 질문을 모두 하지 않는다. 선호도는 발주문의 «정리 방식» 값을 쓰고 노트 분할은 «단일 노트» 다. PDF 는 아래 «PDF/이미지 처리 규칙» 순서(Read 먼저 → 실패하면 다음 순위)대로. 이미 들어간 원본이면(STEP 2 증분 판정) 노트를 쓰지 않고 영수증 `--status skip --reason "이미 있음: <기존 노트 경로>"`.
 - **노트를 직접 쓴다.** 바로 아래 «Task Agent Protection» 의 경고·JSON 대체 동작과 «Main 이 직접 저장» 문구는 bulk 일꾼에게 적용하지 않는다 — 부모가 대신 저장하지 않는다. 쓰기에 실패하면 영수증 `--status fail` 과 까닭.

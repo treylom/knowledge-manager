@@ -6,7 +6,7 @@
 보는 것: 명세(km_delegation.yaml)를 표준 라이브러리로 읽는가(model haiku · bulk 한 번에 4 · setup 최소 2) ·
 bulk plan 표와 기록 · 목차 노트 이름 규칙(폴더에 있음 / MOC-Map 생성 예정 / 이름 겹침 → 상위 접두) ·
 --dry-run 은 쓰지 않음 · check 통과 1 · 영수증 모자람 1 · 영수증 없는 새 노트 1 · 영수증이 말한 노트 없음 1 ·
-setup 은 빈 볼트에서도 일꾼 2 · 큰 볼트는 나눔 · 측정 불가 = exit 2. 임시 폴더만 만들고 지운다. 표준 라이브러리만.
+절대 경로·NFD 한글 이름 영수증 · --only 번호 유지 · setup 은 빈 볼트에서도 일꾼 2 · 큰 볼트는 나눔 · 측정 불가 = exit 2. 임시 폴더만 만들고 지운다. 표준 라이브러리만.
 """
 import json
 import os
@@ -148,6 +148,28 @@ def main():
         rc, out, err = run("check", "--run", run_dir)
         check("check-ignores-log-structure", rc == 0, out)
 
+        # 영수증 경로가 절대 경로여도 · 한글 이름이 NFD 로 저장돼 있어도 같은 노트로 본다
+        import unicodedata
+        abs_note = os.path.join(os.path.realpath(vault), notes[0])
+        run("receipt", "--run", run_dir, "--id", ids[0], "--status", "ok", "--note", abs_note, "--model", "haiku")
+        rc, out, err = run("check", "--run", run_dir)
+        check("check-absolute-note-path", rc == 0, out)
+        nfd_rel = unicodedata.normalize("NFD", "30-리서치/한글 노트.md")
+        write(os.path.join(vault, nfd_rel), "# 한글\n")
+        run("receipt", "--run", run_dir, "--id", ids[2], "--status", "ok",
+            "--note", unicodedata.normalize("NFC", "30-리서치/한글 노트.md"), "--model", "haiku")
+        rc, out, err = run("check", "--run", run_dir)
+        check("check-nfc-receipt-vs-nfd-file", rc == 0 and "영수증 없는 새 노트" not in out, out)
+        run("receipt", "--run", run_dir, "--id", ids[2], "--status", "skip", "--reason", "이미 있음", "--model", "haiku")
+        os.remove(os.path.join(vault, nfd_rel))
+        # 음성 미끼: 볼트 밖 절대 경로는 볼트 노트로 치지 않는다
+        outside = os.path.join(tmp, "밖.md")
+        write(outside, "x")
+        run("receipt", "--run", run_dir, "--id", ids[0], "--status", "ok", "--note", outside, "--model", "haiku")
+        rc, out, err = run("check", "--run", run_dir)
+        check("decoy-outside-absolute-note-rc1", rc == 1 and "영수증 없는 새 노트 1개" in out, out)
+        run("receipt", "--run", run_dir, "--id", ids[0], "--status", "ok", "--note", notes[0], "--model", "haiku")
+
         # 영수증이 말한 노트가 없음 → 1
         os.remove(os.path.join(vault, notes[1]))
         rc, out, err = run("check", "--run", run_dir)
@@ -169,6 +191,8 @@ def main():
         # --only: 일부만
         rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan_json, "--assign", assign, "--dry-run", "--only", "1")
         check("bulk-only-one", rc == 0 and "일꾼 1개" in out and "최소 일꾼 1" in out, out)
+        rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan_json, "--assign", assign, "--dry-run", "--only", "3")
+        check("bulk-only-keeps-plan-number", rc == 0 and "| 03 | sub/b 논문.pdf |" in out and "| 01 |" not in out, out)
 
         # ── setup ──────────────────────────────────────────────
         empty = os.path.join(tmp, "empty-vault")

@@ -27,6 +27,8 @@ $ARGUMENTS
 
 정해진 부분이라 대본이 한다. 파일 안쪽은 읽지 않고 이름·크기·종류만 본다. 화면에는 사람이 읽는 표를 보이고, 다음 단계가 읽을 JSON 은 임시 파일로만 받는다(화면에 JSON 을 보이지 않는다).
 
+> Bash 호출끼리는 셸 변수가 이어지지 않는다. 그래서 아래 블록마다 대본 경로(`KM_GATE`)를 다시 정하고, 앞 블록이 찍은 값은 `<KM_TMP>` · `<KM_RUN>` · `<VAULT_PATH>` 자리에 **찍힌 글자 그대로** 넣는다.
+
 ```bash
 KM_BULK="${CLAUDE_PLUGIN_ROOT}/scripts/km_bulk_plan.py"
 [ -f "$KM_BULK" ] || KM_BULK=".claude/scripts/km_bulk_plan.py"   # install-to-project.sh 로 설치한 프로젝트
@@ -51,14 +53,15 @@ echo "KM_GATE=$KM_GATE KM_TMP=$KM_TMP"
 
 «넣기» 파일마다 저장 폴더를 한 건 처리 5-0 순서(㉠~㉣ · 고정 표 — `commands/knowledge-manager.md` STEP 5 «5-0»)로 **지금** 정한다. 본 세션은 원본 본문을 읽지 않으므로 판정 근거는 파일 이름 · 확장자 · 원본 안 하위 폴더 이름 · 구조 문서(㉡ 이면 `000-START-HERE/VAULT-STRUCTURE.md` · `MOC-Map.md` 를 Read)뿐이다. 이름만으로 종류가 갈리지 않으면 그 갈래의 «그 밖» 줄을 쓴다(㉣ = `60-자료/` · ㉢ = `Library/Resources/`). `{주제}` 처럼 내용을 봐야 정하는 하위 폴더는 만들지 않고 그 위 폴더까지만 쓴다(예: `Library/Zettelkasten/`).
 
-정한 결과를 `{"원본 상대경로": "저장 폴더"}` JSON 으로 `$KM_TMP/assign.json` 에 Write 한다(원본 상대경로 = 목록 표의 «파일» 칸 그대로).
+정한 결과를 `{"원본 상대경로": "저장 폴더"}` JSON 으로 `<KM_TMP>/assign.json` 에 Write 한다(원본 상대경로 = 목록 표의 «파일» 칸 그대로).
 
 ### 2-2. 표 보여 주기
 
 대본이 낸 계획 표(§1)를 **그대로** 사용자에게 보여 주고 한 줄로 요약한다(넣을 N건 · 건너뛸 M건). 이어서 발주 표를 미리 보기로 찍는다(쓰기 0):
 
 ```bash
-python3 -I -B "$KM_GATE" plan --command bulk --vault "$VAULT_PATH" --plan-json "$KM_TMP/plan.json" --assign "$KM_TMP/assign.json" --dry-run
+KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
+python3 -I -B "$KM_GATE" plan --command bulk --vault "<VAULT_PATH>" --plan-json "<KM_TMP>/plan.json" --assign "<KM_TMP>/assign.json" --dry-run
 ```
 
 발주 표 = «일꾼 N개 · 에이전트 · model · 한 번에 K개 · 최소 일꾼 수» 머리 한 줄 + 파일마다 «번호 · 원본 · 저장 폴더 · 목차 노트(있음 / 만들 것)». 목차 노트(MOC — 한 폴더·주제의 노트를 모아 링크로 잇는 노트) 이름은 대본이 한 건 처리 STEP 3.5 규칙(폴더에 이미 있으면 그것 · `MOC-Map.md` 의 «생성 예정» 이름 · `<폴더이름>-MOC` · 볼트 다른 곳에 같은 이름이 있으면 `<상위>-<폴더이름>-MOC`)으로 정한다 — 본 세션이 이름을 새로 짓지 않는다. exit 2 면 사유를 보여 주고 멈춘다.
@@ -69,7 +72,7 @@ python3 -I -B "$KM_GATE" plan --command bulk --vault "$VAULT_PATH" --plan-json "
 - «기록 파일: <경로>» — 경로는 아래 «기록 파일» 줄의 규칙으로 정한 것
 - «노트 쓰기: 파일 하나를 일꾼 하나가 맡아 한 번에 최대 K개씩 함께 씁니다 (파일 하나 = 노트 하나)» — K 는 발주 표의 값
 
-`--plan` 이 있으면 여기서 끝낸다(`$KM_TMP` 는 지워도 된다).
+`--plan` 이 있으면 여기서 끝낸다(`<KM_TMP>` 폴더는 지워도 된다).
 
 `--plan` 이 없으면 고르는 창(`AskUserQuestion`)으로 한 번 확인한다(질문 글에 볼트 경로를 함께 적는다):
 
@@ -96,10 +99,11 @@ python3 -I -B "$KM_GATE" plan --command bulk --vault "$VAULT_PATH" --plan-json "
 ### 3-0. 발주 기록 만들기 (확인 뒤 · 쓰기 전)
 
 ```bash
-python3 -I -B "$KM_GATE" plan --command bulk --vault "$VAULT_PATH" --plan-json "$KM_TMP/plan.json" --assign "$KM_TMP/assign.json"   # «일부만» 이면 끝에 --only <번호,번호>
+KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
+python3 -I -B "$KM_GATE" plan --command bulk --vault "<VAULT_PATH>" --plan-json "<KM_TMP>/plan.json" --assign "<KM_TMP>/assign.json"   # «일부만» 이면 끝에 --only <번호,번호>
 ```
 
-마지막 줄 `RUN=<기록 폴더>` 를 `KM_RUN` 으로 쓴다. 본 세션은 **이 발주 표대로만** 일꾼을 띄운다(번호·저장 폴더·목차 노트·에이전트·model·한 번에 띄우는 수를 바꾸지 않는다). exit 2 면 사유를 보여 주고 멈춘다.
+마지막 줄 `RUN=<기록 폴더>` 의 값을 이후 `<KM_RUN>` 자리에 그대로 쓴다. 일꾼 발주문의 `<KM_GATE>` 자리에는 이 블록의 `KM_GATE` 절대 경로를 넣는다(`echo "$KM_GATE"` 로 찍거나 `realpath`). 본 세션은 **이 발주 표대로만** 일꾼을 띄운다(번호·저장 폴더·목차 노트·에이전트·model·한 번에 띄우는 수를 바꾸지 않는다). exit 2 면 사유를 보여 주고 멈춘다.
 
 ### 3-1. 선호도 · 기록 파일 자리 (본 세션 · 한 번)
 
@@ -143,24 +147,25 @@ tags: [moc]
 
 일꾼이 돌아오면:
 
-1. `ok` 줄은 그 노트 파일이 볼트에 실제로 있는지 본다(`test -f "$VAULT_PATH/<경로>"`). 없으면 실패로 친다.
+1. `ok` 줄은 그 노트 파일이 볼트에 실제로 있는지 본다(`test -f "<VAULT_PATH>/<경로>"`). 없으면 실패로 친다.
 2. 실패(`fail` · 파일 없음 · 돌려준 줄이 위 꼴이 아님)는 **한 번만** 같은 발주문으로 다음 묶음에 다시 맡긴다(같은 번호 · 영수증은 덮어써진다). 두 번째도 실패면 «실패»와 한 줄 까닭으로 적고 계속한다 — **본 세션이 대신 노트를 쓰지 않는다**.
 3. `skip`(이미 들어간 원본)은 다시 맡기지 않고 «건너뜀(이미 있음)»으로 센다.
 4. 한 일꾼이 끝날 때마다 `[번호/전체] 파일 → 만든 노트 경로` 한 줄을 보여 준다.
+5. **영수증은 일꾼만 쓴다.** 본 세션은 `receipt` 를 직접 치지 않는다 — 일꾼이 영수증 없이 돌아오면 그대로 두고 끝의 위임 확인에서 드러나게 한다.
 
 ### 3-4. 목차 노트에 등록 (본 세션)
 
 `ok` 노트마다 발주 표의 목차 노트 끝에 `- [[<노트 파일 이름, .md 뺌>]]` 한 줄을 붙인다. 같은 줄이 이미 있으면 붙이지 않는다. Bash 로 덧붙이기만 한다(통째로 다시 쓰지 않음):
 
 ```bash
-MOC_FILE="$VAULT_PATH/<저장 폴더>/<목차 노트>.md"; LINE="- [[<노트 이름>]]"
+MOC_FILE="<VAULT_PATH>/<저장 폴더>/<목차 노트>.md"; LINE="- [[<노트 이름>]]"
 grep -qxF -- "$LINE" "$MOC_FILE" || printf '%s\n' "$LINE" >> "$MOC_FILE"
 ```
 
 ### 3-5. 링크 검사 (본 세션 · 넣은 노트 전체 한 번)
 
 ```bash
-python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_link_gate.py" "$VAULT_PATH" --notes "<ok 노트 볼트 상대 경로들, 쉼표로>"; echo "LINK_GATE_RC=$?"
+python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_link_gate.py" "<VAULT_PATH>" --notes "<ok 노트 볼트 상대 경로들, 쉼표로>"; echo "LINK_GATE_RC=$?"
 ```
 
 - exit 0 = 통과. exit 1 = 출력 표의 미통과 노트만 본 세션이 링크를 보강한다(목차 노트 링크가 없으면 `[[<목차 노트>]]` · 일반 링크가 없으면 같은 폴더 목차 노트나 관련 노트 링크 한 줄) → 미통과 노트만 다시 검사 · 최대 2회. 그래도 남으면 요약 «링크 미통과» 에 적는다. exit 2 = 측정 불가 — 통과로 세지 않고 사유를 요약에 적는다.
@@ -185,7 +190,8 @@ python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_link_gate.py" "$VAULT_PATH" --no
 ### 4-1. 위임 확인 (요약 직전 1회 · 코드 관문)
 
 ```bash
-python3 -I -B "$KM_GATE" check --run "$KM_RUN"; echo "DELEGATION_RC=$?"
+KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
+python3 -I -B "$KM_GATE" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 ```
 
 일꾼 영수증과 볼트에 실제로 생긴 노트를 맞대어 본다 — 영수증 수 < 최소 일꾼 수 · 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 가운데 하나라도 있으면 exit 1 과 까닭. **exit 0 이 아니면 요약에 «서브에이전트 위임 미통과 — <까닭 줄 그대로>» 를 적고 끝낸다**(조용히 통과로 적지 않는다 · exit 2 도 «측정 불가» 로 그대로 적는다). 이 확인은 도구 호출을 직접 보지 못하고 영수증과 파일로만 판정한다.
