@@ -82,7 +82,7 @@ Tier 2 의 0-β 분해 JSON 을 **여기서 먼저** 산출한다(스폰 ❌ · 
 - `target_status`: `resolved`(대상 개체 ≥1 을 질문에서 «근거 있게» 뽑음) · `unspecified`(대상 없는 일반·개념·비교 질문 — 개체를 지어내지 않는다) · `ambiguous`(같은 이름이 2+ 노트·허브에 걸림 — 둘 다 유지하고 라벨).
 - `target_provenance`: {대상: `quote|wikilink|tag|proper_noun|alias:<출처 경로>`} — 별칭(한↔영 표기 등)은 **공개 입력에서만** 얻는다: 질문 본문 · 검색 결과 노트의 frontmatter `title`/`aliases` · MOC-Map 허브명. 정답표·문항별 사전 ❌.
 - 대상은 «선택 사항»이다: `unspecified` 면 아래 티어를 원문 질의 그대로 진행한다(중단 ❌).
-- 이 JSON 을 답변 앞머리에 1회 출력한다(`KM_SEARCH_RUN_DIR` 환경변수가 있으면 그 폴더의 `decomp.json` 에도 기록).
+- 이 JSON 은 **답변에 내지 않는다**(강의 화면에 JSON ❌ · 재경님 12-13 «터미널의 json출력… 지저분» · 셸 변수 매핑용으로 속으로만 쓴다). 답변 앞머리에는 평문 한 줄만 1회: `찾는 대상: <targets 를 « · » 로 이음 · 비면 «정해진 대상 없음»> · 핵심어: <keywords ≤5> · 질문 종류: <intent 우리말>` (intent 우리말 = nav 노트 찾기 · content 내용 · relation 관계 · meta 속성 · tag 태그 · temporal 시기 · mixed 여러 갈래). `KM_SEARCH_RUN_DIR` 환경변수가 있으면 JSON 은 그대로 그 폴더의 `decomp.json` 에 기록한다(파일 꼴·키 그대로 — 벤치가 읽는다).
 - 셸 변수 매핑: TARGET_STATUS ← target_status · TARGETS ← targets 배열을 공백으로 결합 · KEYWORDS_TOP ← keywords 앞 3개를 공백으로 결합(Tier 1 의 T1_QUERY 가 이 세 값을 쓴다).
 
 ## Tier 0 — 메모리뱅크 축 (v1.8.0 · 2026-09-14)
@@ -576,6 +576,7 @@ if [ -f "$RCPT" ]; then
 fi
 ```
 - 그래프 칸(1.8.5): `KM_MODE`(이번 판정 QUICK|DEEP) 가 DEEP 이면 Phase 2.5-B 가 찍은 `GRAPH_EXPANSION`(`done` · 못 돌렸으면 `skipped:<사유>` · 오류면 `failed:<사유>` — 이때 `BACKLINKS_N` 은 빈 값이라 `--backlinks` 를 넘기지 않는다)·`BACKLINKS_N` 을 재할당해 `--km-mode DEEP`·`--vault-mode <VAULT_MODE, 미관측 = unknown>`·`--graph-expansion`·`--backlinks` 로 한 묶음으로 넘긴다(그래프 칸이 비어도 DEEP 이면 앞의 두 인자는 넘김 → helper 가 «미완» 기록). helper `--help` 에 네 인자가 다 있지 않으면 넘기지 않고 `KM_RECEIPT_GRAPH_FIELDS=unsupported` 1줄만 찍는다(영수증 기록은 그대로).
+- **답변에 옮기지 않는 줄(재경님 12-13 «지저분» · 수강생 화면 기준)**: `영수증 생략: helper 파일 없음` · `KM_RECEIPT_*=unsupported` · `RECEIPT_FALLBACK=…` · `VL_UNAVAILABLE=1 …` · `VL_HITS=skip|timeout` 은 Bash 출력에 남는 실행 기록일 뿐 — 답변(«한계» 칸 포함)에 옮겨 적지 않는다. 도우미 대본(영수증·부재 확인)이 없는 환경은 정상이다. 답변의 한계에는 수강생이 뜻을 아는 것만 평문으로 남긴다(예: «검색 서버 꺼짐(설정)» · «원문 미확보 — 서버 메타데이터 기반»). 부재 단정을 하려는 답에서 부재 확인을 못 했으면 평문 한 줄 «이 볼트 전체를 다시 확인하지는 못했습니다» 만 적는다.
 - 영수증 = `~/.claude-state/km-search-receipts.jsonl` 1행(ts·session_id·bot·query·tiers_tried·top_hit·n_hits). no-hit 도 영수증이다(검색을 «했다»는 기록이지 «찾았다»는 기록이 아니다).
 - 스킬을 거치지 않고 curl 만 던진 검색은 영수증이 없다 — 그건 게이트가 의도한 대로 막는다.
 
