@@ -246,7 +246,13 @@ print(response.text)
 
 ### 저장 경로 결정 (CRITICAL — Mine vs Library)
 
-**구조 문서 먼저**: 볼트에 `000-START-HERE/VAULT-STRUCTURE.md`(또는 볼트 루트의 `VAULT-STRUCTURE.md`)가 있으면 경로를 정하기 전에 먼저 Read 해, 거기 적힌 폴더 트리·번호 접두 규칙에 맞는 폴더를 고른다(같은 폴더의 `MOC-Map.md` 가 있으면 함께 읽어 그 폴더의 허브를 확인). 사용자가 경로를 지정했으면 그것이 우선이다. 구조 문서에 맞는 자리가 없을 때만 아래 기본 규칙(`Mine/` · `Library/…`)을 쓴다. 구조 문서를 따라 고른 경로에는 아래 Mine/·Library 접두 규칙(«접두어 누락» 예시 포함)을 적용하지 않는다. `000-START-HERE/` · `_meta/` 는 노트 저장 자리가 아니다. 고른 폴더와 근거(구조 문서 / 기본 규칙)를 결과 보고에 한 줄 적는다. 같은 뜻의 원문 = `skills/km-workflow.md` Phase 3.4 ③ «구조 선독».
+**저장 폴더 정하는 순서 (위에서 처음 맞는 것 하나 · 폴더 이름을 새로 짓지 않는다)**:
+- ㉠ 사용자가 경로를 지정했으면 그 경로.
+- ㉡ 볼트에 `000-START-HERE/VAULT-STRUCTURE.md`(또는 볼트 루트의 `VAULT-STRUCTURE.md`)가 있으면 먼저 Read 하고(같은 폴더의 `MOC-Map.md` 가 있으면 함께 읽어 그 폴더의 허브를 확인), 거기 적힌 폴더 가운데 이 노트 종류를 담는 폴더가 있으면 그 폴더. 종류가 맞는 폴더가 없으면 비슷한 폴더를 고르지 말고 ㉢ 으로 넘어간다. `000-START-HERE/` · `_meta/` 는 노트 저장 자리가 아니다.
+- ㉢ 볼트 맨 위에 `Mine/` 또는 `Library/` 폴더가 이미 있으면 아래 기본 규칙(`Mine/` · `Library/…`).
+- ㉣ 그 밖(빈 볼트 등)은 아래 «고정 표»의 폴더를 글자 그대로 쓴다(없으면 만든다).
+
+㉡·㉣ 로 고른 경로에는 아래 Mine/·Library 접두 규칙(«접두어 누락» 예시 포함)을 적용하지 않는다. ㉡~㉣ 로 정해지면 «저장 폴더»를 고르는 질문 창을 띄우지 않는다. ㉢/㉣ 갈래는 실행 처음에 한 번 정해 끝까지 쓰고, 다른 STEP 에 적힌 `Library/…`·`Mine/…` 고정 경로(예: Open Questions 노트 경로)도 ㉣ 이면 고정 표의 같은 줄 폴더로 바꿔 쓴다(하위 폴더 없이). 고른 폴더와 근거(㉠~㉣ 중 하나)를 결과 보고에 한 줄 적는다. 구조 문서를 읽는 단계의 원문 = `skills/km-workflow.md` Phase 3.4 ③ «구조 선독»(㉢·㉣ 은 이 절이 정한다).
 
 ```
 Q: "원저자가 vault 주인(사용자 본인)인가?"
@@ -262,6 +268,16 @@ NO → Library/ 하위 (기본):
   클리핑 → Library/Clippings/  |  기타 → Library/Resources/
 ```
 
+고정 표(㉣ 전용 · 분류는 위 YES/NO 판별 그대로 · 볼트 맨 위 · 하위 폴더 없음):
+
+```
+NO:  논문 → 10-논문/  |  YouTube/웹 → 20-웹정리/  |  리서치 → 30-리서치/
+     외부 Threads → 40-스레드모음/  |  클리핑 → 50-클리핑/  |  기타 → 60-자료/
+YES: 강의 자료 → 70-내강의/  |  에세이/분석 → 71-내글/  |  얼룩소 원문 → 72-얼룩소/
+     본인 계정 Threads → 73-내SNS/  |  업무 산출물 → 74-업무/
+그 밖: 본인 글이면 71-내글/ · 아니면 60-자료/
+```
+
 판별: author=본인 이름·핸들, source에 본인 계정, tags에 본인 핸들 → Mine/
 
 ### Available Top-Level Folders:
@@ -270,6 +286,7 @@ NO → Library/ 하위 (기본):
 - `Library/` - 외부 자료 + AI 생성 정리
   - `Library/Zettelkasten/{주제}/` | `Library/Research/` | `Library/Threads/` | `Library/Papers/` | `Library/Clippings/` | `Library/Resources/`
 - `Bug_Reports/` - 버그 리포트
+- 위 `Mine/`·`Library/` 목록은 ㉢ 갈래일 때만 — ㉣(빈 볼트 등)이면 고정 표 폴더(`10-논문/` … `74-업무/`)를 쓴다.
 
 ---
 
