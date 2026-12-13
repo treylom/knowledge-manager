@@ -1,5 +1,5 @@
 ---
-description: 폴더째 원본 자료 일괄 저장 — 계획 표 먼저 보여 주고, 확인하면 파일마다 한 건 저장 절차로 노트 생성 · 끝에 넣은 것·건너뛴 것·실패 요약
+description: 폴더째 원본 자료 일괄 저장 — 계획 표 먼저 보여 주고, 확인하면 파일마다 한 건 저장 절차로 노트 생성 · 끝에 구조 문서(폴더 트리·목차 표) 갱신 + 넣은 것·건너뛴 것·실패 요약
 allowedTools: Read, Write, Bash, Glob, Grep, Skill, AskUserQuestion, mcp__obsidian__*, mcp__notion__*, mcp__playwright__*, mcp__hyperbrowser__*, WebFetch
 ---
 
@@ -7,7 +7,7 @@ allowedTools: Read, Write, Bash, Glob, Grep, Skill, AskUserQuestion, mcp__obsidi
 
 $ARGUMENTS
 
-> **절차 인용 계약**: 이 명령은 노트 만드는 절차를 새로 구현하지 않는다. 파일 하나를 노트로 만드는 일은 전부 `commands/knowledge-manager.md`(`/km:knowledge-manager`)의 Mode I 한 건 처리(STEP 0~6)에 맡긴다. 여기서 하는 일은 «폴더 안 파일 목록 만들기 → 계획 표 보여 주기 → 그 절차를 파일마다 차례로 부르기 → 요약» 순서를 배선하는 것뿐이다.
+> **절차 인용 계약**: 이 명령은 노트 만드는 절차를 새로 구현하지 않는다. 파일 하나를 노트로 만드는 일은 전부 `commands/knowledge-manager.md`(`/km:knowledge-manager`)의 Mode I 한 건 처리(STEP 0~6)에 맡긴다. 여기서 하는 일은 «폴더 안 파일 목록 만들기 → 계획 표 보여 주기 → 그 절차를 파일마다 차례로 부르기 → 구조 문서 갱신(setup 의 블록 그대로) → 요약» 순서를 배선하는 것뿐이다.
 > 원본 폴더의 파일은 **읽기만** 하고 고치지 않는다. 노트는 한 건 처리가 정한 vault 저장 경로에만 생긴다.
 
 ## 0. 문법
@@ -77,7 +77,8 @@ python3 -I -B "$KM_BULK" "<원본폴더>"
 - 넣어 주는 값: `VAULT_PATH` = §0 에서 정한 볼트 · `PLUGIN_ROOT` = `${CLAUDE_PLUGIN_ROOT}`.
 - 세 블록은 변수를 이어 쓰므로 **Bash 한 번에** ①②③ 순서로 이어 붙여 실행하고, ③ 앞에 `export KM_STRUCT_OVERWRITE=1` 을 둔다(§2 에서 미리 알렸으므로 다시 묻지 않는다 — 바뀐 문서는 원래 파일을 `.bak-` 로 남기고 갱신된다).
 - 같은 Bash 끝에 `echo "STRUCT_FOLDERS=$(printf '%s\n' "$TREE" | grep -vc '^\.$') STRUCT_MOCS=$MOC_COUNT"` 한 줄을 붙여, 요약의 폴더 수·목차 노트 수로 쓴다(지어내지 않는다).
-- 건너뛰는 경우: 넣은 것 0건 · 구조 문서 없음(`/km:setup` 을 먼저 안내) · 템플릿 폴더 `templates/start-here/` 가 없어 블록이 멈춤(프로젝트 설치는 템플릿을 복사하지 않는다). 그때는 요약 줄에 «구조 문서 갱신: 건너뜀 — 까닭» 을 적는다.
+- 실행 전에 `${CLAUDE_PLUGIN_ROOT}/templates/start-here/` 가 있는지 먼저 본다 — 없으면(프로젝트 설치는 템플릿을 복사하지 않는다) 블록을 돌리지 않는다. 템플릿 없이 돌리면 ③ 이 실패해도 끝의 «✅ 만들었어요» 줄이 찍히므로 그 줄을 갱신 근거로 쓰지 않는다.
+- 건너뛰는 경우: 넣은 것 0건 · 구조 문서 없음(`/km:setup` 을 먼저 안내) · 템플릿 폴더 없음. 그때는 요약 줄에 «구조 문서 갱신: 건너뜀 — 까닭» 을 적는다.
 
 ### 4-1. 요약
 

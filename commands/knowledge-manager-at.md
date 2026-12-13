@@ -905,7 +905,7 @@ Write({ file_path: "{vault_absolute_path}/적절한/경로/파일명.md", conten
 
 ### 5-0. 저장 경로 결정 (CRITICAL — 모든 노트 생성 전 필수!)
 
-**구조 문서 먼저**: 볼트에 `000-START-HERE/VAULT-STRUCTURE.md`(또는 볼트 루트의 `VAULT-STRUCTURE.md`)가 있으면 경로를 정하기 전에 먼저 Read 해, 거기 적힌 폴더 트리·번호 접두 규칙에 맞는 폴더를 고른다(같은 폴더의 `MOC-Map.md` 가 있으면 함께 읽어 그 폴더의 허브를 확인). 사용자가 경로를 지정했으면 그것이 우선이다. 구조 문서에 맞는 자리가 없을 때만 아래 기본 규칙(`Mine/` · `Library/…`)을 쓴다. 고른 폴더와 근거(구조 문서 / 기본 규칙)를 결과 보고에 한 줄 적는다. 같은 뜻의 원문 = `skills/km-workflow.md` Phase 3.4 ③ «구조 선독».
+**구조 문서 먼저**: 볼트에 `000-START-HERE/VAULT-STRUCTURE.md`(또는 볼트 루트의 `VAULT-STRUCTURE.md`)가 있으면 경로를 정하기 전에 먼저 Read 해, 거기 적힌 폴더 트리·번호 접두 규칙에 맞는 폴더를 고른다(같은 폴더의 `MOC-Map.md` 가 있으면 함께 읽어 그 폴더의 허브를 확인). 사용자가 경로를 지정했으면 그것이 우선이다. 구조 문서에 맞는 자리가 없을 때만 아래 기본 규칙(`Mine/` · `Library/…`)을 쓴다. 구조 문서를 따라 고른 경로에는 아래 Mine/·Library 접두 규칙(«접두어 누락» 예시 포함)을 적용하지 않는다. `000-START-HERE/` · `_meta/` 는 노트 저장 자리가 아니다. 고른 폴더와 근거(구조 문서 / 기본 규칙)를 결과 보고에 한 줄 적는다. 같은 뜻의 원문 = `skills/km-workflow.md` Phase 3.4 ③ «구조 선독».
 
 **Mine/ vs Library/ 라우팅**: 노트 생성 전 반드시 아래 규칙으로 경로를 결정합니다.
 
