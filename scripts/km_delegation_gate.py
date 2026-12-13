@@ -6,7 +6,8 @@
   plan    --command bulk  --vault V --plan-json P [--assign A] [--only N,N] [--dry-run] [--runs-dir D] [--json]
   plan    --command setup --vault V [--dry-run] [--runs-dir D] [--json]
   receipt --run R --id N --status ok|skip|fail [--note 볼트상대경로] [--source 원본] [--model 이름] [--reason 까닭]
-  shape   --run R --note 볼트상대경로      (bulk · 일꾼이 ok 를 돌려줄 때마다 — 노트 꼴 확인 · 0 = 맞음 / 1 = 어긋남)
+  shape   --run R --id N               (bulk · 일꾼이 ok 를 돌려줄 때마다 — 발주 표 자리(note_path)에 노트가 있고 꼴이 맞는지 · 0 / 1)
+  moc     --run R                      (bulk · 일꾼이 다 끝난 뒤 한 번 — 목차 노트 만들기 + 링크 줄 붙이기 · 같은 입력이면 같은 바이트)
   check   --run R [--json]
 
 plan:   bulk  = km_bulk_plan.py --json --vault V 출력(P · 파일마다 대본이 정한 저장 폴더 folder 가 실려 있음)
@@ -415,6 +416,53 @@ def note_shape_spec(spec):
     return [str(x) for x in fields], [str(x) for x in sections]
 
 
+# ── 노트 파일 이름 · 목차 노트 · 확인 창 글 ─────────────────────────────
+BAD_NAME = re.compile(r'[\\/:*?"<>|]')
+
+
+def note_stem(rel):
+    """원본 파일 이름에서 확장자를 뗀 것(NFC) · 파일 이름에 못 쓰는 글자(\\ / : * ? " < > |)만 «-» 로."""
+    stem = os.path.splitext(os.path.basename(nfc(rel)))[0]
+    stem = BAD_NAME.sub("-", stem).strip().rstrip(".") or "노트"
+    return stem
+
+
+def assign_note_names(tasks, notes):
+    """번호 순으로 note_name · note_path 를 정한다. 볼트의 노트·목차 노트·앞 번호의 이름과 겹치면(대소문자 무시)
+    « (2)» « (3)» … — 링크가 이름으로 찾아가므로 볼트 안에서 하나여야 한다."""
+    taken = {nfc(os.path.basename(r)[:-3]).lower() for r in notes}
+    taken |= {nfc(t["moc"]).lower() for t in tasks}
+    for t in tasks:
+        base = note_stem(t["source_rel"])
+        name, n = base, 1
+        while name.lower() in taken:
+            n += 1
+            name = "%s (%d)" % (base, n)
+        taken.add(name.lower())
+        t["note_name"] = name
+        t["note_path"] = "%s/%s.md" % (t["folder"], name)
+
+
+CONFIRM_HEADER = "확인"
+
+
+def confirm_text(vault, tasks, already, prefs):
+    """확인 창(AskUserQuestion) 질문 글 — 본 세션은 이 글을 한 글자도 바꾸지 않고 넣는다."""
+    by_folder = {}
+    for t in tasks:
+        by_folder[t["folder"]] = by_folder.get(t["folder"], 0) + 1
+    lines = ["노트 %d개를 넣을까요? (볼트: %s)" % (len(tasks), vault),
+             "- 저장 폴더: " + " · ".join("%s %d" % kv for kv in sorted(by_folder.items()))]
+    if already:
+        lines.append("- 이미 있어 건너뜀: %d" % len(already))
+    lines.append("- " + prefs_line(prefs))
+    return "\n".join(lines)
+
+
+def moc_body_line(name):
+    return "- [[%s]]" % name
+
+
 def build_bulk(args, spec, vault):
     if not args.plan_json:
         raise Unmeasurable("bulk 는 --plan-json 이 필요")
@@ -468,6 +516,10 @@ def build_bulk(args, spec, vault):
     args.already = already
     args.prefs = read_prefs(vault, spec)
     args.shape = note_shape_spec(spec)
+    for t in tasks:
+        t["moc_path"] = "%s/%s.md" % (t["folder"], t["moc"])
+    assign_note_names(tasks, notes)
+    args.confirm = confirm_text(vault, tasks, already, args.prefs)
     floor = spec.get("min_workers_floor", 0) or 0
     need = len(tasks) if spec["min_workers"] == "tasks" else int(spec["min_workers"])
     if len(tasks) >= floor:
@@ -525,6 +577,7 @@ def cmd_plan(args):
         record = {"command": args.command, "created": stamp, "vault": vault, "agent": agent,
                   "model": spec["model"], "batch": batch, "min_workers": need, "retry": spec.get("retry", 0),
                   "tasks": tasks, "already": getattr(args, "already", []), "prefs": getattr(args, "prefs", None),
+                  "confirm_text": getattr(args, "confirm", None),
                   "note_frontmatter": (getattr(args, "shape", None) or [[], []])[0],
                   "note_sections": (getattr(args, "shape", None) or [[], []])[1],
                   "notes_before": notes if args.command == "bulk" else []}
@@ -533,20 +586,26 @@ def cmd_plan(args):
     if args.json:
         print(json.dumps({"command": args.command, "agent": agent, "model": spec["model"], "batch": batch,
                           "rounds": rounds, "min_workers": need, "run": run_dir, "tasks": tasks,
-                          "already": getattr(args, "already", []), "prefs": getattr(args, "prefs", None)},
+                          "already": getattr(args, "already", []), "prefs": getattr(args, "prefs", None),
+                          "confirm_header": CONFIRM_HEADER if args.command == "bulk" else None,
+                          "confirm_text": getattr(args, "confirm", None)},
                          ensure_ascii=False, indent=1))
         return 0
     print("발주 표 — /km:%s · 일꾼 %d개 · 에이전트 %s · model %s · 한 번에 %d개(묶음 %d번) · 최소 일꾼 %d"
           % (args.command, len(tasks), agent, spec["model"], batch, rounds, need))
     if args.command == "bulk":
         print(prefs_line(args.prefs))
-        print("| 번호 | 원본 | 종류 | 저장 폴더 | 근거 | 목차 노트 |")
+        print("| 번호 | 원본 | 종류 | 저장 자리 | 근거 | 목차 노트 |")
         print("|---|---|---|---|---|---|")
         for t in tasks:
-            print("| %s | %s | %s | %s/ | %s | [[%s]] (%s) |" % (t["id"], t["source_rel"], t["kind"] or "—", t["folder"],
-                                                       t["basis"] or "지정", t["moc"], t["moc_state"]))
+            print("| %s | %s | %s | %s | %s | [[%s]] (%s) |" % (t["id"], t["source_rel"], t["kind"] or "—", t["note_path"],
+                                                     t["basis"] or "지정", t["moc"], t["moc_state"]))
         for a in getattr(args, "already", []):
             print("| %s | %s | — | 이미 있음 → %s | — | — |" % (a["id"], a["source_rel"], a["note"]))
+        if tasks:
+            print("--- 확인 창 글(제목 «%s» · 아래 줄 그대로) ---" % CONFIRM_HEADER)
+            print(args.confirm)
+            print("--- 끝 ---")
     else:
         print("| 번호 | 맡는 일 |")
         print("|---|---|")
@@ -595,20 +654,70 @@ def cmd_receipt(args):
 
 
 # ── shape ──────────────────────────────────────────────────────────
+def task_of(rec, tid):
+    for t in rec["tasks"]:
+        if t["id"] == tid:
+            return t
+    raise Unmeasurable("발주에 없는 번호: %s" % tid)
+
+
 def cmd_shape(args):
     rec = load_run(args.run)
     if rec.get("command") != "bulk":
         raise Unmeasurable("shape 는 bulk 기록에서만")
     vault = rec["vault"]
-    note = vault_rel(vault, args.note or "")
-    if not note or os.path.isabs(note) or not os.path.isfile(os.path.join(vault, note)):
-        print("SHAPE=어긋남 — 노트가 없음: %s" % (note or "(경로 없음)"))
+    note = task_of(rec, args.id)["note_path"]
+    if not os.path.isfile(os.path.join(vault, note)):
+        print("SHAPE=어긋남 — 발주 표의 자리에 노트가 없음: %s" % note)
         return 1
     miss = shape_missing(os.path.join(vault, note), rec.get("note_frontmatter") or [], rec.get("note_sections") or [])
     if miss:
         print("SHAPE=어긋남 — %s (빠진 것: %s)" % (note, ", ".join(miss)))
         return 1
     print("SHAPE=OK — %s" % note)
+    return 0
+
+
+# ── moc ────────────────────────────────────────────────────────────
+def cmd_moc(args):
+    """일꾼이 다 끝난 뒤 한 번: 발주 표의 목차 노트가 없으면 1.8.22 꼴(frontmatter type: MOC)로 만들고,
+    ok 영수증이 있고 발주 표 자리에 실제로 생긴 노트를 번호 순으로 «- [[이름]]» 한 줄씩 붙인다(이미 있는 줄은 건너뜀)."""
+    rec = load_run(args.run)
+    if rec.get("command") != "bulk":
+        raise Unmeasurable("moc 는 bulk 기록에서만")
+    vault = rec["vault"]
+    rdir = os.path.join(args.run, "receipts")
+    ok_ids = set()
+    for t in rec["tasks"]:
+        f = os.path.join(rdir, t["id"] + ".json")
+        try:
+            with open(f, encoding="utf-8") as fh:
+                if json.loads(fh.read().strip().splitlines()[0]).get("status") == "ok":
+                    ok_ids.add(t["id"])
+        except (OSError, ValueError, IndexError):
+            pass
+    made, added, kept = [], 0, 0
+    for t in sorted(rec["tasks"], key=lambda x: x["id"]):
+        moc_full = os.path.join(vault, t["moc_path"])
+        if not os.path.isfile(moc_full):
+            os.makedirs(os.path.dirname(moc_full), exist_ok=True)
+            with open(moc_full, "w", encoding="utf-8", newline="\n") as fh:
+                fh.write("---\ntype: MOC\n---\n")
+            made.append(t["moc_path"])
+        if t["id"] not in ok_ids or not os.path.isfile(os.path.join(vault, t["note_path"])):
+            continue
+        line = moc_body_line(t["note_name"])
+        with open(moc_full, encoding="utf-8", errors="replace") as fh:
+            body = fh.read()
+        if line in body.splitlines():
+            kept += 1
+            continue
+        with open(moc_full, "a", encoding="utf-8", newline="\n") as fh:
+            fh.write(("" if body.endswith("\n") or not body else "\n") + line + "\n")
+        added += 1
+    print("목차 노트: 새로 만듦 %d · 링크 줄 붙임 %d · 이미 있어 건너뜀 %d" % (len(made), added, kept))
+    for m in made:
+        print("  만듦: %s" % m)
     return 0
 
 
@@ -642,14 +751,17 @@ def cmd_check(args):
         if not os.path.isdir(vault):
             raise Unmeasurable("볼트 폴더가 없음: %s" % vault)
         mocs = {nfc(t["moc"]) for t in rec["tasks"]}
-        claimed, misshaped = set(), []
+        claimed, misshaped, misplaced = set(), [], []
         fields, sections = rec.get("note_frontmatter") or [], rec.get("note_sections") or []
         for r in sorted(receipts.values(), key=lambda x: x["id"]):
             if r["status"] == "ok":
                 note = vault_rel(vault, r.get("note", ""))
                 claimed.add(note)
+                want = nfc(tasks[r["id"]].get("note_path", "")) if tasks[r["id"]].get("note_path") else None
                 if not note or os.path.isabs(note) or not os.path.isfile(os.path.join(vault, note)):
                     vanished.append("%s → %s" % (r["id"], note or "(경로 없음)"))
+                elif want and nfc(note) != want:
+                    misplaced.append("%s %s (발주 표 자리 %s)" % (r["id"], note, want))
                 elif fields or sections:
                     miss = shape_missing(os.path.join(vault, note), fields, sections)
                     if miss:
@@ -664,6 +776,8 @@ def cmd_check(args):
             reasons.append("영수증이 말한 노트가 없음: " + ", ".join(vanished))
         if misshaped:
             reasons.append("꼴 어긋남 %d개: %s" % (len(misshaped), "; ".join(misshaped)))
+        if misplaced:
+            reasons.append("자리 어긋남 %d개: %s" % (len(misplaced), "; ".join(misplaced)))
     models = {}
     for r in receipts.values():
         models[r.get("model") or "unknown"] = models.get(r.get("model") or "unknown", 0) + 1
@@ -706,7 +820,9 @@ def main(argv=None):
     r.add_argument("--reason")
     sh = sub.add_parser("shape")
     sh.add_argument("--run", required=True)
-    sh.add_argument("--note", required=True)
+    sh.add_argument("--id", required=True)
+    m = sub.add_parser("moc")
+    m.add_argument("--run", required=True)
     c = sub.add_parser("check")
     c.add_argument("--run", required=True)
     c.add_argument("--json", action="store_true")
@@ -715,7 +831,7 @@ def main(argv=None):
         ap.print_help(sys.stderr)
         return 2
     try:
-        return {"plan": cmd_plan, "receipt": cmd_receipt, "shape": cmd_shape, "check": cmd_check}[args.action](args)
+        return {"plan": cmd_plan, "receipt": cmd_receipt, "shape": cmd_shape, "moc": cmd_moc, "check": cmd_check}[args.action](args)
     except Unmeasurable as e:
         sys.stderr.write("측정 불가: %s - exit 2 는 통과 취급 ❌\n" % e)
         return 2

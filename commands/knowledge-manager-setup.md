@@ -36,6 +36,7 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion, Agent, Task
 ---
 
 > **질문 창 규칙(판마다 같게)**: 이 문서의 `AskUserQuestion` 은 질문 글 · 선택지 글자 · 선택지 순서 · «(권장)» 표시를 적힌 그대로 쓴다. 환경 점검 일꾼 값(`mcp=` · `obsidian_cli=` 등) · 볼트 상태 · 앞 답을 보고 «(권장)» 을 옮기거나 선택지를 더하거나 빼지 않는다 — 다르게 띄우는 것은 이 문서가 조건을 적어 둔 갈래(예: 브라우저가 있으면 Playwright 질문을 건너뜀)뿐이다.
+> **진행 글 규칙**: 진행 글과 답에 Phase · § 번호 · 훅 · 대본 · 발주 · 영수증 · 일꾼 같은 안쪽 말을 쓰지 않는다 — 사용자에게는 지금 무엇을 하는지만 평문 한 줄로 적는다(예: «노트 폴더와 이 컴퓨터 환경을 살펴보고 있어요»). 선택지 설명에도 절 번호를 넣지 않는다.
 > **`/km:setup` 으로 읽혀 들어왔으면** 이 문서의 `${CLAUDE_PLUGIN_ROOT}` 글자는 바뀌어 있지 않다 — `/km:setup` 명령 글이 알려 준 플러그인 폴더 경로로 바꿔 넣고 친다.
 
 ## Phase 1: Obsidian 사용 여부 확인
@@ -885,6 +886,7 @@ python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
   • "상세하게 정리해줘" 라고 하면 더 자세한 노트를 만들어요
   • 도움이 필요하면 /knowledge-manager help 라고 해보세요
   • 볼트 구조 문서 3종: 000-START-HERE/START-HERE.md · VAULT-STRUCTURE.md · MOC-Map.md
+    (MOC-Map 에는 이미 있는 목차 노트, 목차 노트가 없으면 번호 붙은 폴더마다 앞으로 만들 목차 노트 자리 «생성 예정» 이 적혀 있어요)
   • 폴더 나누기·MOC 설계가 고민된다면 /km:interview 로 상담할 수 있어요
 
 ═══════════════════════════════════════════════════════════

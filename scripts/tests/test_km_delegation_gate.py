@@ -141,7 +141,7 @@ def main():
         # 본 세션: 목차 노트 빈 틀 → 일꾼: 노트 + 영수증
         write(os.path.join(vault, "web", "20-웹정리", "web-20-웹정리-MOC.md"), "---\ntype: MOC\n---\n")
         write(os.path.join(vault, "30-리서치", "리서치-목차.md"), "---\ntype: MOC\n---\n")
-        notes = ["Library/Papers/A 노트.md", "web/20-웹정리/B 노트.md"]
+        notes = [t["note_path"] for t in rec["tasks"][:2]]
         for tid, note in zip(ids, notes):
             write(os.path.join(vault, note), GOOD_NOTE)
             rc_r, _, err_r = run("receipt", "--run", run_dir, "--id", tid, "--status", "ok", "--note", note, "--model", "haiku")
@@ -162,11 +162,11 @@ def main():
         check("check-pass-rc0", rc == 0 and "DELEGATION_CHECK=PASS" in out and "haiku×3" in out, out + err)
 
         # 노트 꼴: 양성(다 있음) · 음성(인용 절 없음 · 코드 블록 안의 «## 인용» 은 세지 않음 · 칸 하나 없음)
-        rc, out, err = run("shape", "--run", run_dir, "--note", notes[0])
+        rc, out, err = run("shape", "--run", run_dir, "--id", ids[0])
         check("shape-good-note-rc0", rc == 0 and "SHAPE=OK" in out, out + err)
         bad = GOOD_NOTE.replace("## 인용\n원본에서 그대로 옮긴 문장 없음\n", "```\n## 인용\n```\n").replace("aliases: [\"n\"]\n", "")
         write(os.path.join(vault, notes[1]), bad)
-        rc, out, err = run("shape", "--run", run_dir, "--note", notes[1])
+        rc, out, err = run("shape", "--run", run_dir, "--id", ids[1])
         check("shape-missing-quote-and-field-rc1", rc == 1 and "절 ## 인용" in out and "칸 aliases" in out
               and "칸 title" not in out, out + err)
         rc, out, err = run("check", "--run", run_dir)
@@ -192,10 +192,10 @@ def main():
         run("receipt", "--run", run_dir, "--id", ids[0], "--status", "ok", "--note", abs_note, "--model", "haiku")
         rc, out, err = run("check", "--run", run_dir)
         check("check-absolute-note-path", rc == 0, out)
-        nfd_rel = unicodedata.normalize("NFD", "30-리서치/한글 노트.md")
+        nfd_rel = unicodedata.normalize("NFD", rec["tasks"][2]["note_path"])
         write(os.path.join(vault, nfd_rel), GOOD_NOTE)
         run("receipt", "--run", run_dir, "--id", ids[2], "--status", "ok",
-            "--note", unicodedata.normalize("NFC", "30-리서치/한글 노트.md"), "--model", "haiku")
+            "--note", unicodedata.normalize("NFC", rec["tasks"][2]["note_path"]), "--model", "haiku")
         rc, out, err = run("check", "--run", run_dir)
         check("check-nfc-receipt-vs-nfd-file", rc == 0 and "영수증 없는 새 노트" not in out, out)
         run("receipt", "--run", run_dir, "--id", ids[2], "--status", "skip", "--reason", "이미 있음", "--model", "haiku")
@@ -289,6 +289,47 @@ def main():
         rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan2, "--dry-run")
         check("prefs-line-in-table", "정리 방식: 상세 수준 상세 · 중점 전체 균형 · 연결 수준 최대 · 노트 분할 단일 노트" in out, out)
         os.remove(os.path.join(vault, "_meta", "USER-PROFILE.md"))
+
+        # ── 노트 이름 · 목차 노트 명령 ──
+        v3, s3 = os.path.join(tmp, "v3"), os.path.join(tmp, "s3")
+        write(os.path.join(s3, "x", "같은.txt"), "가나다")
+        write(os.path.join(s3, "y", "같은.txt"), "라마바")
+        write(os.path.join(s3, "기존.txt"), "사아자")
+        write(os.path.join(s3, "a:b.txt"), "차카타")
+        write(os.path.join(v3, "옛", "기존.md"), "---\nsource: 딴곳.txt\n---\n")
+        p3j = os.path.join(tmp, "p3.json")
+        pp = subprocess.run([sys.executable, "-I", "-B", os.path.join(REPO, "scripts", "km_bulk_plan.py"), s3, "--json", "--vault", v3],
+                            stdout=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+        write(p3j, pp.stdout)
+        outs = [run("plan", "--command", "bulk", "--vault", v3, "--plan-json", p3j, "--dry-run", "--json")[1] for _ in range(2)]
+        names = [t["note_path"] for t in json.loads(outs[0])["tasks"]]
+        check("note-names-deterministic", outs[0] == outs[1])
+        check("note-names-rules", names == ["60-자료/a-b.md", "60-자료/같은.md", "60-자료/같은 (2).md", "60-자료/기존 (2).md"], str(names))
+        rc, out, err = run("plan", "--command", "bulk", "--vault", v3, "--plan-json", p3j, "--dry-run")
+        check("confirm-text-block", "--- 확인 창 글(제목 «확인»" in out and "노트 4개를 넣을까요?" in out
+              and "- 저장 폴더: 60-자료 4" in out and "- 정리 방식: 상세 수준" in out, out)
+        rc, out, err = run("plan", "--command", "bulk", "--vault", v3, "--plan-json", p3j, "--json")
+        r3 = json.loads(out)
+        run3 = r3["run"]
+        for t in r3["tasks"][:3]:
+            write(os.path.join(v3, t["note_path"]), GOOD_NOTE)
+            run("receipt", "--run", run3, "--id", t["id"], "--status", "ok", "--note", t["note_path"], "--model", "haiku")
+        run("receipt", "--run", run3, "--id", r3["tasks"][3]["id"], "--status", "fail", "--reason", "x", "--model", "haiku")
+        moc3 = os.path.join(v3, "60-자료", "60-자료-MOC.md")
+        rc1, out1, _ = run("moc", "--run", run3)
+        first = open(moc3, "rb").read()
+        check("moc-made-and-lines", rc1 == 0 and first == "---\ntype: MOC\n---\n- [[a-b]]\n- [[같은]]\n- [[같은 (2)]]\n".encode("utf-8"), repr(first))
+        rc2, out2, _ = run("moc", "--run", run3)
+        check("moc-twice-same-bytes", rc2 == 0 and open(moc3, "rb").read() == first and "이미 있어 건너뜀 3" in out2, out2)
+        check("decoy-moc-skips-failed-task", "기존 (2)".encode("utf-8") not in first)
+        rc, out, err = run("check", "--run", run3)
+        check("check-moc-run-pass", rc == 0, out)
+        os.rename(os.path.join(v3, r3["tasks"][0]["note_path"]), os.path.join(v3, "60-자료", "딴 이름.md"))
+        run("receipt", "--run", run3, "--id", r3["tasks"][0]["id"], "--status", "ok", "--note", "60-자료/딴 이름.md", "--model", "haiku")
+        rc, out, err = run("check", "--run", run3)
+        check("check-misplaced-note-rc1", rc == 1 and "자리 어긋남 1개" in out, out)
+        rc, out, err = run("shape", "--run", run3, "--id", r3["tasks"][0]["id"])
+        check("shape-wrong-place-rc1", rc == 1 and "발주 표의 자리에 노트가 없음" in out, out)
 
         # ── setup ──────────────────────────────────────────────
         empty = os.path.join(tmp, "empty-vault")
