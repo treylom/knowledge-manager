@@ -78,13 +78,19 @@ python3 -I -B "$KM_BULK" "<원본폴더>"
 - 실패: 파일 — 까닭
 ```
 
-그리고 마지막에 한 줄만 안내한다 — 로컬 본문 색인(`docs/body-fts-search.md`)을 쓰고 있다면 노트를 더한 뒤 같은 build 를 다시 쳐야 새 노트가 검색된다. 자동으로 돌리지 않는다.
+그리고 마지막에 한 줄만 안내한다 — 로컬 본문 색인(`docs/body-fts-search.md`)을 쓰고 있다면 노트를 더한 뒤 같은 build 를 다시 쳐야 새 노트가 검색된다. 자동으로 돌리지 않는다. 처음 색인을 지을 때 `--exclude` 를 썼는지에 따라 아래 두 줄 중 맞는 쪽을 보여 준다.
+
+제외 없이 지은 볼트:
 
 ```bash
 python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py" build --vault "$VAULT_PATH" --format lines
 ```
 
-색인을 `--exclude` 로 지었던 볼트라면 같은 `--exclude` 를 붙여 다시 지어야 한다(빼먹으면 뺀 폴더가 다시 색인에 들어간다). 예: `... build --vault "$VAULT_PATH" --exclude 90-정답 --format lines`
+`--exclude` 로 폴더를 빼고 지은 볼트(앞서 `--exclude` 로 지었다면 같은 값을 붙인다 — 빼먹으면 뺀 폴더가 다시 색인에 들어간다):
+
+```bash
+python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py" build --vault "$VAULT_PATH" --exclude 90-정답 --format lines
+```
 
 ## 제약
 
