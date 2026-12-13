@@ -22,11 +22,36 @@ commands:
     min_workers_floor: 2
     # 일꾼이 실패한 파일을 다시 맡기는 횟수(그래도 실패면 «실패»로 적고 계속 · 본 세션이 대신 쓰지 않음)
     retry: 1
+    # 정리 방식 — bulk 는 정리 방식을 묻는 창을 띄우지 않는다(확인 창은 «표대로 넣기 · 일부만 · 멈추기» 하나).
+    # 이 대본 plan 이 프로필(볼트 _meta/USER-PROFILE.md · 없으면 ~/.claude/USER-PROFILE.md)의 roles · info_flow 낱말로
+    # 바꿀 값을 고르고, 걸리는 낱말이 없거나 프로필이 없으면 아래 기본값(한 건 처리 STEP 1 의 «(권장)» 값)을 쓴다.
+    prefs_default:
+      detail: 상세
+      focus: 전체 균형
+      link: 최대
+      split: 단일 노트
+    # 생긴 노트마다 check 가 보는 꼴 — 칸·절을 바꾸려면 여기만 고친다(agents/bulk-worker.md 의 노트 꼴도 같이)
+    note_frontmatter:
+      - title
+      - type
+      - tags
+      - aliases
+      - author
+      - date
+      - created
+      - source
+      - related
+    note_sections:
+      - 요약
+      - 핵심 내용
+      - 인용
+      - 관련 노트
     main_does:
       - 저장 폴더는 목록 대본(km_bulk_plan.py --json --vault)이 정한 값을 그대로 쓴다 — 다시 판정하지 않고 원본 본문 전체도 읽지 않는다
-      - 이 대본 plan 으로 발주 표를 찍고 확인 창을 한 번 띄운다
+      - 이 대본 plan 으로 발주 표(정리 방식 prefs 포함)를 찍고 확인 창을 한 번 띄운다 — 정리 방식은 묻지 않고 발주 표 값을 그대로 쓴다
       - 저장 폴더마다 목차 노트가 없으면 빈 틀로 먼저 만든다
       - 발주 표대로 Agent 를 묶음마다 한 응답에서 동시에 띄운다
+      - 일꾼이 ok 를 돌려주면 이 대본 shape 로 노트 꼴(note_frontmatter · note_sections)을 보고, 어긋나면 실패로 쳐 다시 맡긴다(retry)
       - 일꾼이 돌려준 줄로 목차 노트에 노트 줄을 붙인다
       - 링크 검사(km_link_gate.py)를 넣은 노트 전체에 한 번 돌리고 미통과만 보강한다(최대 2회)
       - 기록 파일(_km-log.md) · 구조 문서 갱신 · 이 대본 check · 끝 요약

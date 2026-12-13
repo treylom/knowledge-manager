@@ -27,24 +27,29 @@ $ARGUMENTS
 
 정해진 부분이라 대본이 한다. 화면에는 사람이 읽는 표를 보이고, 다음 단계가 읽을 JSON 은 임시 파일로만 받는다(화면에 JSON 을 보이지 않는다). JSON 에는 파일마다 머리글(frontmatter 칸 · 첫 제목 줄 · 본문 앞 400자)과 **대본이 정한 종류(`kind`) · 저장 폴더(`folder`) · 근거 한 낱말(`basis`)** 이 실린다(§2-1).
 
-> Bash 호출끼리는 셸 변수가 이어지지 않는다. 그래서 대본 자리는 이 블록에서 한 번만 찾고, 찍힌 값을 뒤 블록의 `<KM_DIR>` · `<KM_GATE>` · `<KM_TMP>` 자리에 **찍힌 글자 그대로** 넣는다(`<KM_RUN>` · `<VAULT_PATH>` 도 같다).
+> Bash 호출끼리는 셸 변수가 이어지지 않는다. 그래서 대본 자리는 이 블록에서 한 번만 찾고, 찍힌 `KM_GATE=` · `KM_TMP=` 값을 뒤 블록의 `<KM_GATE>` · `<KM_TMP>` 자리에 **찍힌 글자 그대로** 넣는다. `<KM_DIR>` = `<KM_GATE>` 에서 끝의 `/km_delegation_gate.py` 를 뗀 폴더다(`<KM_RUN>` · `<VAULT_PATH>` 도 찍힌 글자 그대로).
 
 ```bash
 # 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴과 셸 변수로 넘긴 값은 안 바뀜)
 KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"
 [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"   # install-to-project.sh 로 설치한 프로젝트
 [ -f "$KM_GATE" ] || KM_GATE="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_delegation_gate.py 2>/dev/null | sort -V | tail -1)"   # 그 밖 하네스
-[ -f "$KM_GATE" ] || echo "KM_GATE=없음 — km 1.8.23 이상의 대본을 못 찾음(측정 불가 · 여기서 멈춤)"
-KM_DIR="$(cd "$(dirname "$KM_GATE")" && pwd)"; KM_GATE="$KM_DIR/km_delegation_gate.py"
-KM_TMP="$(mktemp -d "${TMPDIR:-/tmp}/km-bulk.XXXXXX")"
-python3 -I -B "$KM_DIR/km_bulk_plan.py" "<원본폴더>"
-python3 -I -B "$KM_DIR/km_bulk_plan.py" "<원본폴더>" --json --vault "<VAULT_PATH>" > "$KM_TMP/plan.json"
-echo "KM_DIR=$KM_DIR KM_GATE=$KM_GATE KM_TMP=$KM_TMP"
+if [ -f "$KM_GATE" ]; then
+  KM_DIR="$(cd "$(dirname "$KM_GATE")" && pwd)"; KM_GATE="$KM_DIR/km_delegation_gate.py"
+  KM_TMP="$(mktemp -d "${TMPDIR:-/tmp}/km-bulk.XXXXXX")"
+  python3 -I -B "$KM_DIR/km_bulk_plan.py" "<원본폴더>"; PLAN_RC=$?
+  python3 -I -B "$KM_DIR/km_bulk_plan.py" "<원본폴더>" --json --vault "<VAULT_PATH>" > "$KM_TMP/plan.json"
+  echo "KM_GATE=$KM_GATE"; echo "KM_TMP=$KM_TMP"; echo "PLAN_RC=$PLAN_RC"
+else
+  echo "KM_GATE=없음"
+fi
 ```
 
-`KM_GATE=없음` 줄이 찍혔으면 측정 불가로 멈추고 «km 1.8.23 이상의 대본을 찾지 못했어요» 를 적는다(뒤 줄의 «No such file» 은 그 결과일 뿐).
+`KM_GATE=없음` 이면 사용자에게 «이 명령에 필요한 km 도구를 찾지 못했어요 — km 플러그인을 최신으로 업데이트한 뒤 다시 실행해 주세요.» 한 줄만 적고 멈춘다. **답에는 대본 자리 · 플러그인 판 번호 · 캐시 · 작업본 이야기를 옮기지 않는다**(찾은 경로는 뒤 블록에 넣을 값일 뿐 보고할 내용이 아니다).
 
-| exit | 의미 |
+`PLAN_RC` 값으로 간다:
+
+| PLAN_RC | 의미 |
 |---|---|
 | exit 0 | 넣을 파일 1건 이상 — 아래 §2 로 간다 |
 | exit 1 | 넣을 파일 0건 — 표(건너뛴 까닭)를 보여 주고 멈춘다 |
@@ -88,7 +93,7 @@ python3 -I -B "<KM_GATE>" plan --command bulk --vault "<VAULT_PATH>" --plan-json
 
 고르는 창(`AskUserQuestion`)을 쓸 수 없는 환경에서는 같은 세 가지를 글로 묻고 답을 기다린다.
 
-저장 폴더를 고르는 창은 따로 띄우지 않는다 — 폴더는 발주 표와 위 «저장 폴더» 줄로 보여 주고, 확인은 이 한 번뿐이다.
+**bulk 의 고르는 창은 이 확인 하나뿐이다.** 저장 폴더와 정리 방식(상세 수준 · 중점 · 연결 수준)을 고르는 창은 띄우지 않는다 — 폴더는 발주 표와 위 «저장 폴더» 줄로, 정리 방식은 발주 표 머리 아래 대본이 찍은 «정리 방식: … (프로필 값 / 기본값 …)» 줄로 보여 준다. 정리 방식을 바꾸고 싶다는 말이 오면 이번 실행에는 쓰지 않고, «`/km:setup` 프로필을 고치면 다음부터 반영돼요» 한 줄로 답한다.
 
 넣기가 하는 일은 새 노트를 만드는 것만이 아니다. 아래도 함께 일어나니 확인할 때 미리 알린다.
 
@@ -109,11 +114,11 @@ python3 -I -B "<KM_GATE>" plan --command bulk --vault "<VAULT_PATH>" --plan-json
 python3 -I -B "<KM_GATE>" plan --command bulk --vault "<VAULT_PATH>" --plan-json "<KM_TMP>/plan.json" --json   # «일부만» 이면 끝에 --only <번호,번호>
 ```
 
-출력 JSON 의 `run` 값을 이후 `<KM_RUN>` 자리에, `tasks[]` 의 `id` · `source` · `source_value` · `folder` · `moc` 를 일꾼 발주문의 `<번호>` · `<원본>` · `<source 값>` · `<저장 폴더>` · `<목차 노트>` 자리에 글자 그대로 쓴다(기록 폴더는 볼트 밖 `$TMPDIR/km-runs/` 아래). 본 세션은 **이 발주 표대로만** 일꾼을 띄운다(번호·저장 폴더·목차 노트·source 값·에이전트·model·한 번에 띄우는 수를 바꾸지 않는다). exit 2 면 사유를 보여 주고 멈춘다.
+출력 JSON 의 `run` 값을 이후 `<KM_RUN>` 자리에, `tasks[]` 의 `id` · `source` · `source_value` · `folder` · `moc` 를 일꾼 발주문의 `<번호>` · `<원본>` · `<source 값>` · `<저장 폴더>` · `<목차 노트>` 자리에, `prefs` 의 `detail` · `focus` · `link` 를 발주문 «정리 방식» 줄의 세 자리에 글자 그대로 쓴다(기록 폴더는 볼트 밖 `$TMPDIR/km-runs/` 아래). 본 세션은 **이 발주 표대로만** 일꾼을 띄운다(번호·저장 폴더·목차 노트·source 값·에이전트·model·한 번에 띄우는 수를 바꾸지 않는다). exit 2 면 사유를 보여 주고 멈춘다.
 
-### 3-1. 선호도 · 기록 파일 자리 (본 세션 · 한 번)
+### 3-1. 정리 방식 · 기록 파일 자리 (본 세션 · 묻지 않음)
 
-- 한 건 처리 STEP 1(선호도)을 **첫 일꾼을 띄우기 전에 본 세션이 한 번만** 한다(프로필이 있으면 확인 1질문 · 없으면 4질문 — 한 건 처리와 같은 창). 답은 모든 일꾼 발주문에 그대로 넣는다. **노트 분할 답은 쓰지 않고 «단일 노트»로 고정**한다(일꾼은 노트 하나만 쓴다).
+- 정리 방식은 **묻지 않는다** — 한 건 처리 STEP 1 의 선호도 창(확인 1질문 · 4질문)을 bulk 에서는 띄우지 않고, §3-0 발주 JSON 의 `prefs` 를 모든 일꾼 발주문에 그대로 넣는다. 값은 대본이 정한다: 프로필(볼트 `_meta/USER-PROFILE.md` · 없으면 `~/.claude/USER-PROFILE.md`)의 `roles` · `info_flow` 에 정해진 낱말이 있으면 그 값, 없거나 프로필이 없으면 `km_delegation.yaml` 의 `prefs_default`(상세 수준 상세 · 중점 전체 균형 · 연결 수준 최대). 노트 분할은 늘 «단일 노트».
 - 기록 파일 경로(`LOG_PATH`)를 한 건 처리 6-4 규칙으로 지금 정한다.
 
 ### 3-2. 목차 노트 빈 틀 먼저 만들기 (본 세션)
@@ -145,7 +150,9 @@ tags: [moc]
 - 볼트: <VAULT_PATH>
 - 저장 폴더(볼트 상대 · 바꾸지 않음): <저장 폴더>
 - 목차 노트: [[<목차 노트>]] — 노트 본문에 이 링크를 넣는다. 목차 노트 파일은 열어 고치지 않는다.
-- 정리 방식: 상세 수준 <값> · 중점 <값> · 연결 수준 <값> · 노트 분할 = 단일 노트
+- 정리 방식: 상세 수준 <prefs.detail> · 중점 <prefs.focus> · 연결 수준 <prefs.link> · 노트 분할 = 단일 노트
+- 노트 꼴: frontmatter 칸 title · type · tags · aliases · author · date · created · source · related 를 모두 쓰고, 절 제목 «## 요약 · ## 핵심 내용 · ## 인용 · ## 관련 노트» 넷을 항상 쓴다(인용할 문장이 없으면 인용 절에 «원본에서 그대로 옮긴 문장 없음» 한 줄).
+- 고쳐 쓸 노트: <다시 맡길 때만 · 꼴 어긋남이 난 노트의 볼트 상대 경로 · 처음 맡길 때는 이 줄을 뺀다>
 - 하지 않는 것: 목차 노트·구조 문서(000-START-HERE)·기록 파일(_km-log.md)·다른 기존 노트 고치기 · 노트 둘 이상 쓰기 · 다른 일꾼 띄우기 · 질문 창.
 - 마지막에 영수증 한 줄(성공·건너뜀·실패 모두 · 이 명령 그대로):
   python3 -I -B "<KM_GATE>" receipt --run "<KM_RUN>" --id <번호> --status <ok|skip|fail> --note "<쓴 노트의 볼트 상대 경로>" --source "<source 값>" --model "<너의 모델 이름 · 모르면 unknown>" --reason "<까닭 · 없으면 빈칸>"
@@ -154,8 +161,8 @@ tags: [moc]
 
 일꾼이 돌아오면:
 
-1. `ok` 줄은 그 노트 파일이 볼트에 실제로 있는지 본다(`test -f "<VAULT_PATH>/<경로>"`). 없으면 실패로 친다.
-2. 실패(`fail` · 파일 없음 · 돌려준 줄이 위 꼴이 아님)는 **한 번만** 같은 발주문으로 다음 묶음에 다시 맡긴다(같은 번호 · 영수증은 덮어써진다). 두 번째도 실패면 «실패»와 한 줄 까닭으로 적고 계속한다 — **본 세션이 대신 노트를 쓰지 않는다**.
+1. `ok` 줄은 노트 꼴을 대본으로 본다 — `python3 -I -B "<KM_GATE>" shape --run "<KM_RUN>" --note "<경로>"`. `SHAPE=OK`(exit 0)가 아니면(노트 없음 · 빠진 frontmatter 칸 · 빠진 절 — 칸·절 목록은 `km_delegation.yaml` 의 `note_frontmatter` · `note_sections`) 실패로 친다(까닭 = 찍힌 줄 그대로).
+2. 실패(`fail` · 꼴 어긋남 · 돌려준 줄이 위 꼴이 아님)는 **한 번만** 같은 발주문으로 다음 묶음에 다시 맡긴다(같은 번호 · 영수증은 덮어써진다 · 꼴 어긋남이면 발주문에 «고쳐 쓸 노트: <그 경로>» 줄을 넣는다). 두 번째도 실패면 «실패»와 한 줄 까닭으로 적고 계속한다 — **본 세션이 대신 노트를 쓰지 않는다**.
 3. `skip`(이미 들어간 원본)은 다시 맡기지 않고 «건너뜀(이미 있음)»으로 센다.
 4. 한 일꾼이 끝날 때마다 `[번호/전체] 파일 → 만든 노트 경로` 한 줄을 보여 준다.
 5. **영수증은 일꾼만 쓴다.** 본 세션은 `receipt` 를 직접 치지 않는다 — 일꾼이 영수증 없이 돌아오면 그대로 두고 끝의 위임 확인에서 드러나게 한다.
@@ -200,7 +207,7 @@ python3 -I -B "<KM_DIR>/km_link_gate.py" "<VAULT_PATH>" --notes "<ok 노트 볼�
 python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 ```
 
-일꾼 영수증과 볼트에 실제로 생긴 노트를 맞대어 본다 — 영수증 수 < 최소 일꾼 수 · 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 가운데 하나라도 있으면 exit 1 과 까닭. **exit 0 이 아니면 요약에 «서브에이전트 위임 미통과 — <까닭 줄 그대로>» 를 적고 끝낸다**(조용히 통과로 적지 않는다 · exit 2 도 «측정 불가» 로 그대로 적는다). 이 확인은 도구 호출을 직접 보지 못하고 영수증과 파일로만 판정한다.
+일꾼 영수증과 볼트에 실제로 생긴 노트를 맞대어 본다 — 영수증 수 < 최소 일꾼 수 · 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 · 노트 꼴 어긋남(다시 맡긴 뒤에도 남은 것) 가운데 하나라도 있으면 exit 1 과 까닭. **exit 0 이 아니면 요약에 «서브에이전트 위임 미통과 — <까닭 줄 그대로>» 를 적고 끝낸다**(조용히 통과로 적지 않는다 · exit 2 도 «측정 불가» 로 그대로 적는다). 이 확인은 도구 호출을 직접 보지 못하고 영수증과 파일로만 판정한다.
 
 ### 4-2. 요약
 
@@ -238,7 +245,7 @@ Agent 도구를 쓸 수 없는 환경에서만 §3 대신 아래를 따른다. �
 «넣기» 줄을 표 순서대로 한 파일씩 순차로 처리한다.
 
 1. 파일 하나 = Skill 도구로 `km:knowledge-manager` 를 불러 그 파일의 절대 경로 1개를 입력으로 넘긴다. 저장 폴더는 `<KM_TMP>/plan.json` 의 그 파일 `folder` 를 «사용자가 정한 폴더»(5-0 ㉠)로 함께 넘기고, 노트 `source` 칸은 절대 경로 대신 볼트 상대 경로(원본이 볼트 안) · 홈을 `~` 로 줄인 경로(홈 안) · «원본 폴더 이름/상대 경로»(그 밖)로 적게 한다. Skill 도구도 없는 환경이면 `commands/knowledge-manager.md`(프로젝트 설치는 `.claude/commands/knowledge-manager.md`)를 Read 로 열어 Mode I STEP 0~6 을 그 파일 1개를 입력으로 그대로 따른다. 절차를 이 파일에 베껴 쓰지 않는다.
-2. 한 건 처리의 STEP 1 선호도 질문은 **첫 파일에서 한 번만** 하고, 이후 파일에는 같은 답을 쓴다(파일마다 다시 묻지 않는다).
+2. 한 건 처리의 STEP 1 선호도 질문은 하지 않는다 — §2-2 발주 표의 «정리 방식» 줄 값을 모든 파일에 그대로 넘긴다(bulk 의 고르는 창은 §2-2 확인 하나).
 3. 한 건 처리의 증분 처리(STEP 2)가 «이미 들어간 원본» 으로 판정한 파일은 다시 만들지 않고 «건너뜀(이미 있음)» 으로 센다.
 4. 파일 하나가 실패하면 그 파일만 «실패» 와 한 줄 까닭으로 적고 **다음 파일로 간다**(전체 중단 ❌).
 5. 한 파일이 끝날 때마다 `[번호/전체] 파일 → 만든 노트 경로` 한 줄을 보여 준다.

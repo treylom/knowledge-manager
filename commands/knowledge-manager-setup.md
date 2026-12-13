@@ -35,6 +35,9 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion, Agent, Task
 
 ---
 
+> **질문 창 규칙(판마다 같게)**: 이 문서의 `AskUserQuestion` 은 질문 글 · 선택지 글자 · 선택지 순서 · «(권장)» 표시를 적힌 그대로 쓴다. 환경 점검 일꾼 값(`mcp=` · `obsidian_cli=` 등) · 볼트 상태 · 앞 답을 보고 «(권장)» 을 옮기거나 선택지를 더하거나 빼지 않는다 — 다르게 띄우는 것은 이 문서가 조건을 적어 둔 갈래(예: 브라우저가 있으면 Playwright 질문을 건너뜀)뿐이다.
+> **`/km:setup` 으로 읽혀 들어왔으면** 이 문서의 `${CLAUDE_PLUGIN_ROOT}` 글자는 바뀌어 있지 않다 — `/km:setup` 명령 글이 알려 준 플러그인 폴더 경로로 바꿔 넣고 친다.
+
 ## Phase 1: Obsidian 사용 여부 확인
 
 ### 사용자 질문
@@ -274,15 +277,16 @@ Phase 2 의 어느 갈래든 노트 폴더 경로(`vaultPath` 또는 `localPath`
 KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"
 [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"   # install-to-project.sh 로 설치한 프로젝트
 [ -f "$KM_GATE" ] || KM_GATE="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_delegation_gate.py 2>/dev/null | sort -V | tail -1)"   # 그 밖 하네스
-[ -f "$KM_GATE" ] || echo "KM_GATE=없음 — km 1.8.23 이상의 대본을 못 찾음(측정 불가 · 여기서 멈춤)"
-KM_DIR="$(cd "$(dirname "$KM_GATE")" && pwd)"; KM_GATE="$KM_DIR/km_delegation_gate.py"
-KM_BD="$KM_DIR/km_browser_detect.py"
-[ -f "$KM_BD" ] || KM_BD="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_browser_detect.py 2>/dev/null | sort -V | tail -1)"
-python3 -I -B "$KM_GATE" plan --command setup --vault "<VAULT_PATH>"
-echo "KM_GATE=$KM_GATE KM_BD=$KM_BD"
+if [ -f "$KM_GATE" ]; then
+  KM_GATE="$(cd "$(dirname "$KM_GATE")" && pwd)/km_delegation_gate.py"
+  python3 -I -B "$KM_GATE" plan --command setup --vault "<VAULT_PATH>"
+  echo "KM_GATE=$KM_GATE"
+else
+  echo "KM_GATE=없음"
+fi
 ```
 
-- `<VAULT_PATH>` 자리에는 Phase 2 에서 **사용자가 고른** 경로를 글자 그대로 넣는다(Bash 호출끼리는 셸 변수가 이어지지 않는다). 발주 기록은 볼트 밖 임시 폴더(`$TMPDIR/km-runs/` · 없으면 `/tmp/km-runs/` — 대본 기본값)에 둔다(셋업이 볼트에 만드는 파일은 그대로). 마지막 줄 `RUN=<기록 폴더>` 의 값을 발주문과 Phase 6 의 `<KM_RUN>` 자리에, 찍힌 `KM_GATE=` · `KM_BD=` 값을 발주문의 `<KM_GATE>` · `<KM_BD>` 자리에 그대로 넣는다. `KM_GATE=없음` 이 찍혔거나 exit 2 면 이 Phase 를 건너뛰고(본 세션이 각 Phase 명령을 직접) 완료 화면에 아래 «위임 미통과» 줄을 적는다.
+- `<VAULT_PATH>` 자리에는 Phase 2 에서 **사용자가 고른** 경로를 글자 그대로 넣는다(Bash 호출끼리는 셸 변수가 이어지지 않는다). 발주 기록은 볼트 밖 임시 폴더(`$TMPDIR/km-runs/` · 없으면 `/tmp/km-runs/` — 대본 기본값)에 둔다(셋업이 볼트에 만드는 파일은 그대로). `RUN=<기록 폴더>` 줄의 값을 발주문과 Phase 6 의 `<KM_RUN>` 자리에, 찍힌 `KM_GATE=` 값을 발주문의 `<KM_GATE>` 자리에 그대로 넣는다(`<KM_DIR>` = `<KM_GATE>` 에서 끝의 `/km_delegation_gate.py` 를 뗀 폴더). **답에는 대본 자리 · 플러그인 판 번호 · 캐시 · 작업본 이야기를 옮기지 않는다** — `KM_GATE=없음` 이어도 사용자에게 따로 설명하지 않고 완료 화면의 «위임 미통과» 한 줄로만 드러낸다. `KM_GATE=없음` 이 찍혔거나 exit 2 면 이 Phase 를 건너뛰고(본 세션이 각 Phase 명령을 직접) 완료 화면에 아래 «위임 미통과» 줄을 적는다.
 - 발주 표의 줄마다 일꾼 하나 — **발주 표의 모든 줄을 한 응답 안의 Agent 호출로 동시에** 띄운다(빈 볼트도 볼트 훑기 + 환경 점검 = 최소 2). `subagent_type` = 발주 표의 «에이전트»(지금 명세 = `general-purpose`) · `model` = 발주 표의 «model» 값 그대로(지금 명세 = `haiku` · 본 세션 모델을 물려받지 않게).
 - 발주문은 아래 틀을 글자 그대로 쓰고 `<…>` 만 채운다.
 
@@ -303,7 +307,7 @@ echo "KM_GATE=$KM_GATE KM_BD=$KM_BD"
 ```text
 너는 /km:setup 의 읽기 일꾼이다(번호 env-check). 파일을 쓰지 않고, 설치하지 않고, 설정을 바꾸지 않고, 질문 창을 띄우지 않는다 — 아래 명령만 쳐서 결과만 돌려준다.
 - 돌려주지 않는 것: 경로·볼트 이름(mcp 는 등록 이름만) · 전역 지침이나 기억에 적힌 다른 볼트 · 위 칸 밖의 덧말.
-- 칠 명령: claude --version · python3 "<KM_BD>" --get provider (KM_BD 가 비었으면 fallback 으로 적음) · "/mnt/c/Program Files/Obsidian/Obsidian.com" version · /Applications/Obsidian.app/Contents/MacOS/obsidian-cli version · node --version · claude mcp list · test -f km-config.json
+- 칠 명령: claude --version · python3 "<KM_DIR>/km_browser_detect.py" --get provider (그 파일이 없으면 fallback 으로 적음) · "/mnt/c/Program Files/Obsidian/Obsidian.com" version · /Applications/Obsidian.app/Contents/MacOS/obsidian-cli version · node --version · claude mcp list · test -f km-config.json
 - 돌려줄 것(한 줄에 하나 · 이 꼴 그대로): claude=<판|NOT_FOUND> · browser=<ego|aside|fallback> · obsidian_cli=<대답한 경로|none> · node=<판|NOT_FOUND> · mcp=<등록된 이름, …|none> · km_config=yes|no · 마지막 줄 done env-check
 - 마지막에 영수증 한 줄(이 명령 그대로): python3 -I -B "<KM_GATE>" receipt --run "<KM_RUN>" --id env-check --status ok --model "<너의 모델 이름 · 모르면 unknown>"
 ```
@@ -444,6 +448,8 @@ AskUserQuestion:
     - label: "아니요, 파일로 저장할게요"
       description: "일반 파일로 저장하고 나중에 연결"
 ```
+
+이 창의 선택지와 «(권장)» 은 위 그대로다 — 환경 점검의 `mcp=` 에 `obsidian` 이 이미 있어도 옮기지 않는다(위 «질문 창 규칙»).
 
 연결 승인 시:
 ```javascript

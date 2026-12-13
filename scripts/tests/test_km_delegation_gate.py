@@ -28,6 +28,9 @@ def check(name, ok, detail=""):
 
 
 RUN_ENV = dict(os.environ)
+GOOD_NOTE = ("---\ntitle: \"n\"\ntype: literature\ntags: [a]\naliases: [\"n\"]\nauthor: \"미상\"\ndate: 2026-12-13\n"
+             "created: 2026-12-13\nsource: \"x.txt\"\nrelated: [\"[[m]]\"]\n---\n# n\n\n## 요약\n.\n\n## 핵심 내용\n.\n\n"
+             "## 인용\n원본에서 그대로 옮긴 문장 없음\n\n## 관련 노트\n- [[m]]\n")
 
 
 def run(*args):
@@ -140,7 +143,7 @@ def main():
         write(os.path.join(vault, "30-리서치", "리서치-목차.md"), "---\ntype: MOC\n---\n")
         notes = ["Library/Papers/A 노트.md", "web/20-웹정리/B 노트.md"]
         for tid, note in zip(ids, notes):
-            write(os.path.join(vault, note), "# n\n")
+            write(os.path.join(vault, note), GOOD_NOTE)
             rc_r, _, err_r = run("receipt", "--run", run_dir, "--id", tid, "--status", "ok", "--note", note, "--model", "haiku")
             check("receipt-write-" + tid, rc_r == 0, err_r.strip())
 
@@ -157,6 +160,20 @@ def main():
         check("receipt-absolute-source-replaced-by-plan-value", rsrc == want_src and not rsrc.startswith("/"), rsrc)
         rc, out, err = run("check", "--run", run_dir)
         check("check-pass-rc0", rc == 0 and "DELEGATION_CHECK=PASS" in out and "haiku×3" in out, out + err)
+
+        # 노트 꼴: 양성(다 있음) · 음성(인용 절 없음 · 코드 블록 안의 «## 인용» 은 세지 않음 · 칸 하나 없음)
+        rc, out, err = run("shape", "--run", run_dir, "--note", notes[0])
+        check("shape-good-note-rc0", rc == 0 and "SHAPE=OK" in out, out + err)
+        bad = GOOD_NOTE.replace("## 인용\n원본에서 그대로 옮긴 문장 없음\n", "```\n## 인용\n```\n").replace("aliases: [\"n\"]\n", "")
+        write(os.path.join(vault, notes[1]), bad)
+        rc, out, err = run("shape", "--run", run_dir, "--note", notes[1])
+        check("shape-missing-quote-and-field-rc1", rc == 1 and "절 ## 인용" in out and "칸 aliases" in out
+              and "칸 title" not in out, out + err)
+        rc, out, err = run("check", "--run", run_dir)
+        check("check-misshaped-note-rc1", rc == 1 and "꼴 어긋남 1개" in out and notes[1] in out, out)
+        write(os.path.join(vault, notes[1]), GOOD_NOTE)
+        rc, out, err = run("check", "--run", run_dir)
+        check("check-pass-after-rewrite", rc == 0, out)
 
         # 영수증 없는 새 노트 → 1
         write(os.path.join(vault, "30-리서치", "몰래 쓴 노트.md"), "# x\n")
@@ -176,7 +193,7 @@ def main():
         rc, out, err = run("check", "--run", run_dir)
         check("check-absolute-note-path", rc == 0, out)
         nfd_rel = unicodedata.normalize("NFD", "30-리서치/한글 노트.md")
-        write(os.path.join(vault, nfd_rel), "# 한글\n")
+        write(os.path.join(vault, nfd_rel), GOOD_NOTE)
         run("receipt", "--run", run_dir, "--id", ids[2], "--status", "ok",
             "--note", unicodedata.normalize("NFC", "30-리서치/한글 노트.md"), "--model", "haiku")
         rc, out, err = run("check", "--run", run_dir)
@@ -248,6 +265,30 @@ def main():
         check("decoy-other-source-not-already", rc == 0 and len(json.loads(out)["tasks"]) == 1, out + err)
         os.remove(os.path.join(vault, "60-자료", "딴 노트.md"))
         shutil.rmtree(inside_src)
+
+        # ── 정리 방식(prefs): 프로필 없음 → 기본값 · 바꿀 낱말 → 그 값 · 못 읽음 → 기본값 + 한 줄 · 두 번 같은 바이트 ──
+        RUN_ENV["HOME"] = os.path.join(tmp, "home-empty")
+        os.makedirs(RUN_ENV["HOME"])
+        def prefs_of():
+            rc_p, out_p, err_p = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan2, "--dry-run", "--json")
+            return (json.loads(out_p)["prefs"] if rc_p == 0 else {"err": err_p}), out_p
+        pr, o1 = prefs_of()
+        check("prefs-default-no-profile", pr == {"detail": "상세", "focus": "전체 균형", "link": "최대", "split": "단일 노트",
+                                                 "from": "기본값(프로필 없음)"}, str(pr))
+        check("prefs-plan-json-same-bytes-twice", prefs_of()[1] == o1)
+        write(os.path.join(vault, "_meta", "USER-PROFILE.md"),
+              "---\nschema_version: user-profile-v1\nroles:\n  - name: 코드 리뷰\ninfo_flow: {}\n---\n본문에 글쓰기 낱말이 있어도 frontmatter 만 본다\n")
+        pr, _ = prefs_of()
+        check("prefs-from-profile-roles", pr["focus"] == "기술/코드" and pr["from"].startswith("프로필 값"), str(pr))
+        write(os.path.join(vault, "_meta", "USER-PROFILE.md"), "---\nroles:\n  - name: 강의 준비\n---\n글쓰기 리서치 코드\n")
+        pr, _ = prefs_of()
+        check("decoy-profile-body-words-ignored", pr["focus"] == "전체 균형" and "바꿀 낱말 없음" in pr["from"], str(pr))
+        write(os.path.join(vault, "_meta", "USER-PROFILE.md"), "프로필인데 frontmatter 없음\n")
+        pr, _ = prefs_of()
+        check("prefs-unreadable-profile-default", pr["detail"] == "상세" and "프로필 못 읽음" in pr["from"], str(pr))
+        rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan2, "--dry-run")
+        check("prefs-line-in-table", "정리 방식: 상세 수준 상세 · 중점 전체 균형 · 연결 수준 최대 · 노트 분할 단일 노트" in out, out)
+        os.remove(os.path.join(vault, "_meta", "USER-PROFILE.md"))
 
         # ── setup ──────────────────────────────────────────────
         empty = os.path.join(tmp, "empty-vault")

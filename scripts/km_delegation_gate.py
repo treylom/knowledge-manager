@@ -6,6 +6,7 @@
   plan    --command bulk  --vault V --plan-json P [--assign A] [--only N,N] [--dry-run] [--runs-dir D] [--json]
   plan    --command setup --vault V [--dry-run] [--runs-dir D] [--json]
   receipt --run R --id N --status ok|skip|fail [--note 볼트상대경로] [--source 원본] [--model 이름] [--reason 까닭]
+  shape   --run R --note 볼트상대경로      (bulk · 일꾼이 ok 를 돌려줄 때마다 — 노트 꼴 확인 · 0 = 맞음 / 1 = 어긋남)
   check   --run R [--json]
 
 plan:   bulk  = km_bulk_plan.py --json --vault V 출력(P · 파일마다 대본이 정한 저장 폴더 folder 가 실려 있음)
@@ -18,7 +19,9 @@ plan:   bulk  = km_bulk_plan.py --json --vault V 출력(P · 파일마다 대본
         --dry-run 이면 표만 찍고 아무것도 쓰지 않는다. 아니면 기록 폴더(기본 ${TMPDIR:-/tmp}/km-runs/<명령>-<시각>/ · 볼트 밖)에
         run.json 과 receipts/ 를 만들고 마지막 줄에 RUN=<기록 폴더> 를 찍는다.
 receipt: 일꾼이 자기 일 끝에 부른다 — receipts/<번호>.json 한 줄을 쓴다(같은 번호는 덮어씀 = 다시 맡긴 일꾼의 것이 남음).
-check:  영수증 수 < 최소 일꾼 수 · (bulk) 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 → exit 1 과 까닭.
+check:  영수증 수 < 최소 일꾼 수 · (bulk) 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 · 노트 꼴 어긋남
+        (명세 note_frontmatter · note_sections) → exit 1 과 까닭.
+plan(bulk) 은 정리 방식(prefs)도 정한다 — 프로필의 roles · info_flow 낱말 → 없으면 명세 prefs_default. 묻지 않는다.
 
 exit: plan 0 = 표 찍음(기록 만듦) / 2 = 측정 불가(명세·입력·볼트 문제)
       receipt 0 = 씀 / 2 = 기록 폴더 없음·번호가 발주에 없음
@@ -316,6 +319,102 @@ def already_in(source_abs, value, have):
     return None
 
 
+# ── 정리 방식(prefs) — bulk 는 묻지 않고 여기서 정한다 ──────────────────
+PREF_KEYS = ("detail", "focus", "link", "split")
+# (프로필 칸, 낱말, 바꿀 값) — 한 건 처리 STEP 1 의 «프로필 → 기본값 유도» 예를 그대로 옮긴 것 · 칸마다 위에서 먼저 걸린 것
+PREF_RULES = [
+    ("roles", ("코드", "기술", "개발", "code", "engineer"), {"focus": "기술/코드"}),
+    ("roles", ("글쓰기", "리서치", "연구", "writing", "research"), {"focus": "개념/이론", "detail": "상세"}),
+    ("info_flow", ("링크", "pdf", "못 찾", "못찾"), {"link": "최대"}),
+]
+
+
+def profile_fields(text):
+    """USER-PROFILE.md frontmatter 의 칸 → 그 칸(과 아래 들여쓴 줄)의 글자(NFC · 소문자). frontmatter 가 없으면 None."""
+    fm = frontmatter(text)
+    if not fm:
+        return None
+    out, key = {}, None
+    for line in fm:
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*):\s*(.*)$", line)
+        if m:
+            key = m.group(1)
+            out[key] = m.group(2)
+        elif key and (line.startswith((" ", "-")) or not line.strip()):
+            out[key] += " " + line.strip()
+    return {k: nfc(v).lower() for k, v in out.items()}
+
+
+def read_prefs(vault, spec):
+    base = spec.get("prefs_default")
+    if not isinstance(base, dict) or any(not base.get(k) for k in PREF_KEYS):
+        raise Unmeasurable("명세 commands.bulk.prefs_default 에 %s 가 다 있어야 함" % " · ".join(PREF_KEYS))
+    prefs = {k: str(base[k]) for k in PREF_KEYS}
+    places = [(os.path.join(vault, "_meta", "USER-PROFILE.md"), "볼트 _meta/USER-PROFILE.md"),
+              (os.path.join(os.path.expanduser("~"), ".claude", "USER-PROFILE.md"), "~/.claude/USER-PROFILE.md")]
+    found = next(((f, label) for f, label in places if os.path.isfile(f)), None)
+    if not found:
+        prefs["from"] = "기본값(프로필 없음)"
+        return prefs
+    try:
+        with open(found[0], encoding="utf-8", errors="strict") as fh:
+            fields = profile_fields(fh.read(20000))
+    except (OSError, UnicodeDecodeError):
+        fields = None
+    if fields is None:
+        prefs["from"] = "기본값(프로필 못 읽음: %s)" % found[1]
+        return prefs
+    changed = set()
+    for field, words, change in PREF_RULES:
+        text = fields.get(field, "")
+        if any(w in text for w in words):
+            for k, v in change.items():
+                if k not in changed:
+                    prefs[k] = v
+                    changed.add(k)
+    prefs["split"] = str(base["split"])  # 일꾼은 노트 한 장만 쓴다
+    prefs["from"] = ("프로필 값(%s)" % found[1]) if changed else ("기본값(%s 에 바꿀 낱말 없음)" % found[1])
+    return prefs
+
+
+def prefs_line(prefs):
+    return "정리 방식: 상세 수준 %s · 중점 %s · 연결 수준 %s · 노트 분할 %s (%s)" % (
+        prefs["detail"], prefs["focus"], prefs["link"], prefs["split"], prefs["from"])
+
+
+# ── 노트 꼴 ──────────────────────────────────────────────────────────
+def shape_missing(full, fields, sections):
+    """노트에 빠진 frontmatter 칸과 «## 절» 제목 목록. 파일을 못 읽으면 ["(읽지 못함)"]."""
+    try:
+        with open(full, encoding="utf-8", errors="replace") as fh:
+            text = fh.read()
+    except OSError:
+        return ["(읽지 못함)"]
+    keys = set()
+    for line in frontmatter(text):
+        m = re.match(r"^([A-Za-z_][A-Za-z0-9_-]*):", line)
+        if m:
+            keys.add(m.group(1))
+    heads, fence = set(), False
+    for line in text.splitlines():
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+            continue
+        m = None if fence else re.match(r"^##\s+(.+?)\s*#*\s*$", line)
+        if m:
+            heads.add(nfc(m.group(1)))
+    miss = ["칸 " + k for k in fields if k not in keys]
+    miss += ["절 ## " + h for h in sections if nfc(h) not in heads]
+    return miss
+
+
+def note_shape_spec(spec):
+    fields, sections = spec.get("note_frontmatter"), spec.get("note_sections")
+    if not isinstance(fields, list) or not isinstance(sections, list) or not fields or not sections:
+        raise Unmeasurable("명세 commands.bulk.note_frontmatter · note_sections 가 목록이어야 함")
+    return [str(x) for x in fields], [str(x) for x in sections]
+
+
 def build_bulk(args, spec, vault):
     if not args.plan_json:
         raise Unmeasurable("bulk 는 --plan-json 이 필요")
@@ -367,6 +466,8 @@ def build_bulk(args, spec, vault):
                       "kind": item.get("kind", ""), "basis": item.get("basis", ""),
                       "folder": folder, "moc": moc, "moc_state": state})
     args.already = already
+    args.prefs = read_prefs(vault, spec)
+    args.shape = note_shape_spec(spec)
     floor = spec.get("min_workers_floor", 0) or 0
     need = len(tasks) if spec["min_workers"] == "tasks" else int(spec["min_workers"])
     if len(tasks) >= floor:
@@ -423,19 +524,22 @@ def cmd_plan(args):
         os.makedirs(os.path.join(run_dir, "receipts"))
         record = {"command": args.command, "created": stamp, "vault": vault, "agent": agent,
                   "model": spec["model"], "batch": batch, "min_workers": need, "retry": spec.get("retry", 0),
-                  "tasks": tasks, "already": getattr(args, "already", []),
+                  "tasks": tasks, "already": getattr(args, "already", []), "prefs": getattr(args, "prefs", None),
+                  "note_frontmatter": (getattr(args, "shape", None) or [[], []])[0],
+                  "note_sections": (getattr(args, "shape", None) or [[], []])[1],
                   "notes_before": notes if args.command == "bulk" else []}
         with open(os.path.join(run_dir, "run.json"), "w", encoding="utf-8") as fh:
             json.dump(record, fh, ensure_ascii=False, indent=1)
     if args.json:
         print(json.dumps({"command": args.command, "agent": agent, "model": spec["model"], "batch": batch,
                           "rounds": rounds, "min_workers": need, "run": run_dir, "tasks": tasks,
-                          "already": getattr(args, "already", [])},
+                          "already": getattr(args, "already", []), "prefs": getattr(args, "prefs", None)},
                          ensure_ascii=False, indent=1))
         return 0
     print("발주 표 — /km:%s · 일꾼 %d개 · 에이전트 %s · model %s · 한 번에 %d개(묶음 %d번) · 최소 일꾼 %d"
           % (args.command, len(tasks), agent, spec["model"], batch, rounds, need))
     if args.command == "bulk":
+        print(prefs_line(args.prefs))
         print("| 번호 | 원본 | 종류 | 저장 폴더 | 근거 | 목차 노트 |")
         print("|---|---|---|---|---|---|")
         for t in tasks:
@@ -490,6 +594,24 @@ def cmd_receipt(args):
     return 0
 
 
+# ── shape ──────────────────────────────────────────────────────────
+def cmd_shape(args):
+    rec = load_run(args.run)
+    if rec.get("command") != "bulk":
+        raise Unmeasurable("shape 는 bulk 기록에서만")
+    vault = rec["vault"]
+    note = vault_rel(vault, args.note or "")
+    if not note or os.path.isabs(note) or not os.path.isfile(os.path.join(vault, note)):
+        print("SHAPE=어긋남 — 노트가 없음: %s" % (note or "(경로 없음)"))
+        return 1
+    miss = shape_missing(os.path.join(vault, note), rec.get("note_frontmatter") or [], rec.get("note_sections") or [])
+    if miss:
+        print("SHAPE=어긋남 — %s (빠진 것: %s)" % (note, ", ".join(miss)))
+        return 1
+    print("SHAPE=OK — %s" % note)
+    return 0
+
+
 # ── check ──────────────────────────────────────────────────────────
 def cmd_check(args):
     rec = load_run(args.run)
@@ -520,13 +642,18 @@ def cmd_check(args):
         if not os.path.isdir(vault):
             raise Unmeasurable("볼트 폴더가 없음: %s" % vault)
         mocs = {nfc(t["moc"]) for t in rec["tasks"]}
-        claimed = set()
-        for r in receipts.values():
+        claimed, misshaped = set(), []
+        fields, sections = rec.get("note_frontmatter") or [], rec.get("note_sections") or []
+        for r in sorted(receipts.values(), key=lambda x: x["id"]):
             if r["status"] == "ok":
                 note = vault_rel(vault, r.get("note", ""))
                 claimed.add(note)
                 if not note or os.path.isabs(note) or not os.path.isfile(os.path.join(vault, note)):
                     vanished.append("%s → %s" % (r["id"], note or "(경로 없음)"))
+                elif fields or sections:
+                    miss = shape_missing(os.path.join(vault, note), fields, sections)
+                    if miss:
+                        misshaped.append("%s %s (빠진 것: %s)" % (r["id"], note, ", ".join(miss)))
         before = {nfc(x) for x in rec.get("notes_before") or []}
         for rel in scan_notes(vault):
             if nfc(rel) not in before and nfc(rel) not in claimed and counts_as_new_note(rel, mocs):
@@ -535,6 +662,8 @@ def cmd_check(args):
             reasons.append("영수증 없는 새 노트 %d개: %s" % (len(unclaimed), ", ".join(unclaimed)))
         if vanished:
             reasons.append("영수증이 말한 노트가 없음: " + ", ".join(vanished))
+        if misshaped:
+            reasons.append("꼴 어긋남 %d개: %s" % (len(misshaped), "; ".join(misshaped)))
     models = {}
     for r in receipts.values():
         models[r.get("model") or "unknown"] = models.get(r.get("model") or "unknown", 0) + 1
@@ -555,7 +684,7 @@ def cmd_check(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="km 서브에이전트 위임 관문 (plan · receipt · check)")
+    ap = argparse.ArgumentParser(description="km 서브에이전트 위임 관문 (plan · receipt · shape · check)")
     sub = ap.add_subparsers(dest="action")
     p = sub.add_parser("plan")
     p.add_argument("--command", required=True, choices=("bulk", "setup"))
@@ -575,6 +704,9 @@ def main(argv=None):
     r.add_argument("--source")
     r.add_argument("--model")
     r.add_argument("--reason")
+    sh = sub.add_parser("shape")
+    sh.add_argument("--run", required=True)
+    sh.add_argument("--note", required=True)
     c = sub.add_parser("check")
     c.add_argument("--run", required=True)
     c.add_argument("--json", action="store_true")
@@ -583,7 +715,7 @@ def main(argv=None):
         ap.print_help(sys.stderr)
         return 2
     try:
-        return {"plan": cmd_plan, "receipt": cmd_receipt, "check": cmd_check}[args.action](args)
+        return {"plan": cmd_plan, "receipt": cmd_receipt, "shape": cmd_shape, "check": cmd_check}[args.action](args)
     except Unmeasurable as e:
         sys.stderr.write("측정 불가: %s - exit 2 는 통과 취급 ❌\n" % e)
         return 2
