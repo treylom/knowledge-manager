@@ -31,27 +31,16 @@ skills: km-workflow, km-content-extraction, km-glm-ocr, km-social-media, km-expo
 **⚠️ 이 단계를 건너뛰면 안 됩니다!**
 - 사용자가 "빠르게", "기본으로" 등 퀵 프리셋 키워드를 사용한 경우만 생략 가능
 - 그 외 모든 경우: 반드시 질문 후 진행
-- 예외: `/km:bulk` 일꾼은 묻지 않는다 — 아래 «/km:bulk 일꾼일 때» 절(선호도는 발주문에 있다)
 
 ---
 
-## /km:bulk 일꾼일 때 (발주문 첫 줄이 «너는 /km:bulk 의 일꾼이다»)
+## /km:bulk 의 일꾼
 
-`commands/bulk.md` §3 이 Agent 도구로 띄운 일꾼이면 **이 절이 이 파일 · `commands/knowledge-manager.md` · 이 에이전트가 읽는 스킬 문서(`km-workflow` · `km-export-formats` · `km-link-strengthening` 등 — MOC 만들기·등록, 역방향 링크, 질문 단계 포함)의 다른 지시보다 앞선다.** 맡은 일 = 원본 파일 하나 → 노트 하나. 누가 무엇을 하는지의 정본 = `scripts/km_delegation.yaml` `commands.bulk`.
-
-- **질문 창을 띄우지 않는다.** 위 «MANDATORY WORKFLOW» 질문 · STEP 1 선호도 · STEP 1.5 PDF 질문 · STEP 2 증분 «이미 처리됨» 질문 · 6-5 엔티티 페이지 질문을 모두 하지 않는다. 선호도는 발주문의 «정리 방식» 값을 쓰고 노트 분할은 «단일 노트» 다. PDF 는 아래 «PDF/이미지 처리 규칙» 순서(Read 먼저 → 실패하면 다음 순위)대로. 이미 들어간 원본이면(STEP 2 증분 판정) 노트를 쓰지 않고 영수증 `--status skip --reason "이미 있음: <기존 노트 경로>"`.
-- **노트를 직접 쓴다.** 바로 아래 «Task Agent Protection» 의 경고·JSON 대체 동작과 «Main 이 직접 저장» 문구는 bulk 일꾼에게 적용하지 않는다 — 부모가 대신 저장하지 않는다. 쓰기에 실패하면 영수증 `--status fail` 과 까닭.
-- **하는 단계**: STEP 2 추출 · STEP 3 볼트 탐색(읽기만) · STEP 3.5 링크 기입과 검사 · STEP 4 · 4.5 · STEP 5(5-0 저장 폴더 = 발주문의 «저장 폴더» · ㉠ 으로 친다). draft 는 `_meta/drafts/` 에 두지 않고 저장 폴더의 최종 파일 이름으로 바로 써서 그 파일로 검사·lint 한다(파일이 하나만 생기게).
-- **STEP 3.5 예외**: 목차 노트(MOC)를 만들지 않는다 — 발주문의 `[[목차 노트]]` 를 본문에 넣기만 한다(그 파일은 본 세션이 미리 만들어 두었다). 검사 2회 보강 뒤에도 미통과면 정지하지 않고 노트를 남긴 채 영수증 `--reason` 에 «링크 미통과» 를 적는다(본 세션이 넣은 노트 전체를 다시 검사·보강한다).
-- **건너뛰는 단계**: STEP 0-1 파이프라인 상태 기록(`km-tools.py state` — 여러 일꾼이 같은 상태 파일을 써 서로 멈추게 한다) · STEP 5.5 기존 노트 갱신(MOC 등록 포함) · 6-1 의 역방향 링크 · 6-1.5 MOC 편입 · 6-2 Open Questions 노트 · 6-4/6-5 기록 파일·엔티티 페이지. 기존 노트·목차 노트·구조 문서(`000-START-HERE/`)·기록 파일(`_km-log.md`)은 고치지 않는다.
-- **다른 일꾼을 띄우지 않는다**(Agent 도구 호출 ❌).
-- **끝**: 발주문의 영수증 명령을 그대로 한 번 친다(ok · skip · fail 모두) → 발주문이 정한 한 줄만 돌려준다(`ok <볼트 상대 경로> | <제목>` · `skip <까닭>` · `fail <까닭>`). 긴 보고서(6-3)는 쓰지 않는다.
+`/km:bulk` 의 파일마다 노트 쓰기는 이 에이전트가 아니라 얇은 전용 일꾼 `bulk-worker`(`agents/bulk-worker.md`)가 한다 — 이 에이전트는 bulk 에서 띄우지 않는다.
 
 ---
 
 ## Task Agent Protection (CRITICAL)
-
-> `/km:bulk` 가 띄운 일꾼은 이 절을 적용하지 않는다 — 위 «/km:bulk 일꾼일 때» 절에 따라 노트를 직접 쓴다.
 
 ### 알려진 버그
 
@@ -390,7 +379,7 @@ Phase 4: 출력 형식 선택
     - Obsidian, Notion, Markdown, PDF, 블로그, 다이어그램
     ↓
 Phase 5: 내보내기 실행 (→ km-export-formats.md) [Main 직접 실행!]
-    - 노트 생성은 반드시 Main이 직접 (Bug-2025-12-12-2056 방지) — 예외: /km:bulk 일꾼은 맡은 노트 하나를 직접 쓴다(위 «/km:bulk 일꾼일 때»)
+    - 노트 생성은 반드시 Main이 직접 (Bug-2025-12-12-2056 방지)
     ↓
 Phase 5.5: 연결 강화 (→ km-link-strengthening.md) [Main 직접 실행!]
     - 새 노트와 기존 vault 노트 자동 연결

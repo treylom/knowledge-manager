@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""km_bulk_plan.py - /km:bulk 의 «폴더 안 원본 목록 + 계획 표» 도구 (KM 1.8.21).
+"""km_bulk_plan.py - /km:bulk 의 «폴더 안 원본 목록 + 계획 표» 도구 (KM 1.8.21 · 머리글 1.8.23).
 
 원본 폴더를 훑어 «노트로 넣을 파일» 과 «건너뛸 파일(까닭 포함)» 을 나눠 보여 준다.
-파일 안쪽은 읽지 않는다(이름·크기·종류만 본다) — 원본은 어떤 경우에도 고치지 않는다.
+넣을지 말지는 이름·크기·종류만으로 정한다. 원본은 어떤 경우에도 고치지 않는다.
+--json 일 때만 «넣기» 파일마다 머리글(head)을 싣는다 — 글 파일(.md .markdown .txt)의 앞 HEAD_BYTES 바이트만 읽어
+frontmatter 칸들 · 첫 제목 줄 · 본문 앞 HEAD_CHARS 자. PDF 처럼 글자를 바로 못 꺼내는 파일은 빈 값.
+/km:bulk 본 세션이 본문 전체를 읽지 않고 저장 폴더 종류를 정하는 재료다(표 출력에는 싣지 않는다).
 
   python3 -I -B scripts/km_bulk_plan.py <원본폴더> [--json] [--max-mb N]
 
@@ -25,6 +28,56 @@ R_BIG = "크기 초과"
 R_HIDDEN = "숨김 파일·폴더"
 R_LINK = "심볼릭 링크(따라가지 않음)"
 R_ERR = "읽을 수 없음"
+TEXT_EXT = (".md", ".markdown", ".txt")
+HEAD_BYTES = 16384
+HEAD_CHARS = 400
+FM_VALUE_CHARS = 200
+
+
+def read_head(full, ext):
+    """머리글 = {"frontmatter": {칸: 값}, "title": 첫 제목 줄, "text": 본문 앞 HEAD_CHARS 자}. 못 꺼내면 빈 값."""
+    head = {"frontmatter": {}, "title": "", "text": ""}
+    if ext not in TEXT_EXT:
+        return head
+    try:
+        with open(full, "rb") as fh:
+            raw = fh.read(HEAD_BYTES)
+    except OSError:
+        return head
+    text = raw.decode("utf-8", errors="replace").lstrip("\ufeff")
+    lines = text.splitlines()
+    body_start = 0
+    last_key = None
+    if lines and lines[0].strip() == "---":
+        for i in range(1, len(lines)):
+            if lines[i].strip() in ("---", "..."):
+                body_start = i + 1
+                break
+            line = lines[i]
+            item = line.strip()
+            if item.startswith("- ") and last_key:  # «칸:» 아래 목록 줄 → 그 칸에 쉼표로 이어 붙임
+                cur = head["frontmatter"][last_key]
+                head["frontmatter"][last_key] = ((cur + ", ") if cur else "") + item[2:].strip().strip("\"'")
+                head["frontmatter"][last_key] = head["frontmatter"][last_key][:FM_VALUE_CHARS]
+                continue
+            if line[:1] in (" ", "\t", "#") or ":" not in line:
+                continue
+            key, _, val = line.partition(":")
+            key = key.strip()
+            last_key = None
+            if key and key not in head["frontmatter"]:
+                head["frontmatter"][key] = val.strip().strip("\"'")[:FM_VALUE_CHARS]
+                last_key = key
+        else:
+            head["frontmatter"] = {}
+            body_start = 0
+    body = lines[body_start:]
+    for line in body:
+        if line.startswith("#") and line.lstrip("#").startswith(" "):
+            head["title"] = line.lstrip("#").strip()[:FM_VALUE_CHARS]
+            break
+    head["text"] = " ".join(" ".join(body).split())[:HEAD_CHARS]
+    return head
 
 
 def classify(name, size, is_link, max_bytes):
@@ -114,9 +167,9 @@ def render(source, include, skip):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="km bulk: 폴더 안 원본 목록과 계획 표(원본은 읽지도 고치지도 않음)")
+    ap = argparse.ArgumentParser(description="km bulk: 폴더 안 원본 목록과 계획 표(원본은 고치지 않음 · --json 은 글 파일 머리글만 읽어 실음)")
     ap.add_argument("source", help="원본 폴더 경로")
-    ap.add_argument("--json", action="store_true", help="표 대신 JSON 으로 출력")
+    ap.add_argument("--json", action="store_true", help="표 대신 JSON 으로 출력(넣기 파일마다 머리글 head 포함)")
     ap.add_argument("--max-mb", type=int, default=DEFAULT_MAX_MB, help="이보다 큰 파일은 건너뜀(기본 %d)" % DEFAULT_MAX_MB)
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
@@ -130,6 +183,8 @@ def main(argv=None):
         return 2
     include, skip = scan(source, max(args.max_mb, 0) * 1048576)
     if args.json:
+        for e in include:
+            e["head"] = read_head(os.path.join(source, e["path"]), e["ext"])
         print(json.dumps({"source": source, "supported": list(SUPPORTED), "include": include,
                           "skip": skip, "counts": {"include": len(include), "skip": len(skip)}},
                          ensure_ascii=False, indent=2))

@@ -78,7 +78,7 @@ def main():
         spec = gate.parse_yaml(fh.read())
     bulk, setup = spec["commands"]["bulk"], spec["commands"]["setup"]
     check("spec-bulk-model-haiku", bulk["model"] == "haiku", repr(bulk["model"]))
-    check("spec-bulk-agent", bulk["agent"] == "km:knowledge-manager" and bulk["agent_project_install"] == "knowledge-manager")
+    check("spec-bulk-agent", bulk["agent"] == "km:bulk-worker" and bulk["agent_project_install"] == "bulk-worker")
     check("spec-bulk-batch-4", bulk["batch"] == 4)
     check("spec-bulk-min-per-file", bulk["min_workers"] == "tasks" and bulk["min_workers_floor"] == 2)
     check("spec-setup-model-haiku", setup["model"] == "haiku")
@@ -105,7 +105,7 @@ def main():
         rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan_json, "--assign", assign, "--dry-run")
         check("bulk-dry-run-rc0", rc == 0, err.strip())
         check("bulk-dry-run-no-write", sorted(os.listdir(vault)) == before and "RUN=" not in out)
-        check("bulk-table-head", "일꾼 3개" in out and "model haiku" in out and "한 번에 4개" in out, out.splitlines()[0] if out else "")
+        check("bulk-table-head", "일꾼 3개" in out and "km:bulk-worker" in out and "model haiku" in out and "한 번에 4개" in out, out.splitlines()[0] if out else "")
         check("bulk-moc-existing", "[[논문-허브]] (있음)" in out, "")
         check("bulk-moc-prefix-on-clash", "[[web-20-웹정리-MOC]] (만들 것)" in out)
         check("bulk-moc-mocmap-planned", "[[리서치-목차]] (만들 것)" in out)

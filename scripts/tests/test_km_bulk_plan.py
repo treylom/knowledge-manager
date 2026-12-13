@@ -5,7 +5,7 @@
 
 보는 것: 지원·미지원 갈래와 까닭 · 하위 폴더 · 숨김·링크·빈 파일·큰 파일 · 한글 이름 ·
 종료 코드(0 넣을 것 있음 / 1 없음 / 2 측정 불가) · JSON 모양 · 같은 입력이면 같은 출력 ·
-원본 폴더가 바이트·수정 시각까지 그대로인지. 임시 폴더만 만들고 지운다. 표준 라이브러리만.
+원본 폴더가 바이트·수정 시각까지 그대로인지 · --json 머리글(frontmatter 칸 · 첫 제목 · 본문 앞 400자 · PDF 빈 값 · 표에는 안 실림). 임시 폴더만 만들고 지운다. 표준 라이브러리만.
 """
 import json
 import os
@@ -87,6 +87,24 @@ with tempfile.TemporaryDirectory() as tmp:
         check("symlink-not-in-include", "link.md" not in inc)
     check("counts", data["counts"] == {"include": len(inc), "skip": len(skp)}, str(data["counts"]))
     check("source-untouched", snapshot(src) == before)
+    heads = {e["path"]: e.get("head") for e in data["include"]}
+    check("head-md-title-and-text", heads["a.md"] == {"frontmatter": {}, "title": "a", "text": "# a hello"}, str(heads["a.md"]))
+    check("head-txt-no-title", heads["b.txt"] == {"frontmatter": {}, "title": "", "text": "plain text"}, str(heads["b.txt"]))
+    check("head-pdf-empty", heads["paper.PDF"] == {"frontmatter": {}, "title": "", "text": ""}, str(heads["paper.PDF"]))
+
+    fm_dir = os.path.join(tmp, "fm")
+    os.makedirs(fm_dir)
+    long_body = "가" * 1000
+    write(fm_dir, "p.md", ("---\ntitle: \"주의 집중\"\nauthor: Vaswani\ntags:\n  - nlp\n  - paper\n---\n# Attention\n\n" + long_body + "\nZZQXTAIL\n").encode("utf-8"))
+    write(fm_dir, "broken.md", b"---\ntitle: never closed\n# H\nbody\n")
+    rc_f, out_f, _ = run(fm_dir, "--json")
+    hf = {e["path"]: e["head"] for e in json.loads(out_f)["include"]}
+    check("head-frontmatter-fields", hf["p.md"]["frontmatter"] == {"title": "주의 집중", "author": "Vaswani", "tags": "nlp, paper"}, str(hf["p.md"]["frontmatter"]))
+    check("head-first-heading", hf["p.md"]["title"] == "Attention")
+    check("head-text-400-chars", len(hf["p.md"]["text"]) == 400 and "ZZQXTAIL" not in hf["p.md"]["text"], str(len(hf["p.md"]["text"])))
+    check("head-unclosed-frontmatter-is-body", hf["broken.md"]["frontmatter"] == {} and hf["broken.md"]["title"] == "H", str(hf["broken.md"]))
+    rc_t, out_t, _ = run(fm_dir)
+    check("table-has-no-head-text", "Vaswani" not in out_t and "가가가" not in out_t)
 
     rc_a, out_a, _ = run(src, "--max-mb", "2")
     rc_b, out_b, _ = run(src, "--max-mb", "2")
