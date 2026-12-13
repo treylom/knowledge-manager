@@ -6,6 +6,8 @@
 - 누가 무엇을 하는지는 `scripts/km_delegation.yaml` 한 파일에 적혀 있고(모델을 바꾸려면 그 파일의 `model` 만 고칩니다), 새 대본 `scripts/km_delegation_gate.py` 가 쓰기 전에 발주 표를 찍고 끝에 일꾼 영수증과 실제 생긴 노트를 맞대어 확인합니다(표준 라이브러리만 · 도구 호출 자체는 보지 못하고 영수증과 파일로만 판정).
 - `/km:bulk` 일꾼은 스킬을 싣지 않는 얇은 전용 에이전트 `bulk-worker`(`agents/bulk-worker.md`)입니다. 노트 한 장의 꼴: frontmatter `title · type: literature · tags · aliases · author · date · created · source(원본 절대 경로) · related` · 본문 `요약 · 핵심 내용 · 인용 · 관련 노트`. 원본에 없는 내용은 쓰지 않습니다.
 - `/km:bulk` 저장 폴더는 파일 이름과 «머리글»(frontmatter 칸 · 첫 제목 줄 · 본문 앞 400자 — `km_bulk_plan.py --json` 이 새로 실음)로 정합니다. 본 세션은 원본 본문 전체를 읽지 않습니다.
+- `/km:search`: `km-config.json` 에 `search.graphrag: false` · `search.memoryBank: false` 를 넣으면 그 폴더에서만 검색 서버와 지난 대화 조회를 끌 수 있습니다(키가 없으면 전과 같음). 설정 파일에 서버 주소를 적어 두면 그 주소가 안 될 때 이 컴퓨터의 다른 서버로 넘어가지 않습니다.
+- `/km:search`: 연결된 검색 서버가 다른 볼트를 색인하고 있으면 그 결과는 기본으로 숨기고 한 줄로만 알리며, 내 볼트는 로컬에서 그대로 찾아 보여 줍니다(전에는 이때 내 볼트를 찾지 않았습니다). 서버 결과도 보려면 `search.showOtherVaultIndex: true`.
 - 사용자가 할 일: 없음. Agent 도구가 없는 환경(Codex 등)은 지금처럼 순차로 처리합니다.
 - 매니페스트 1.8.22→1.8.23(.claude-plugin · .codex-plugin) · `scripts/tests/test_search_tier2_axes.sh` 버전 고정 2줄 · `install-to-project.sh` 가 새 대본·명세를 함께 복사 · 새 시험 `scripts/tests/test_km_delegation_gate.py`.
 
