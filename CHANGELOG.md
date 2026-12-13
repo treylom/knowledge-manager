@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.8.21 (2026-12-13) — `/km:bulk` 폴더째 원본 자료 일괄 저장(계획 표 먼저)
+- 새 명령 `commands/bulk.md`(`/km:bulk <원본폴더> [--plan]`): 폴더 안 지원 파일(`.md` `.markdown` `.txt` `.pdf`)을 노트로 한꺼번에 넣는다. 순서 = 목록 대본 → 계획 표 → 확인(표대로 넣기 · 일부만 · 멈추기) → 파일마다 `/km:knowledge-manager` 한 건 저장 절차를 불러 노트 생성 → «넣은 것 · 건너뛴 것 · 실패» 요약 + 로컬 본문 색인 다시 짓기(`km_fts5_ws.py build`) 안내 한 줄. 노트 만드는 절차는 새로 쓰지 않고 한 건 처리를 가리켜 부른다. `--plan` = 표만 보여 주고 쓰기 0. 파일 하나가 실패해도 다음 파일로 간다. 원본 폴더는 읽기 전용.
+- 새 대본 `scripts/km_bulk_plan.py`(Python 표준 라이브러리만 · 3.9 이상 · 새 의존 0): 폴더를 하위까지 훑어 «넣을 것» 과 «건너뛸 것(까닭)» 을 표 또는 `--json` 으로 낸다. 파일 안쪽은 읽지 않는다(이름·크기·종류만). 건너뜀 = 숨김 파일·폴더 · 심볼릭 링크(따라가지 않음) · 빈 파일 · `--max-mb`(기본 20) 초과 · 지원하지 않는 종류. exit 0 = 넣을 것 있음 · 1 = 없음 · 2 = 측정 불가(폴더 없음·폴더 아님).
+- `scripts/km_fts5_ws.py`: `build`·`status` 에 `--format lines`(한국어 줄 글 — build = 노트 수·절 수·색인 파일 크기·걸린 시간 · status = 상태·FTS5 지원 여부·노트 수·절 수·마지막으로 만든 시각 · 기본 json 은 그대로) 와 `build --exclude <볼트 기준 폴더>`(여러 번 · 기본은 전부 넣음 · 절대 경로·`..` 거절 · 뺀 폴더는 색인 파일 `db_meta` 에 적혀 status 가 보여 줌 · 맞는 폴더가 없으면 줄 글에 «그런 폴더 없음») 를 더했다. 뺄 폴더를 안 줄 때 JSON 출력의 열쇠는 이전과 같다. `docs/body-fts-search.md`·README 해당 절 보강, `scripts/tests/test_km_fts5_ws_public.py` 에 시험 1건(`test_g`).
+- 프로젝트 설치: `scripts/install-to-project.sh` 실행 도우미 목록에 `km_bulk_plan.py` 추가(8종 · `scripts/tests/test_install_to_project.sh` 기대 목록도 같이).
+- 시험: 새 `scripts/tests/test_km_bulk_plan.py`(합성 폴더 · 갈래·까닭 · 종료 코드 0/1/2 · JSON · 같은 입력 같은 출력 · 원본 바이트·수정 시각 불변) — CI 에 추가. macOS 실측. 윈도우 WSL·네이티브 윈도우 실기와 슬래시 명령 본문의 Claude Code 안 실행은 미검증.
+- 안내: `README.md` 한·영 명령 표와 `/km:bulk` 절.
+- 사용자가 할 일: 없음. 쓰려면 `/km:bulk <폴더> --plan` 으로 표부터 본다.
+- 매니페스트 1.8.20→1.8.21(.claude-plugin · .codex-plugin) · `scripts/tests/test_search_tier2_axes.sh` 버전 고정 2줄.
+
 ## 1.8.20 (2026-12-12) — 셋업·대량 작업 끝에 GitHub 별을 예/아니오로 한 번 묻기
 - 새 도우미 `scripts/star-prompt.sh`(`check|yes|no|link OWNER/REPO…` · bash 3.2 이상 · 맥/리눅스/WSL 공용 명령만): gh 가 깔려 있고 로그인돼 있을 때만 묻고, 사용자가 **예**를 고른 때만 사용자 자신의 gh 로그인으로 `gh api -X PUT /user/starred/<저장소>` 를 부른다. 아니오·무응답·gh 미설치·로그인 안 됨이면 누르지 않는다. 한 번 답하면 `${XDG_STATE_HOME:-~/.local/state}/tofukyung-star/` 에 답을 남겨 다시 묻지 않는다(이미 별을 눌렀으면 묻지 않음). 토큰은 받거나 저장하지 않는다. `STAR_PROMPT_DRY_RUN=1` = 누르지 않고 명령만 보임.
 - 순서 정본 새 `skills/km-star-prompt.md`: 고르는 창(`AskUserQuestion`)으로 «Knowledge Manager가 유용하셨다면 GitHub 별(Star)을 눌러 주시겠어요? (<저장소 이름들> · 내 gh 로그인으로 누릅니다)» — **예, 별을 누를게요** / **아니오** · 고르는 창이 없는 곳(Codex 등)은 응답 맨 위 한 줄. tofukyung-plugins 마켓플레이스로 깔았으면 질문에 그 저장소 이름도 밝히고 «예»면 둘 다 누른다.

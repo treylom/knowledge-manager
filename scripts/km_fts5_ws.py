@@ -704,11 +704,32 @@ def _extract_highlighted_snippet(
     return cap_utf8_bytes((body or "").strip()[:300] or title or headings, max_bytes)
 
 
+def normalize_exclude_dirs(items) -> list:
+    """`--exclude` 값들을 볼트 기준 상대 폴더(슬래시 · NFC · 앞뒤 `./`·`/` 없음)로 바꾼다.
+
+    절대 경로·`..` 조각·빈 값은 ValueError(볼트 밖을 가리키거나 아무것도 못 뺀다).
+    """
+    out = []
+    for raw in items or []:
+        item = nfc((raw or "").strip().replace("\\", "/"))
+        absolute = item.startswith("/")
+        while item.startswith("./"):
+            item = item[2:]
+        item = item.rstrip("/")
+        parts = item.split("/") if item else []
+        if absolute or not parts or ":" in parts[0] or any(p in ("", ".", "..") for p in parts):
+            raise ValueError(f"--exclude 는 볼트 기준 상대 폴더여야 합니다(절대 경로·.. 불가): {raw!r}")
+        if item not in out:
+            out.append(item)
+    return out
+
+
 def build_ws_uni_db(
     vault_dir: str,
     db_path: str = None,
     cfg_path: str = None,
     compress_level: int = 6,
+    exclude_dirs=None,
 ) -> dict:
     """Build single self-contained compact SQLite DB from a user's local Markdown vault.
 
@@ -722,6 +743,8 @@ def build_ws_uni_db(
     vault_abs = os.path.abspath(os.path.expanduser(vault_dir))
     if not os.path.isdir(vault_abs):
         raise FileNotFoundError(f"Vault directory not found: {vault_abs}")
+    excludes = normalize_exclude_dirs(exclude_dirs)
+    exclude_matched = set()
 
     if not db_path:
         db_path = default_db_path(vault_abs)
@@ -817,6 +840,11 @@ def build_ws_uni_db(
                 if os.path.islink(d_abs):
                     skipped_symlinks += 1
                     continue
+                if excludes:
+                    rel_d = nfc(os.path.relpath(d_abs, vault_abs).replace(os.sep, "/"))
+                    if rel_d in excludes:
+                        exclude_matched.add(rel_d)
+                        continue
                 kept_dirs.append(d)
             dirs[:] = kept_dirs
             for fname in files:
@@ -921,17 +949,17 @@ def build_ws_uni_db(
         t_opt = time.perf_counter()
         cur.execute("INSERT INTO notes_fts_uni(notes_fts_uni) VALUES('optimize')")
         cur.execute("INSERT INTO sections_fts_uni(sections_fts_uni) VALUES('optimize')")
-        cur.executemany(
-            "INSERT INTO db_meta (key, value) VALUES (?, ?)",
-            [
-                ("schema_version", "km_ws_uni_v1_compact"),
-                ("config_sha256", cfg_sha),
-                ("config_json", cfg_json_str),
-                ("note_count", str(len(md_files))),
-                ("section_count", str(sec_id)),
-                ("sqlite_version", sqlite3.sqlite_version),
-            ],
-        )
+        meta_rows = [
+            ("schema_version", "km_ws_uni_v1_compact"),
+            ("config_sha256", cfg_sha),
+            ("config_json", cfg_json_str),
+            ("note_count", str(len(md_files))),
+            ("section_count", str(sec_id)),
+            ("sqlite_version", sqlite3.sqlite_version),
+        ]
+        if excludes:
+            meta_rows.append(("exclude_dirs", json.dumps(excludes, ensure_ascii=False)))
+        cur.executemany("INSERT INTO db_meta (key, value) VALUES (?, ?)", meta_rows)
         conn.commit()
         cur.execute("VACUUM")
         conn.close()
@@ -955,7 +983,7 @@ def build_ws_uni_db(
 
     total_s = time.perf_counter() - t0
     db_bytes = os.path.getsize(db_abs)
-    return {
+    result = {
         "vault_dir": vault_abs,
         "db_path": db_abs,
         "note_count": len(md_files),
@@ -978,6 +1006,10 @@ def build_ws_uni_db(
             "total": round(total_s, 2),
         },
     }
+    if excludes:  # 기본(뺀 폴더 없음) 출력의 열쇠는 그대로 — 뺄 때만 더한다
+        result["exclude_dirs"] = excludes
+        result["exclude_dirs_matched"] = sorted(exclude_matched)
+    return result
 
 
 class WSUniSearcher:
@@ -1241,6 +1273,57 @@ def _resolve_cli_db(args) -> str:
     raise SystemExit("error: specify --db <path> or --vault <vault_dir>")
 
 
+def _fmt_mb(n_bytes) -> str:
+    return f"{n_bytes / (1024 * 1024):.2f}MB" if n_bytes >= 102400 else f"{n_bytes / 1024:.1f}KB"
+
+
+def format_build_lines(meta: dict) -> str:
+    """build 결과를 사람이 읽는 한국어 줄 글로(기본 JSON 은 그대로 둔다)."""
+    lines = [
+        "색인 만들기 완료",
+        f"- 노트 {meta['note_count']}개 · 절 {meta['section_count']}개",
+        f"- 색인 파일: {meta['db_path']} ({_fmt_mb(meta['db_size_bytes'])})",
+        f"- 걸린 시간: {meta['timings_s']['total']}초",
+        f"- 볼트: {meta['vault_dir']}",
+    ]
+    if meta.get("exclude_dirs"):
+        matched = set(meta.get("exclude_dirs_matched", []))
+        parts = [f"{d}/" + ("" if d in matched else " (그런 폴더 없음)") for d in meta["exclude_dirs"]]
+        lines.append("- 색인에서 뺀 폴더: " + " · ".join(parts))
+    if meta.get("skipped_symlinks") or meta.get("read_errors"):
+        lines.append(f"- 건너뜀: 링크 {meta.get('skipped_symlinks', 0)}개 · 읽기 실패 {meta.get('read_errors', 0)}개")
+    return "\n".join(lines)
+
+
+_STATUS_KO = {
+    "ok": "정상",
+    "missing": "색인 파일이 없습니다 — build 를 먼저 치세요",
+    "fts5_unavailable": "이 파이썬의 SQLite 가 FTS5 를 지원하지 않습니다",
+    "corrupt_db": "색인 파일이 손상됐습니다 — build 를 다시 치세요",
+}
+
+
+def format_status_lines(out: dict) -> str:
+    """status 결과를 사람이 읽는 한국어 줄 글로(기본 JSON 은 그대로 둔다)."""
+    reason = out["reason"]
+    ko = _STATUS_KO.get(reason) or (f"색인 구조가 맞지 않습니다({reason}) — build 를 다시 치세요" if reason.startswith("bad_schema") else reason)
+    lines = [
+        "색인 상태: " + ko,
+        "- FTS5 지원: " + ("예" if out["fts5_available"] else "아니오") + f" (SQLite {out['sqlite_info']})",
+        f"- 색인 파일: {out['db_path']}" + (f" ({_fmt_mb(os.path.getsize(out['db_path']))})" if out["db_exists"] else " (없음)"),
+    ]
+    meta = out["meta"]
+    if out["valid"]:
+        lines.append(f"- 노트 {meta.get('note_count', '?')}개 · 절 {meta.get('section_count', '?')}개")
+        lines.append("- 마지막으로 만든 시각: " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(out["db_path"]))))
+        if meta.get("exclude_dirs"):
+            try:
+                lines.append("- 색인에서 뺀 폴더: " + " · ".join(f"{d}/" for d in json.loads(meta["exclude_dirs"])))
+            except ValueError:
+                pass
+    return "\n".join(lines)
+
+
 def main(argv=None) -> int:
     import argparse
 
@@ -1253,6 +1336,9 @@ def main(argv=None) -> int:
     pb.add_argument("--vault", required=True, help="Path to your Obsidian/Markdown vault")
     pb.add_argument("--db", default=None, help="Output SQLite DB path (defaults to per-user cache dir)")
     pb.add_argument("--config", default=None, help="Optional custom JSON config path")
+    pb.add_argument("--exclude", action="append", default=None, metavar="DIR",
+                    help="Vault-relative folder to leave out of the index (repeatable; default: none)")
+    pb.add_argument("--format", choices=("json", "lines"), default="json", help="Output format (lines = Korean summary)")
 
     pq = sub.add_parser("query", help="Run a query against a built FTS5 DB")
     pq.add_argument("--db", default=None, help="SQLite DB path")
@@ -1265,15 +1351,19 @@ def main(argv=None) -> int:
     ps = sub.add_parser("status", help="Check SQLite FTS5 support and local DB health")
     ps.add_argument("--db", default=None, help="SQLite DB path")
     ps.add_argument("--vault", default=None, help="Vault path (resolves default local cache DB)")
+    ps.add_argument("--format", choices=("json", "lines"), default="json", help="Output format (lines = Korean summary)")
 
     args = ap.parse_args(argv)
     if args.cmd == "build":
         try:
-            meta = build_ws_uni_db(args.vault, db_path=args.db, cfg_path=args.config)
-        except (FileExistsError, IsADirectoryError, FileNotFoundError, RuntimeError) as exc:
-            print(json.dumps({"error": str(exc)}, ensure_ascii=False))
+            meta = build_ws_uni_db(args.vault, db_path=args.db, cfg_path=args.config, exclude_dirs=args.exclude)
+        except (FileExistsError, IsADirectoryError, FileNotFoundError, RuntimeError, ValueError) as exc:
+            if args.format == "lines":
+                print(f"색인 만들기 실패: {exc}")
+            else:
+                print(json.dumps({"error": str(exc)}, ensure_ascii=False))
             return 2
-        print(json.dumps(meta, ensure_ascii=False, indent=2))
+        print(format_build_lines(meta) if args.format == "lines" else json.dumps(meta, ensure_ascii=False, indent=2))
         return 0
     if args.cmd == "status":
         db_p = _resolve_cli_db(args)
@@ -1288,7 +1378,7 @@ def main(argv=None) -> int:
             "reason": reason,
             "meta": {k: v for k, v in meta.items() if k != "config_json"},
         }
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        print(format_status_lines(out) if args.format == "lines" else json.dumps(out, ensure_ascii=False, indent=2))
         return 0
     if args.cmd == "query":
         db_p = _resolve_cli_db(args)

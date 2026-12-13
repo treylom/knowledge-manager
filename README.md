@@ -27,6 +27,7 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 | `/km:setup` (= `/km:knowledge-manager-setup`) | 처음 한 번, vault 경로·도구·프로필을 설정해요 | `/km:setup` |
 | `/km:interview` | 「내 vault 를 어떻게 짜야 하나」 상담 → 설계 문서 1장 | `/km:interview` |
 | `/km:reform` | 폴더 이동·프론트매터·링크를 한꺼번에 손봐요(계획서 먼저) | `/km:reform plan` |
+| `/km:bulk` | 폴더째 들어 있는 원본 자료(md·txt·pdf)를 한 번에 노트로 넣어요(계획 표 먼저) | `/km:bulk ~/자료 --plan` |
 | `/km:tofugraph` | 검색 엔진(GraphRAG)을 설치·점검·수리해요 | `/km:tofugraph` |
 | `/km:km-update` | 플러그인을 최신으로 받고 vault 설정을 다시 입혀요 | `/km:km-update` |
 | `/km:tiro` | 티로 회의 기록(요약·전사)을 vault 로 가져와요 — 지금 한 번 · 기간·노트 선택 · 시간마다 자동(AI 토큰 소모 없음, 가이드 `docs/tiro-import.md`) | `/km:tiro setup` |
@@ -53,7 +54,7 @@ KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowled
 if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py 를 찾지 못했습니다 — /km:km-update 로 1.8.18 이상을 받은 뒤 다시 치세요"; fi
 ```
 저장소를 클론했다면 `scripts/km_fts5_ws.py` 를 씁니다. `install-to-project.sh` 로 프로젝트에 설치했다면 `.claude/scripts/km_fts5_ws.py` 를 씁니다.
-만들어 두면 `/km:search` 가 본문·소제목 후보(`[fts]`)를 검색 후보에 더합니다. 발췌 한 줄(`[fts-snip]`)은 `KM_BODY_FTS_SNIPPET=on` 일 때만 나옵니다. 본문 색인에서 후보가 잡히면(GraphRAG 를 쓰지 않을 때) 답 끝 줄이 `검색: 로컬 본문 색인(FTS5) …` 로 나옵니다. 노트를 더하거나 고친 뒤에는 같은 `build` 명령을 다시 쳐야 새 내용이 반영됩니다. DB가 없거나 Claude Code 실행 전 셸에 `export KM_BODY_FTS=off` 를 두면 기존 검색 경로로 조용히 넘어갑니다. 자세한 사용법은 [docs/body-fts-search.md](docs/body-fts-search.md) 를 보세요.
+만들어 두면 `/km:search` 가 본문·소제목 후보(`[fts]`)를 검색 후보에 더합니다. 발췌 한 줄(`[fts-snip]`)은 `KM_BODY_FTS_SNIPPET=on` 일 때만 나옵니다. 본문 색인에서 후보가 잡히면(GraphRAG 를 쓰지 않을 때) 답 끝 줄이 `검색: 로컬 본문 색인(FTS5) …` 로 나옵니다. 노트를 더하거나 고친 뒤에는 같은 `build` 명령을 다시 쳐야 새 내용이 반영됩니다. 화면에 보여 줄 때는 `build`·`status` 에 `--format lines` 를 붙이면 JSON 대신 한국어 몇 줄로 나오고, `build --exclude <볼트 기준 폴더>` 로 색인에서 뺄 폴더를 줄 수 있습니다. DB가 없거나 Claude Code 실행 전 셸에 `export KM_BODY_FTS=off` 를 두면 기존 검색 경로로 조용히 넘어갑니다. 자세한 사용법은 [docs/body-fts-search.md](docs/body-fts-search.md) 를 보세요.
 
 **자주 하는 실수**: 질문 없이 `/km:search` 만 치면 사용법만 나와요. 「vault 에서 찾지 못했습니다」가 뜨면 그 자료가 아직 없다는 뜻 — `/km:knowledge-manager` 로 먼저 넣으세요.
 
@@ -117,6 +118,21 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 **결과는 어디에**: `_meta/REFORM-PLAN-<시각>.md`(계획서) · `_meta/REFORM-REPORT-<시각>.md`(적용 결과). 되돌리기는 `git -C <vault> reset --hard km-reform-pre-<시각>`.
 
 **자주 하는 실수**: vault 가 git 저장소가 아니면 `apply` 가 멈춰요(스냅샷 없이는 진행 안 함). 먼저 `git -C <vault> init` 을 하세요.
+
+## `/km:bulk` — 폴더째 일괄 저장 (계획 표 먼저, 넣기는 확인 뒤)
+
+**언제 쓰나**: 한 폴더에 쌓아 둔 원본 자료(`.md` `.txt` `.pdf`)를 노트로 한꺼번에 넣고 싶을 때. 링크 하나를 정리하는 `/km:knowledge-manager` 를 파일마다 대신 불러 줘요.
+
+**치는 법**
+```
+/km:bulk ~/자료폴더 --plan
+/km:bulk ~/자료폴더
+```
+`--plan` 은 어떤 파일을 넣고 어떤 파일을 왜 건너뛰는지 **표만** 보여 주고 아무것도 쓰지 않아요. `--plan` 없이 치면 같은 표를 보여 준 뒤 «표대로 넣기 · 일부만 · 멈추기» 를 물어보고, 고르면 파일을 하나씩 노트로 만들어요. 숨김 파일·링크·빈 파일·20MB 넘는 파일·그 밖의 종류는 건너뛰고 까닭을 적어요.
+
+**결과는 어디에**: 노트는 `/km:knowledge-manager` 가 정한 저장 경로에 생겨요. 끝에 «넣은 것 · 건너뛴 것 · 실패» 요약이 나오고, 로컬 본문 색인을 쓰고 있다면 `km_fts5_ws.py build` 를 다시 치라는 한 줄이 붙어요. 원본 폴더의 파일은 읽기만 해요.
+
+**자주 하는 실수**: 노트를 더한 뒤 색인을 다시 만들지 않기 — `docs/body-fts-search.md` 의 build 를 다시 쳐야 새 노트가 검색돼요.
 
 ## `/km:tofugraph` — 검색 엔진(GraphRAG) 운영
 
@@ -238,6 +254,7 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 | `/km:setup` (= `/km:knowledge-manager-setup`) | One-time setup: vault path, tools, your profile | `/km:setup` |
 | `/km:interview` | A consultation on how to structure your vault → one design document | `/km:interview` |
 | `/km:reform` | Bulk changes to folders, frontmatter, and links (plan first) | `/km:reform plan` |
+| `/km:bulk` | Files a whole folder of source material (md, txt, pdf) as notes in one go (plan table first) | `/km:bulk ~/sources --plan` |
 | `/km:tofugraph` | Installs, checks, and repairs the GraphRAG search engine | `/km:tofugraph` |
 | `/km:km-update` | Pulls the latest plugin version and re-applies your vault settings | `/km:km-update` |
 | `/km:tiro` | Imports Tiro meeting records (summary + transcript) into your vault — now, by date range / picked notes, or on a schedule with no LLM calls (guide in Korean: `docs/tiro-import.md`) | `/km:tiro setup` |
@@ -264,7 +281,7 @@ KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowled
 if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py not found — run /km:km-update to install 1.8.18+ and try again"; fi
 ```
 Cloned repo: use `scripts/km_fts5_ws.py`. Project install (`install-to-project.sh`): use `.claude/scripts/km_fts5_ws.py`.
-Once built, `/km:search` adds body and section candidates (`[fts]` lines). One-line excerpts (`[fts-snip]`, snippet body capped at 160 UTF-8 bytes) appear only when `KM_BODY_FTS_SNIPPET=on` is set in the shell environment before starting Claude Code. When GraphRAG is not active and the local index finds hits, the reply footer reports `검색: 로컬 본문 색인(FTS5) …`. Re-run the `build` command after adding or editing notes. With no database, or with `export KM_BODY_FTS=off` set before starting Claude Code, search quietly falls back to the usual engines. Details (Korean): [docs/body-fts-search.md](docs/body-fts-search.md).
+Once built, `/km:search` adds body and section candidates (`[fts]` lines). One-line excerpts (`[fts-snip]`, snippet body capped at 160 UTF-8 bytes) appear only when `KM_BODY_FTS_SNIPPET=on` is set in the shell environment before starting Claude Code. When GraphRAG is not active and the local index finds hits, the reply footer reports `검색: 로컬 본문 색인(FTS5) …`. Re-run the `build` command after adding or editing notes. For screen demos, add `--format lines` to `build` and `status` for a few readable Korean lines instead of JSON, and use `build --exclude <vault-relative folder>` (repeatable) to keep folders out of the index. With no database, or with `export KM_BODY_FTS=off` set before starting Claude Code, search quietly falls back to the usual engines. Details (Korean): [docs/body-fts-search.md](docs/body-fts-search.md).
 
 **Common mistake**: Typing `/km:search` with no question only prints the usage line. If you see "no related material in the vault", the material isn't there yet — add it first with `/km:knowledge-manager`.
 
@@ -328,6 +345,21 @@ It asks five anchor questions one at a time and follows up once on each answer (
 **Where the result goes**: `_meta/REFORM-PLAN-<timestamp>.md` (the plan) and `_meta/REFORM-REPORT-<timestamp>.md` (what was applied). To roll back: `git -C <vault> reset --hard km-reform-pre-<timestamp>`.
 
 **Common mistake**: Running `apply` on a vault that isn't a git repository — it stops, because it won't proceed without a snapshot. Run `git -C <vault> init` first.
+
+## `/km:bulk` — File a Whole Folder (Plan Table First, Filing After You Confirm)
+
+**When to use it**: When a folder of source material (`.md`, `.txt`, `.pdf`) should become notes in one go. It calls `/km:knowledge-manager` for each file in turn.
+
+**How to type it**
+```
+/km:bulk ~/sources --plan
+/km:bulk ~/sources
+```
+`--plan` shows **only a table** — which files would go in and which are skipped, with the reason — and writes nothing. Without `--plan` it shows the same table, asks "file as listed · only some · stop", and then turns the files into notes one by one. Hidden files, links, empty files, files over 20 MB and other file types are skipped, each with its reason.
+
+**Where the result goes**: Notes land wherever `/km:knowledge-manager` saves them. At the end you get an "added · skipped · failed" summary, plus one line reminding you to re-run `km_fts5_ws.py build` if you use the local body index. Files in the source folder are only read.
+
+**Common mistake**: Forgetting to rebuild the index after adding notes — run the build from `docs/body-fts-search.md` again so the new notes show up in search.
 
 ## `/km:tofugraph` — Run the GraphRAG Search Engine
 

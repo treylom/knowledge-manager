@@ -51,6 +51,27 @@ python3 -I -B "$KM_FTS" status --vault "/path/to/your/vault"
 
 저장소 클론이나 프로젝트 설치본에서는 이 문서의 `"$KM_FTS"` 를 `scripts/km_fts5_ws.py` 나 `.claude/scripts/km_fts5_ws.py` 로 바꿔 칩니다.
 
+### 화면에 보여 줄 때: 줄 글 출력과 색인에서 뺄 폴더
+
+`build` 와 `status` 는 기본으로 JSON 을 냅니다(다른 도구가 읽기 쉬운 형태). 사람이 화면으로 읽을 때는 `--format lines` 를 붙이면 한국어 몇 줄로 나옵니다 — `query --format lines` 와 같은 이름입니다. 기본값은 JSON 그대로입니다.
+
+```bash
+python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault" --format lines
+python3 -I -B "$KM_FTS" status --vault "/path/to/your/vault" --format lines
+```
+
+`build` 줄 글에는 노트 수 · 절 수 · 색인 파일 위치와 크기 · 걸린 시간이, `status` 줄 글에는 상태(정상·없음·손상) · FTS5 지원 여부 · 노트 수 · 절 수 · 마지막으로 만든 시각이 나옵니다.
+
+검색 결과에 섞이면 안 되는 폴더(예: 연습 볼트의 정답 폴더·원본 폴더)는 `build` 에서 `--exclude <볼트 기준 폴더>` 로 뺍니다. 여러 번 줄 수 있고, 기본은 아무것도 빼지 않고 전부 넣습니다.
+
+```bash
+python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault" --exclude 90-정답 --exclude 00-원본 --format lines
+```
+
+- 폴더는 볼트 맨 위에서부터 적은 상대 경로입니다(`90-정답`, `00-원본/하위`). 그 폴더 아래 노트는 모두 색인에서 빠집니다. 절대 경로와 `..` 는 거절합니다(종료 코드 2).
+- 이름이 맞는 폴더가 볼트에 없으면 색인은 만들어지고, 줄 글에 «(그런 폴더 없음)» 이 붙습니다 — 오타를 알아채기 위해서입니다.
+- 뺀 폴더는 색인 파일 안에도 적혀서 `status` 가 보여 줍니다. 다시 `build` 할 때는 `--exclude` 를 또 줘야 같은 폴더가 빠집니다(안 주면 전부 들어갑니다).
+
 ---
 
 ## 2. 질의 예시 (직접 조회 및 `/km:search` 연동)

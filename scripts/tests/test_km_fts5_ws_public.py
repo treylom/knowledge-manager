@@ -418,5 +418,68 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rs.stdout)
 
 
+    def test_g_lines_format_for_build_status_and_exclude_folders(self):
+        # 기본(json)은 그대로: 뺀 폴더 열쇠가 없고 JSON 으로 읽힌다
+        r0 = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault])
+        self.assertEqual(r0.returncode, 0, r0.stderr)
+        base = json.loads(r0.stdout)
+        self.assertNotIn("exclude_dirs", base)
+        self.assertEqual(base["note_count"], 3)
+
+        # 정답·원본 폴더를 하나 더 만들어 «뺄 폴더» 시험 — 같은 낱말이 두 곳에 있다
+        for rel in ("90-정답", "00-원본/하위"):
+            os.makedirs(os.path.join(self.vault, *rel.split("/")), exist_ok=True)
+            with open(os.path.join(self.vault, *rel.split("/"), "x.md"), "w", encoding="utf-8") as f:
+                f.write("# 비밀 정답\nANSWERMARK 정답 낱말\n")
+        with open(os.path.join(self.vault, "Notes", "keep.md"), "w", encoding="utf-8") as f:
+            f.write("# 남길 노트\nANSWERMARK 남는 낱말\n")
+
+        def hits(extra=()):
+            r = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault] + list(extra) + ["--format", "lines"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            q = self.run_py(FTS_SCRIPT, ["query", "--vault", self.vault, "--q", "ANSWERMARK", "--format", "lines"])
+            self.assertEqual(q.returncode, 0, q.stderr)
+            return r.stdout, [ln for ln in q.stdout.splitlines() if ln.startswith("[fts] ")]
+
+        out_all, hits_all = hits()
+        self.assertIn("색인 만들기 완료", out_all)
+        self.assertIn("- 노트 6개", out_all)  # 3 + 90-정답/x + 00-원본/하위/x + Notes/keep
+        self.assertNotIn("색인에서 뺀 폴더", out_all)  # 기본은 전부 넣음
+        self.assertTrue(any("90-정답/x.md" in h for h in hits_all) and any("00-원본/하위/x.md" in h for h in hits_all), hits_all)
+
+        out_ex, hits_ex = hits(["--exclude", "90-정답", "--exclude", "./00-원본/하위/", "--exclude", "없는폴더"])
+        self.assertIn("- 노트 4개", out_ex)
+        self.assertIn("색인에서 뺀 폴더: 90-정답/ · 00-원본/하위/ · 없는폴더/ (그런 폴더 없음)", out_ex)
+        self.assertEqual(len(hits_ex), 1, hits_ex)
+        self.assertIn("Notes/keep.md", hits_ex[0])
+        self.assertIn("걸린 시간", out_ex)
+        self.assertIn("색인 파일:", out_ex)
+
+        # status 줄 글: FTS5 지원 · 노트·절 수 · 뺀 폴더
+        rs = self.run_py(FTS_SCRIPT, ["status", "--vault", self.vault, "--format", "lines"])
+        self.assertEqual(rs.returncode, 0, rs.stderr)
+        self.assertIn("색인 상태: 정상", rs.stdout)
+        self.assertIn("- FTS5 지원: 예", rs.stdout)
+        self.assertIn("- 노트 4개 · 절 ", rs.stdout)
+        self.assertIn("색인에서 뺀 폴더: 90-정답/", rs.stdout)
+        self.assertNotIn("{", rs.stdout)  # JSON 이 아니다
+        rsj = self.run_py(FTS_SCRIPT, ["status", "--vault", self.vault])
+        self.assertTrue(json.loads(rsj.stdout)["valid"])  # 기본 json 그대로
+
+        # 색인이 없을 때 줄 글은 다음 할 일을 말한다
+        rm = self.run_py(FTS_SCRIPT, ["status", "--db", os.path.join(self.base, "none.db"), "--format", "lines"])
+        self.assertEqual(rm.returncode, 0)
+        self.assertIn("build 를 먼저 치세요", rm.stdout)
+
+        # 볼트 밖을 가리키는 값은 거절(종료 2) · 줄 글과 JSON 둘 다
+        for bad in ("../밖", "/abs/path", "a/../b"):
+            rb = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--exclude", bad, "--format", "lines"])
+            self.assertEqual(rb.returncode, 2, bad)
+            self.assertIn("색인 만들기 실패", rb.stdout)
+        rbj = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--exclude", "../밖"])
+        self.assertEqual(rbj.returncode, 2)
+        self.assertIn("error", json.loads(rbj.stdout))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

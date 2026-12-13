@@ -44,6 +44,8 @@ jobs:
         run: python3 -I -B scripts/tests/test_km_note_fragment_boundary.py
       - name: same-vault note read stops safely where symlink-safe open is missing (Windows Python)
         run: python3 -I -B scripts/tests/test_km_note_guard_platform.py
+      - name: km_bulk_plan — /km:bulk folder listing (supported vs skipped with reasons, exit codes, source untouched)
+        run: python3 -I -B scripts/tests/test_km_bulk_plan.py
       - name: km_tiro — Tiro import against a fake local server (setup, key handling, locked transcript, dedupe, since, redaction)
         run: python3 -I -B scripts/tests/test_km_tiro.py
       - name: command bodies carry no $0-$9 (Claude Code substitutes them with argument words)
