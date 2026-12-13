@@ -69,6 +69,8 @@ Obsidian vault 경로를 알려주세요.
   Mac: /Users/이름/Documents/MyVault
 ```
 
+경로는 사용자가 적은 글자 그대로 받는다 — 위 예시 두 줄 말고 후보 경로를 지어 보이지 않는다(전역 지침 · 기억 · 지금 작업 폴더 · 일꾼 결과에 적힌 다른 볼트 경로를 예시나 고르기로 내놓지 않는다).
+
 경로 입력 후(바로 Phase 2.9 의 일꾼을 띄우고 그 `exists` · `obsidian` 값으로 본다 — Agent 도구가 없으면 본 세션이 직접):
 - 경로 존재 확인
 - `.obsidian` 폴더 존재 확인 (vault 검증)
@@ -268,15 +270,19 @@ Phase 2 의 어느 갈래든 노트 폴더 경로(`vaultPath` 또는 `localPath`
 누가 무엇을 하는지의 정본 = `scripts/km_delegation.yaml` `commands.setup` — **질문 창 · 폴더 만들기 · MCP 설치 · `km-config.json` · `USER-PROFILE.md` · 구조 문서 저장(쓰기 전부)은 본 세션**, 읽고 모으는 일(볼트 훑기 · 환경 점검)은 일꾼(서브에이전트 — Agent 도구로 띄우는 따로 도는 에이전트)이 한다. Agent 도구를 쓸 수 없는 환경(Codex 등)이면 이 Phase 를 건너뛰고 아래 각 Phase 의 명령을 본 세션이 그대로 친다.
 
 ```bash
+# 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴과 셸 변수로 넘긴 값은 안 바뀜)
 KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"
-[ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
-[ -f "$KM_GATE" ] || KM_GATE="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_delegation_gate.py 2>/dev/null | sort | tail -1)"
-KM_BD="$(dirname "$KM_GATE")/km_browser_detect.py"; [ -f "$KM_BD" ] || KM_BD="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_browser_detect.py 2>/dev/null | sort | tail -1)"
-python3 -I -B "$KM_GATE" plan --command setup --vault "<VAULT_PATH>" --runs-dir "${TMPDIR:-/tmp}/km-runs"
+[ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"   # install-to-project.sh 로 설치한 프로젝트
+[ -f "$KM_GATE" ] || KM_GATE="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_delegation_gate.py 2>/dev/null | sort -V | tail -1)"   # 그 밖 하네스
+[ -f "$KM_GATE" ] || echo "KM_GATE=없음 — km 1.8.23 이상의 대본을 못 찾음(측정 불가 · 여기서 멈춤)"
+KM_DIR="$(cd "$(dirname "$KM_GATE")" && pwd)"; KM_GATE="$KM_DIR/km_delegation_gate.py"
+KM_BD="$KM_DIR/km_browser_detect.py"
+[ -f "$KM_BD" ] || KM_BD="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_browser_detect.py 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$KM_GATE" plan --command setup --vault "<VAULT_PATH>"
 echo "KM_GATE=$KM_GATE KM_BD=$KM_BD"
 ```
 
-- `<VAULT_PATH>` 자리에는 Phase 2 에서 정한 경로를 글자 그대로 넣는다(Bash 호출끼리는 셸 변수가 이어지지 않는다). 발주 기록은 볼트 밖 임시 폴더에 둔다(셋업이 볼트에 만드는 파일은 그대로). 마지막 줄 `RUN=<기록 폴더>` 의 값을 발주문과 Phase 6 의 `<KM_RUN>` 자리에, 찍힌 `KM_GATE=` · `KM_BD=` 값을 발주문의 `<KM_GATE>` · `<KM_BD>` 자리에 그대로 넣는다. exit 2 면 이 Phase 를 건너뛰고(본 세션이 각 Phase 명령을 직접) 완료 화면에 아래 «위임 미통과» 줄을 적는다.
+- `<VAULT_PATH>` 자리에는 Phase 2 에서 **사용자가 고른** 경로를 글자 그대로 넣는다(Bash 호출끼리는 셸 변수가 이어지지 않는다). 발주 기록은 볼트 밖 임시 폴더(`$TMPDIR/km-runs/` · 없으면 `/tmp/km-runs/` — 대본 기본값)에 둔다(셋업이 볼트에 만드는 파일은 그대로). 마지막 줄 `RUN=<기록 폴더>` 의 값을 발주문과 Phase 6 의 `<KM_RUN>` 자리에, 찍힌 `KM_GATE=` · `KM_BD=` 값을 발주문의 `<KM_GATE>` · `<KM_BD>` 자리에 그대로 넣는다. `KM_GATE=없음` 이 찍혔거나 exit 2 면 이 Phase 를 건너뛰고(본 세션이 각 Phase 명령을 직접) 완료 화면에 아래 «위임 미통과» 줄을 적는다.
 - 발주 표의 줄마다 일꾼 하나 — **발주 표의 모든 줄을 한 응답 안의 Agent 호출로 동시에** 띄운다(빈 볼트도 볼트 훑기 + 환경 점검 = 최소 2). `subagent_type` = 발주 표의 «에이전트»(지금 명세 = `general-purpose`) · `model` = 발주 표의 «model» 값 그대로(지금 명세 = `haiku` · 본 세션 모델을 물려받지 않게).
 - 발주문은 아래 틀을 글자 그대로 쓰고 `<…>` 만 채운다.
 
@@ -285,6 +291,7 @@ echo "KM_GATE=$KM_GATE KM_BD=$KM_BD"
 ```text
 너는 /km:setup 의 읽기 일꾼이다(번호 <번호>). 파일을 쓰지 않고, 설치하지 않고, 질문 창을 띄우지 않는다 — 읽고 결과만 돌려준다.
 - 노트 폴더: <VAULT_PATH>
+- 볼 범위: 위 노트 폴더 안만. 다른 폴더·다른 볼트·전역 지침이나 기억에 적힌 경로는 열지도 돌려주지도 않는다.
 - 맡은 폴더: <발주 표의 «폴더» 목록 · 없으면 노트 폴더 전체>
 - 할 일: 경로가 있는지 · .obsidian 폴더가 있는지 · 최상위 폴더마다 .md 수(숨김 폴더 제외) · 전체 .md 수 · 목차 노트 후보(파일 이름이 -MOC.md 이거나 머리말 type: MOC · 최대 30개)
 - 돌려줄 것(한 줄에 하나 · 이 꼴 그대로): exists=yes|no · obsidian=yes|no · md_total=<수> · folders=<폴더:수, …> · moc=<볼트 상대 경로, …> · 마지막 줄 done <번호>
@@ -295,12 +302,13 @@ echo "KM_GATE=$KM_GATE KM_BD=$KM_BD"
 
 ```text
 너는 /km:setup 의 읽기 일꾼이다(번호 env-check). 파일을 쓰지 않고, 설치하지 않고, 설정을 바꾸지 않고, 질문 창을 띄우지 않는다 — 아래 명령만 쳐서 결과만 돌려준다.
+- 돌려주지 않는 것: 경로·볼트 이름(mcp 는 등록 이름만) · 전역 지침이나 기억에 적힌 다른 볼트 · 위 칸 밖의 덧말.
 - 칠 명령: claude --version · python3 "<KM_BD>" --get provider (KM_BD 가 비었으면 fallback 으로 적음) · "/mnt/c/Program Files/Obsidian/Obsidian.com" version · /Applications/Obsidian.app/Contents/MacOS/obsidian-cli version · node --version · claude mcp list · test -f km-config.json
 - 돌려줄 것(한 줄에 하나 · 이 꼴 그대로): claude=<판|NOT_FOUND> · browser=<ego|aside|fallback> · obsidian_cli=<대답한 경로|none> · node=<판|NOT_FOUND> · mcp=<등록된 이름, …|none> · km_config=yes|no · 마지막 줄 done env-check
 - 마지막에 영수증 한 줄(이 명령 그대로): python3 -I -B "<KM_GATE>" receipt --run "<KM_RUN>" --id env-check --status ok --model "<너의 모델 이름 · 모르면 unknown>"
 ```
 
-일꾼 결과 쓰는 곳(본 세션):
+일꾼 결과 쓰는 곳(본 세션) — 아래 칸 값만 쓰고, **질문 창의 추천 · 예시 · 고르기에는 넣지 않는다**(경로 질문은 Phase 2 의 글 그대로 · 사용자가 고른 경로 하나만 다룬다):
 - `vault-scan` → Phase 2-A 의 «경로 존재 · `.obsidian` 폴더 확인»은 `exists` · `obsidian` 값으로 한다(다시 `ls` 하지 않는다). 경로가 없으면 «경로 오류» 안내대로 다시 받고, 새 경로로 이 Phase 를 한 번 더 한다.
 - `env-check` → Phase 3 의 «환경 감지»(`claude`) · «웹 브라우저 확인»(`browser`) · «Obsidian CLI 감지»(`obsidian_cli`) · «Node.js 미설치»(`node`) 분기에 그 값을 쓴다 — 본 세션이 그 명령을 다시 치지 않는다. 설치 **뒤** 확인용 `claude mcp list` 는 본 세션이 친다(방금 바꾼 상태라서).
 - 일꾼이 돌아오지 않았거나 꼴이 깨졌으면 그 값만 본 세션이 원래 명령으로 직접 구하고, 끝의 위임 확인에서 드러나게 둔다(영수증을 대신 쓰지 않는다).
@@ -826,10 +834,10 @@ if [ -f "$KM_STAR" ]; then bash "$KM_STAR" check $KM_STAR_REPOS; else echo no-gh
 완료 화면을 쓰기 **전에** 위임 확인을 한 번 한다(Phase 2.9 를 했을 때만 · 코드 관문):
 
 ```bash
-KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
-[ -f "$KM_GATE" ] || KM_GATE="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_delegation_gate.py 2>/dev/null | sort | tail -1)"
-python3 -I -B "$KM_GATE" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
+python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 ```
+
+`<KM_GATE>` · `<KM_RUN>` = Phase 2.9 에서 찍힌 값 그대로.
 
 - exit 0 → 완료 화면 그대로.
 - exit 0 이 아니면(1 = 영수증 모자람 · 2 = 측정 불가) 완료 화면 맨 위 «설정 요약» 바로 아래에 `⚠️ 서브에이전트 위임 미통과 — <까닭 줄 그대로>` 한 줄을 적는다(조용히 통과로 두지 않는다). 이 확인은 도구 호출을 직접 보지 못하고 영수증으로만 판정한다.

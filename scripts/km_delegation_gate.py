@@ -3,15 +3,19 @@
 
 위임 명세(같은 폴더의 km_delegation.yaml)를 읽어 발주 표를 찍고, 끝에 일꾼 영수증과 실제 생긴 노트를 맞대어 본다.
 
-  plan    --command bulk  --vault V --plan-json P --assign A [--dry-run] [--runs-dir D] [--json]
+  plan    --command bulk  --vault V --plan-json P [--assign A] [--only N,N] [--dry-run] [--runs-dir D] [--json]
   plan    --command setup --vault V [--dry-run] [--runs-dir D] [--json]
   receipt --run R --id N --status ok|skip|fail [--note 볼트상대경로] [--source 원본] [--model 이름] [--reason 까닭]
   check   --run R [--json]
 
-plan:   bulk  = km_bulk_plan.py --json 출력(P) + 본 세션이 정한 저장 폴더(A = {"원본 상대경로": "저장 폴더"} JSON 파일)
+plan:   bulk  = km_bulk_plan.py --json --vault V 출력(P · 파일마다 대본이 정한 저장 폴더 folder 가 실려 있음)
                 → 파일마다 «일꾼 번호 · 원본 · 저장 폴더 · 목차 노트 이름(있음/만들 것) · 영수증 자리» 표.
+                A({"원본 상대경로": "저장 폴더"})는 덮어쓰기용(선택) — /km:bulk 는 쓰지 않는다.
+                노트의 source 값(볼트 안 원본 = 볼트 상대 경로 · 밖 = 홈을 ~ 로 줄인 경로)을 여기서 정해 일꾼에게 넘기고,
+                볼트에 같은 원본의 노트가 이미 있으면(source 가 새 꼴 · 절대 경로 · ~ 꼴 · 파일 이름만 가운데 하나와 같음)
+                일꾼에게 맡기지 않고 «이미 있음» 으로 따로 적는다.
         setup = 명세의 tasks(볼트가 크면 볼트 훑기를 최상위 폴더별로 나눔) → 일꾼 표.
-        --dry-run 이면 표만 찍고 아무것도 쓰지 않는다. 아니면 기록 폴더(기본 <볼트>/.km-runs/<명령>-<시각>/)에
+        --dry-run 이면 표만 찍고 아무것도 쓰지 않는다. 아니면 기록 폴더(기본 ${TMPDIR:-/tmp}/km-runs/<명령>-<시각>/ · 볼트 밖)에
         run.json 과 receipts/ 를 만들고 마지막 줄에 RUN=<기록 폴더> 를 찍는다.
 receipt: 일꾼이 자기 일 끝에 부른다 — receipts/<번호>.json 한 줄을 쓴다(같은 번호는 덮어씀 = 다시 맡긴 일꾼의 것이 남음).
 check:  영수증 수 < 최소 일꾼 수 · (bulk) 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 → exit 1 과 까닭.
@@ -265,14 +269,57 @@ def pick_moc(vault, folder, notes, planned):
 
 
 # ── plan ───────────────────────────────────────────────────────────
+def source_value(source_abs, vault):
+    """노트 frontmatter source 값 — 볼트 안이면 볼트 상대 경로 · 밖이면 홈을 ~ 로 줄인 경로(사용자 이름이 찍히지 않게)."""
+    real = nfc(os.path.realpath(source_abs).replace(os.sep, "/"))
+    real_v = nfc(os.path.realpath(vault).replace(os.sep, "/").rstrip("/")) + "/"
+    if real.startswith(real_v):
+        return real[len(real_v):]
+    home = nfc(os.path.realpath(os.path.expanduser("~")).replace(os.sep, "/").rstrip("/")) + "/"
+    if real.startswith(home):
+        return "~/" + real[len(home):]
+    return real
+
+
+def existing_sources(vault, notes):
+    """{정규화한 source 값: 노트 상대 경로} — frontmatter 의 source 한 줄만 본다."""
+    out = {}
+    for rel in notes:
+        if rel.split("/", 1)[0] in NOT_NOTE_TOP:
+            continue
+        try:
+            with open(os.path.join(vault, rel), encoding="utf-8", errors="replace") as fh:
+                head = fh.read(4000)
+        except OSError:
+            continue
+        for line in frontmatter(head):
+            m = re.match(r"^source:\s*(.+?)\s*$", line)
+            if m:
+                val = nfc(m.group(1).strip().strip("\"'"))
+                if val:
+                    out.setdefault(val, rel)
+                break
+    return out
+
+
+def already_in(source_abs, value, have):
+    real = nfc(os.path.realpath(source_abs).replace(os.sep, "/"))
+    for cand in (value, real, nfc(source_abs.replace(os.sep, "/")), os.path.basename(real)):
+        if cand in have:
+            return have[cand]
+    return None
+
+
 def build_bulk(args, spec, vault):
-    if not args.plan_json or not args.assign:
-        raise Unmeasurable("bulk 는 --plan-json 과 --assign 이 필요")
+    if not args.plan_json:
+        raise Unmeasurable("bulk 는 --plan-json 이 필요")
+    assign = {}
     try:
         with open(args.plan_json, encoding="utf-8") as fh:
             plan = json.load(fh)
-        with open(args.assign, encoding="utf-8") as fh:
-            assign = json.load(fh)
+        if args.assign:
+            with open(args.assign, encoding="utf-8") as fh:
+                assign = json.load(fh)
     except (OSError, ValueError) as e:
         raise Unmeasurable("입력 JSON 을 읽지 못함: %s" % e)
     if not isinstance(assign, dict):
@@ -291,19 +338,29 @@ def build_bulk(args, spec, vault):
         raise Unmeasurable("넣을 파일이 0건")
     notes = scan_notes(vault)
     planned = mocmap_planned(vault)
-    tasks, moc_cache = [], {}
+    have = existing_sources(vault, notes)
+    tasks, moc_cache, already = [], {}, []
     width = max(2, len(str(len(include))))
     for i, item in numbered:  # 번호 = 계획 표의 원래 번호(«일부만» 이어도 바꾸지 않음)
         rel = item.get("path")
-        if rel not in assign:
-            raise Unmeasurable("저장 폴더가 정해지지 않은 파일: %s" % rel)
-        folder = norm_folder(str(assign[rel]))
+        chosen = assign.get(rel) or item.get("folder")
+        if not chosen:
+            raise Unmeasurable("저장 폴더가 정해지지 않은 파일: %s (km_bulk_plan.py --json --vault 출력을 넣어야 함)" % rel)
+        folder = norm_folder(str(chosen))
+        src_abs = os.path.join(source, rel)
+        value = source_value(src_abs, vault)
+        tid = str(i).zfill(width)
+        hit = already_in(src_abs, value, have)
+        if hit:
+            already.append({"id": tid, "source_rel": rel, "note": hit})
+            continue
         if folder not in moc_cache:
             moc_cache[folder] = pick_moc(vault, folder, notes, planned)
         moc, state = moc_cache[folder]
-        tid = str(i).zfill(width)
-        tasks.append({"id": tid, "source": os.path.join(source, rel), "source_rel": rel,
+        tasks.append({"id": tid, "source": src_abs, "source_rel": rel, "source_value": value,
+                      "kind": item.get("kind", ""), "basis": item.get("basis", ""),
                       "folder": folder, "moc": moc, "moc_state": state})
+    args.already = already
     floor = spec.get("min_workers_floor", 0) or 0
     need = len(tasks) if spec["min_workers"] == "tasks" else int(spec["min_workers"])
     if len(tasks) >= floor:
@@ -349,7 +406,7 @@ def cmd_plan(args):
     run_dir = None
     if not args.dry_run:
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        runs = os.path.abspath(os.path.expanduser(args.runs_dir)) if args.runs_dir else os.path.join(vault, ".km-runs")
+        runs = os.path.abspath(os.path.expanduser(args.runs_dir)) if args.runs_dir else os.path.join(os.environ.get("TMPDIR") or "/tmp", "km-runs")
         run_dir = os.path.join(runs, "%s-%s" % (args.command, stamp))
         n = 1
         while os.path.exists(run_dir):
@@ -360,21 +417,26 @@ def cmd_plan(args):
         os.makedirs(os.path.join(run_dir, "receipts"))
         record = {"command": args.command, "created": stamp, "vault": vault, "agent": agent,
                   "model": spec["model"], "batch": batch, "min_workers": need, "retry": spec.get("retry", 0),
-                  "tasks": tasks, "notes_before": notes if args.command == "bulk" else []}
+                  "tasks": tasks, "already": getattr(args, "already", []),
+                  "notes_before": notes if args.command == "bulk" else []}
         with open(os.path.join(run_dir, "run.json"), "w", encoding="utf-8") as fh:
             json.dump(record, fh, ensure_ascii=False, indent=1)
     if args.json:
         print(json.dumps({"command": args.command, "agent": agent, "model": spec["model"], "batch": batch,
-                          "rounds": rounds, "min_workers": need, "run": run_dir, "tasks": tasks},
+                          "rounds": rounds, "min_workers": need, "run": run_dir, "tasks": tasks,
+                          "already": getattr(args, "already", [])},
                          ensure_ascii=False, indent=1))
         return 0
     print("발주 표 — /km:%s · 일꾼 %d개 · 에이전트 %s · model %s · 한 번에 %d개(묶음 %d번) · 최소 일꾼 %d"
           % (args.command, len(tasks), agent, spec["model"], batch, rounds, need))
     if args.command == "bulk":
-        print("| 번호 | 원본 | 저장 폴더 | 목차 노트 |")
-        print("|---|---|---|---|")
+        print("| 번호 | 원본 | 종류 | 저장 폴더 | 근거 | 목차 노트 |")
+        print("|---|---|---|---|---|---|")
         for t in tasks:
-            print("| %s | %s | %s/ | [[%s]] (%s) |" % (t["id"], t["source_rel"], t["folder"], t["moc"], t["moc_state"]))
+            print("| %s | %s | %s | %s/ | %s | [[%s]] (%s) |" % (t["id"], t["source_rel"], t["kind"] or "—", t["folder"],
+                                                       t["basis"] or "지정", t["moc"], t["moc_state"]))
+        for a in getattr(args, "already", []):
+            print("| %s | %s | — | 이미 있음 → %s | — | — |" % (a["id"], a["source_rel"], a["note"]))
     else:
         print("| 번호 | 맡는 일 |")
         print("|---|---|")
@@ -406,7 +468,10 @@ def cmd_receipt(args):
     ids = {t["id"] for t in rec["tasks"]}
     if args.id not in ids:
         raise Unmeasurable("발주에 없는 번호: %s (있는 번호: %s)" % (args.id, ", ".join(sorted(ids))))
-    line = {"id": args.id, "status": args.status, "note": args.note or "", "source": args.source or "",
+    src = args.source or ""
+    if src and os.path.isabs(os.path.expanduser(src)) and rec.get("vault"):
+        src = source_value(os.path.expanduser(src), rec["vault"])  # 영수증에도 절대 경로를 남기지 않는다
+    line = {"id": args.id, "status": args.status, "note": args.note or "", "source": src,
             "model": args.model or "unknown", "reason": args.reason or "",
             "at": datetime.datetime.now().isoformat(timespec="seconds")}
     path = os.path.join(args.run, "receipts", args.id + ".json")

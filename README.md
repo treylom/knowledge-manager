@@ -121,7 +121,7 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 
 ## `/km:bulk` — 폴더째 일괄 저장 (계획 표 먼저, 넣기는 확인 뒤)
 
-**언제 쓰나**: 한 폴더에 쌓아 둔 원본 자료(`.md` `.txt` `.pdf`)를 노트로 한꺼번에 넣고 싶을 때. 파일마다 서브에이전트(따로 도는 일꾼 에이전트) 하나가 `/km:knowledge-manager` 절차로 노트 하나를 써요 — 한 번에 최대 4개씩 함께.
+**언제 쓰나**: 한 폴더에 쌓아 둔 원본 자료(`.md` `.txt` `.pdf`)를 노트로 한꺼번에 넣고 싶을 때. 파일마다 서브에이전트(따로 도는 일꾼 에이전트 `bulk-worker`) 하나가 노트 하나를 써요 — 한 번에 최대 4개씩 함께.
 
 **치는 법**
 ```
@@ -130,7 +130,7 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 ```
 `--plan` 은 어떤 파일을 넣고 어떤 파일을 왜 건너뛰는지 **표만** 보여 주고 아무것도 쓰지 않아요. `--plan` 없이 치면 같은 표를 보여 준 뒤 «표대로 넣기 · 일부만 · 멈추기» 를 물어보고, 고르면 일꾼들이 파일마다 노트를 만들어요(Agent 도구가 없는 환경은 하나씩 차례로). 숨김 파일·링크·빈 파일·20MB 넘는 파일·그 밖의 종류는 건너뛰고 까닭을 적어요.
 
-**결과는 어디에**: 노트는 계획 표에 파일마다 적힌 저장 폴더에 생기고, 폴더의 목차 노트에 링크 줄이 붙어요. 끝에 «넣은 것 · 건너뛴 것 · 실패» 와 «일꾼 N개에 맡김 · 위임 확인» 요약이 나오고, 로컬 본문 색인을 쓰고 있다면 `km_fts5_ws.py build` 를 다시 치라는 한 줄이 붙어요. 원본 폴더의 파일은 읽기만 해요.
+**결과는 어디에**: 노트는 계획 표에 파일마다 적힌 저장 폴더에 생기고(폴더는 파일 이름·첫 제목 줄·본문 앞부분의 낱말로 대본이 정해요 — 같은 자료면 늘 같은 폴더 · 이미 넣은 원본은 «이미 있음» 으로 건너뜀), 폴더의 목차 노트에 링크 줄이 붙어요. 끝에 «넣은 것 · 건너뛴 것 · 실패» 와 «일꾼 N개에 맡김 · 위임 확인» 요약이 나오고, 로컬 본문 색인을 쓰고 있다면 `km_fts5_ws.py build` 를 다시 치라는 한 줄이 붙어요. 원본 폴더의 파일은 읽기만 해요. 일꾼 영수증 같은 실행 기록은 볼트 밖 임시 폴더에 남아요.
 
 **자주 하는 실수**: 노트를 더한 뒤 색인을 다시 만들지 않기 — `docs/body-fts-search.md` 의 build 를 다시 쳐야 새 노트가 검색돼요.
 
@@ -348,7 +348,7 @@ It asks five anchor questions one at a time and follows up once on each answer (
 
 ## `/km:bulk` — File a Whole Folder (Plan Table First, Filing After You Confirm)
 
-**When to use it**: When a folder of source material (`.md`, `.txt`, `.pdf`) should become notes in one go. Each file is handed to its own subagent (a separate worker agent) that writes one note with the `/km:knowledge-manager` procedure — up to 4 at once.
+**When to use it**: When a folder of source material (`.md`, `.txt`, `.pdf`) should become notes in one go. Each file is handed to its own subagent (a separate worker agent, `bulk-worker`) that writes one note — up to 4 at once.
 
 **How to type it**
 ```
@@ -357,7 +357,7 @@ It asks five anchor questions one at a time and follows up once on each answer (
 ```
 `--plan` shows **only a table** — which files would go in and which are skipped, with the reason — and writes nothing. Without `--plan` it shows the same table, asks "file as listed · only some · stop", and then the workers turn the files into notes (one by one where the Agent tool is unavailable). Hidden files, links, empty files, files over 20 MB and other file types are skipped, each with its reason.
 
-**Where the result goes**: Notes land in the save folder listed for each file in the plan table, and each folder's index note (MOC) gets a link line. At the end you get an "added · skipped · failed" summary with a "handed to N workers · delegation check" line, plus one line reminding you to re-run `km_fts5_ws.py build` if you use the local body index. Files in the source folder are only read.
+**Where the result goes**: Notes land in the save folder listed for each file in the plan table (a script picks it from words in the file name, first heading and opening text — the same material always lands in the same folder; sources already filed show as "already there" and are skipped), and each folder's index note (MOC) gets a link line. At the end you get an "added · skipped · failed" summary with a "handed to N workers · delegation check" line, plus one line reminding you to re-run `km_fts5_ws.py build` if you use the local body index. Files in the source folder are only read. Run records such as worker receipts stay in a temp folder outside the vault.
 
 **Common mistake**: Forgetting to rebuild the index after adding notes — run the build from `docs/body-fts-search.md` again so the new notes show up in search.
 

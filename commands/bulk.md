@@ -9,7 +9,7 @@ $ARGUMENTS
 
 > **절차 인용 계약**: 이 명령은 노트 만드는 절차를 새로 구현하지 않는다. 파일 하나를 노트로 만드는 일은 서브에이전트(«일꾼» — Agent 도구로 띄우는 따로 도는 에이전트)인 얇은 전용 에이전트 `bulk-worker`(`agents/bulk-worker.md` · 스킬을 싣지 않고 그 문서 하나로 일을 끝냄)가 한다. 이 명령의 본 세션이 하는 일은 «목록 → 계획 표·발주 표 → 확인 → 목차 노트 준비 → 일꾼 띄우기 → 목차 노트 등록·링크 검사 → 기록 파일 → 구조 문서 갱신 → 위임 확인 → 요약» 순서를 배선하는 것뿐이다.
 > **누가 무엇을 하는지는 `scripts/km_delegation.yaml` 의 `commands.bulk` 가 정본이다**(일꾼 에이전트 · model · 한 번에 띄우는 수 · 최소 일꾼 수 · 본 세션 몫 · 일꾼 몫). 이 글과 다르면 그 파일을 따른다.
-> **본 세션은 원본 파일 본문 전체를 읽지 않는다** — 목록 대본(`km_bulk_plan.py`) 출력(이름·크기·종류 + `--json` 의 머리글: frontmatter 칸 · 첫 제목 줄 · 본문 앞 400자)만 본다. 원본을 끝까지 읽는 것은 일꾼이다.
+> **본 세션은 원본 파일 본문 전체를 읽지 않는다** — 목록 대본(`km_bulk_plan.py`) 출력(이름·크기·종류 + `--json` 의 머리글과 대본이 정한 종류·저장 폴더)만 본다. 원본을 끝까지 읽는 것은 일꾼이다.
 > 원본 폴더의 파일은 **읽기만** 하고 고치지 않는다. 노트는 정해진 vault 저장 폴더에만 생긴다.
 
 ## 0. 문법
@@ -25,19 +25,24 @@ $ARGUMENTS
 
 ## 1. 목록 만들기 (쓰기 0)
 
-정해진 부분이라 대본이 한다. 파일 안쪽은 읽지 않고 이름·크기·종류만 본다. 화면에는 사람이 읽는 표를 보이고, 다음 단계가 읽을 JSON 은 임시 파일로만 받는다(화면에 JSON 을 보이지 않는다).
+정해진 부분이라 대본이 한다. 화면에는 사람이 읽는 표를 보이고, 다음 단계가 읽을 JSON 은 임시 파일로만 받는다(화면에 JSON 을 보이지 않는다). JSON 에는 파일마다 머리글(frontmatter 칸 · 첫 제목 줄 · 본문 앞 400자)과 **대본이 정한 종류(`kind`) · 저장 폴더(`folder`) · 근거 한 낱말(`basis`)** 이 실린다(§2-1).
 
-> Bash 호출끼리는 셸 변수가 이어지지 않는다. 그래서 아래 블록마다 대본 경로(`KM_GATE`)를 다시 정하고, 앞 블록이 찍은 값은 `<KM_TMP>` · `<KM_RUN>` · `<VAULT_PATH>` 자리에 **찍힌 글자 그대로** 넣는다.
+> Bash 호출끼리는 셸 변수가 이어지지 않는다. 그래서 대본 자리는 이 블록에서 한 번만 찾고, 찍힌 값을 뒤 블록의 `<KM_DIR>` · `<KM_GATE>` · `<KM_TMP>` 자리에 **찍힌 글자 그대로** 넣는다(`<KM_RUN>` · `<VAULT_PATH>` 도 같다).
 
 ```bash
-KM_BULK="${CLAUDE_PLUGIN_ROOT}/scripts/km_bulk_plan.py"
-[ -f "$KM_BULK" ] || KM_BULK=".claude/scripts/km_bulk_plan.py"   # install-to-project.sh 로 설치한 프로젝트
-KM_GATE="$(dirname "$KM_BULK")/km_delegation_gate.py"
+# 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴과 셸 변수로 넘긴 값은 안 바뀜)
+KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"
+[ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"   # install-to-project.sh 로 설치한 프로젝트
+[ -f "$KM_GATE" ] || KM_GATE="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_delegation_gate.py 2>/dev/null | sort -V | tail -1)"   # 그 밖 하네스
+[ -f "$KM_GATE" ] || echo "KM_GATE=없음 — km 1.8.23 이상의 대본을 못 찾음(측정 불가 · 여기서 멈춤)"
+KM_DIR="$(cd "$(dirname "$KM_GATE")" && pwd)"; KM_GATE="$KM_DIR/km_delegation_gate.py"
 KM_TMP="$(mktemp -d "${TMPDIR:-/tmp}/km-bulk.XXXXXX")"
-python3 -I -B "$KM_BULK" "<원본폴더>"
-python3 -I -B "$KM_BULK" "<원본폴더>" --json > "$KM_TMP/plan.json"
-echo "KM_GATE=$KM_GATE KM_TMP=$KM_TMP"
+python3 -I -B "$KM_DIR/km_bulk_plan.py" "<원본폴더>"
+python3 -I -B "$KM_DIR/km_bulk_plan.py" "<원본폴더>" --json --vault "<VAULT_PATH>" > "$KM_TMP/plan.json"
+echo "KM_DIR=$KM_DIR KM_GATE=$KM_GATE KM_TMP=$KM_TMP"
 ```
+
+`KM_GATE=없음` 줄이 찍혔으면 측정 불가로 멈추고 «km 1.8.23 이상의 대본을 찾지 못했어요» 를 적는다(뒤 줄의 «No such file» 은 그 결과일 뿐).
 
 | exit | 의미 |
 |---|---|
@@ -49,22 +54,23 @@ echo "KM_GATE=$KM_GATE KM_TMP=$KM_TMP"
 
 ## 2. 계획 표 · 발주 표 보여 주기 → 확인
 
-### 2-1. 파일마다 저장 폴더 미리 정하기 (본 세션 · 쓰기 0)
+### 2-1. 저장 폴더 = 대본이 정한 폴더를 그대로 (본 세션은 판정하지 않음)
 
-«넣기» 파일마다 저장 폴더를 한 건 처리 5-0 순서(㉠~㉣ · 고정 표 — `commands/knowledge-manager.md` STEP 5 «5-0»)로 **지금** 정한다. 판정 근거는 «이름 + 머리글»이다 — 파일 이름 · 확장자 · 원본 안 하위 폴더 이름 + `<KM_TMP>/plan.json` 을 Read 해 `include[].head`(frontmatter 칸 · 첫 제목 줄 · 본문 앞 400자 · PDF 처럼 글자를 못 꺼낸 파일은 빈 값) + 구조 문서(㉡ 이면 `000-START-HERE/VAULT-STRUCTURE.md` · `MOC-Map.md` 를 Read). 원본 파일 자체는 열지 않는다. 고정 표의 종류(논문 · 웹 정리 · 리서치 · 강의 자료 · 에세이 …)와 본인 글 여부(머리글의 `author` 등 — 5-0 판별 시그널)를 이것으로 정하고, 이름과 머리글로도 갈리지 않을 때만 그 갈래의 «그 밖» 줄을 쓴다(㉣ = 본인 글이면 `71-내글/` · 아니면 `60-자료/` · ㉢ = `Library/Resources/`). `{주제}` 처럼 내용을 봐야 정하는 하위 폴더는 만들지 않고 그 위 폴더까지만 쓴다(예: `Library/Zettelkasten/`).
+저장 폴더는 모델이 아니라 **대본이 정한다** — `km_bulk_plan.py --json --vault` 가 «넣기» 파일마다 한 건 처리 5-0 순서(`commands/knowledge-manager.md` STEP 5 «5-0»)를 코드 표로 돌려 `kind` · `folder` · `basis` 를 싣는다. 같은 입력이면 늘 같은 결과다(글자는 NFC · 소문자로 맞춰 본다).
 
-정한 결과를 `{"원본 상대경로": "저장 폴더"}` JSON 으로 `<KM_TMP>/assign.json` 에 Write 한다(원본 상대경로 = 목록 표의 «파일» 칸 그대로).
+- 갈래: ㉠ 사용자가 저장 폴더를 말했으면 §1 의 `--json` 줄 끝에 `--folder "<그 폴더>"` 를 붙여 다시 친다(모든 파일이 그 폴더) · ㉡ 볼트에 `000-START-HERE/VAULT-STRUCTURE.md` 가 있고 그 종류 낱말이 든 맨 위 폴더가 정확히 하나면 그 폴더 · ㉢ 볼트 맨 위에 `Mine/` 또는 `Library/` 가 있으면 그 아래 고정 자리 · ㉣ 그 밖은 고정 표 폴더(`10-논문/` · `20-웹정리/` · `70-내강의/` · `60-자료/` …).
+- 종류는 ① frontmatter 의 종류 칸(`type` · `category` · `kind`)이 고정 표 낱말과 같으면 그 종류 → ② 파일 이름 · 원본 안 하위 폴더 이름 · 첫 제목 줄의 낱말(대화 기록 → 논문 → 강의 → 리서치 → 웹 정리 … 순으로 먼저 걸린 것) → ③ 본문 앞 400자의 낱말(arXiv · DOI · Abstract · 초록 → 논문 · 커리큘럼 · 강의안 → 강의 · «출처: http…» 줄 → 웹 정리) → 그래도 없으면 «그 밖»(㉣ `60-자료/` · ㉢ `Library/Resources/`).
+- 본 세션은 `folder` 를 바꾸지 않고, 원본 파일이나 구조 문서를 열어 다시 판정하지 않는다. 사용자가 확인 창에서 폴더를 바꾸고 싶다고 하면 ㉠ 로 다시 친다.
 
 ### 2-2. 표 보여 주기
 
 대본이 낸 계획 표(§1)를 **그대로** 사용자에게 보여 주고 한 줄로 요약한다(넣을 N건 · 건너뛸 M건). 이어서 발주 표를 미리 보기로 찍는다(쓰기 0):
 
 ```bash
-KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
-python3 -I -B "$KM_GATE" plan --command bulk --vault "<VAULT_PATH>" --plan-json "<KM_TMP>/plan.json" --assign "<KM_TMP>/assign.json" --dry-run
+python3 -I -B "<KM_GATE>" plan --command bulk --vault "<VAULT_PATH>" --plan-json "<KM_TMP>/plan.json" --dry-run
 ```
 
-발주 표 = «일꾼 N개 · 에이전트 · model · 한 번에 K개 · 최소 일꾼 수» 머리 한 줄 + 파일마다 «번호 · 원본 · 저장 폴더 · 목차 노트(있음 / 만들 것)». 목차 노트(MOC — 한 폴더·주제의 노트를 모아 링크로 잇는 노트) 이름은 대본이 한 건 처리 STEP 3.5 규칙(폴더에 이미 있으면 그것 · `MOC-Map.md` 의 «생성 예정» 이름 · `<폴더이름>-MOC` · 볼트 다른 곳에 같은 이름이 있으면 `<상위>-<폴더이름>-MOC`)으로 정한다 — 본 세션이 이름을 새로 짓지 않는다. exit 2 면 사유를 보여 주고 멈춘다.
+발주 표 = «일꾼 N개 · 에이전트 · model · 한 번에 K개 · 최소 일꾼 수» 머리 한 줄 + 파일마다 «번호 · 원본 · 종류 · 저장 폴더 · 근거 · 목차 노트(있음 / 만들 것)». 볼트에 같은 원본의 노트가 이미 있으면(노트 `source` 가 새 꼴 · 예전 절대 경로 · 파일 이름 가운데 하나와 같음) 그 줄은 «이미 있음 → 노트 경로» 로 나오고 일꾼에게 맡기지 않는다. 일꾼이 0개(모두 이미 있음)면 §3 을 건너뛰고 §4-2 요약으로 간다. 목차 노트(MOC — 한 폴더·주제의 노트를 모아 링크로 잇는 노트) 이름은 대본이 한 건 처리 STEP 3.5 규칙(폴더에 이미 있으면 그것 · `MOC-Map.md` 의 «생성 예정» 이름 · `<폴더이름>-MOC` · 볼트 다른 곳에 같은 이름이 있으면 `<상위>-<폴더이름>-MOC`)으로 정한다 — 본 세션이 이름을 새로 짓지 않는다. exit 2 면 사유를 보여 주고 멈춘다.
 
 표 바로 아래에 **«노트가 들어갈 볼트: `VAULT_PATH`»** 를 한 줄로 적어 어느 볼트가 대상인지 확인받는다(실제 볼트가 아닌지 눈으로 보게). 이어서 아래 세 줄을 글자 그대로 적는다(앞 두 줄은 한 건 처리 5-0 순서 ㉢·㉣ 와 같은 판정):
 
@@ -89,7 +95,8 @@ python3 -I -B "$KM_GATE" plan --command bulk --vault "<VAULT_PATH>" --plan-json 
 - 저장 폴더에 목차 노트가 없으면 발주 표의 이름(«만들 것»)으로 새로 만들고, 넣은 노트마다 그 목차 노트에 링크 줄을 붙인다(고정 표 폴더면 `10-논문-MOC.md` 처럼 폴더 이름 그대로).
 - 끝나면 구조 문서(`000-START-HERE/` 의 `VAULT-STRUCTURE.md` · `MOC-Map.md` · `START-HERE.md`)의 폴더 트리와 목차 표를 새 상태로 고친다(원래 파일은 `.bak-` 로 남긴다).
 - 기록 파일 `_km-log.md` 에 작업 기록을 남긴다 — 볼트에 이미 있으면 그 파일 · 없으면 볼트 맨 위에 `Library/` 가 있는 볼트는 `Library/Research/_km-log.md` · 그 밖(빈 볼트 등)은 `_meta/_km-log.md` 를 만든다.
-- 볼트 맨 위 숨김 폴더 `.km-runs/` 에 이번 실행의 발주 기록과 일꾼 영수증(일꾼마다 한 줄)이 남는다(Obsidian 화면과 구조 문서에는 나오지 않는다).
+- 이번 실행의 발주 기록과 일꾼 영수증(일꾼마다 한 줄)은 **볼트 밖** 임시 폴더(`$TMPDIR/km-runs/` · 없으면 `/tmp/km-runs/`)에 남는다 — 볼트에는 새 폴더가 생기지 않는다.
+- 노트의 `source` 칸에는 절대 경로를 적지 않는다 — 원본이 볼트 안이면 볼트 상대 경로, 밖이면 홈 폴더를 `~` 로 줄인 경로다(대본이 정해 일꾼에게 넘긴다).
 - 기존 노트는 고치지 않는다(일꾼은 노트 하나만 쓴다 — 기존 노트 끝에 «관련 노트» 줄을 붙이는 일은 bulk 에서 하지 않는다).
 
 ## 3. 일꾼에게 맡기기 (파일 하나 = 일꾼 하나)
@@ -99,11 +106,10 @@ python3 -I -B "$KM_GATE" plan --command bulk --vault "<VAULT_PATH>" --plan-json 
 ### 3-0. 발주 기록 만들기 (확인 뒤 · 쓰기 전)
 
 ```bash
-KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
-python3 -I -B "$KM_GATE" plan --command bulk --vault "<VAULT_PATH>" --plan-json "<KM_TMP>/plan.json" --assign "<KM_TMP>/assign.json"   # «일부만» 이면 끝에 --only <번호,번호>
+python3 -I -B "<KM_GATE>" plan --command bulk --vault "<VAULT_PATH>" --plan-json "<KM_TMP>/plan.json" --json   # «일부만» 이면 끝에 --only <번호,번호>
 ```
 
-마지막 줄 `RUN=<기록 폴더>` 의 값을 이후 `<KM_RUN>` 자리에 그대로 쓴다. 일꾼 발주문의 `<KM_GATE>` 자리에는 이 블록의 `KM_GATE` 절대 경로를 넣는다(`echo "$KM_GATE"` 로 찍거나 `realpath`). 본 세션은 **이 발주 표대로만** 일꾼을 띄운다(번호·저장 폴더·목차 노트·에이전트·model·한 번에 띄우는 수를 바꾸지 않는다). exit 2 면 사유를 보여 주고 멈춘다.
+출력 JSON 의 `run` 값을 이후 `<KM_RUN>` 자리에, `tasks[]` 의 `id` · `source` · `source_value` · `folder` · `moc` 를 일꾼 발주문의 `<번호>` · `<원본>` · `<source 값>` · `<저장 폴더>` · `<목차 노트>` 자리에 글자 그대로 쓴다(기록 폴더는 볼트 밖 `$TMPDIR/km-runs/` 아래). 본 세션은 **이 발주 표대로만** 일꾼을 띄운다(번호·저장 폴더·목차 노트·source 값·에이전트·model·한 번에 띄우는 수를 바꾸지 않는다). exit 2 면 사유를 보여 주고 멈춘다.
 
 ### 3-1. 선호도 · 기록 파일 자리 (본 세션 · 한 번)
 
@@ -134,14 +140,15 @@ tags: [moc]
 ```text
 너는 /km:bulk 의 일꾼이다(번호 <번호>). 원본 파일 하나를 노트 한 장으로 만든다. 질문 창을 띄우지 않는다.
 - 번호: <번호>
-- 원본(절대 경로): <원본>
+- 원본(절대 경로 · 읽기만): <원본>
+- source 값(노트 frontmatter source 칸에 이 글자 그대로 · 절대 경로로 바꾸지 않음): <source 값>
 - 볼트: <VAULT_PATH>
 - 저장 폴더(볼트 상대 · 바꾸지 않음): <저장 폴더>
 - 목차 노트: [[<목차 노트>]] — 노트 본문에 이 링크를 넣는다. 목차 노트 파일은 열어 고치지 않는다.
 - 정리 방식: 상세 수준 <값> · 중점 <값> · 연결 수준 <값> · 노트 분할 = 단일 노트
 - 하지 않는 것: 목차 노트·구조 문서(000-START-HERE)·기록 파일(_km-log.md)·다른 기존 노트 고치기 · 노트 둘 이상 쓰기 · 다른 일꾼 띄우기 · 질문 창.
 - 마지막에 영수증 한 줄(성공·건너뜀·실패 모두 · 이 명령 그대로):
-  python3 -I -B "<KM_GATE>" receipt --run "<KM_RUN>" --id <번호> --status <ok|skip|fail> --note "<쓴 노트의 볼트 상대 경로>" --source "<원본>" --model "<너의 모델 이름 · 모르면 unknown>" --reason "<까닭 · 없으면 빈칸>"
+  python3 -I -B "<KM_GATE>" receipt --run "<KM_RUN>" --id <번호> --status <ok|skip|fail> --note "<쓴 노트의 볼트 상대 경로>" --source "<source 값>" --model "<너의 모델 이름 · 모르면 unknown>" --reason "<까닭 · 없으면 빈칸>"
 - 돌려줄 것 한 줄: «ok <볼트 상대 경로> | <제목>» 또는 «skip <까닭>» 또는 «fail <까닭>»
 ```
 
@@ -165,7 +172,7 @@ grep -qxF -- "$LINE" "$MOC_FILE" || printf '%s\n' "$LINE" >> "$MOC_FILE"
 ### 3-5. 링크 검사 (본 세션 · 넣은 노트 전체 한 번)
 
 ```bash
-python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_link_gate.py" "<VAULT_PATH>" --notes "<ok 노트 볼트 상대 경로들, 쉼표로>"; echo "LINK_GATE_RC=$?"
+python3 -I -B "<KM_DIR>/km_link_gate.py" "<VAULT_PATH>" --notes "<ok 노트 볼트 상대 경로들, 쉼표로>"; echo "LINK_GATE_RC=$?"
 ```
 
 - exit 0 = 통과. exit 1 = 출력 표의 미통과 노트만 본 세션이 링크를 보강한다(목차 노트 링크가 없으면 `[[<목차 노트>]]` · 일반 링크가 없으면 같은 폴더 목차 노트나 관련 노트 링크 한 줄) → 미통과 노트만 다시 검사 · 최대 2회. 그래도 남으면 요약 «링크 미통과» 에 적는다. exit 2 = 측정 불가 — 통과로 세지 않고 사유를 요약에 적는다.
@@ -181,17 +188,16 @@ python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_link_gate.py" "<VAULT_PATH>" --n
 
 넣은 것이 1건 이상이고 볼트에 `000-START-HERE/VAULT-STRUCTURE.md` 가 있으면, 요약 전에 구조 문서를 새 상태로 한 번 고친다. 절차는 새로 쓰지 않는다 — `commands/knowledge-manager-setup.md`(프로젝트 설치는 `.claude/commands/knowledge-manager-setup.md`) Phase 5.5 의 ①②③ 세 블록을 그대로 쓴다.
 
-- 넣어 주는 값: `VAULT_PATH` = §0 에서 정한 볼트 · `PLUGIN_ROOT` = `${CLAUDE_PLUGIN_ROOT}`.
+- 넣어 주는 값: `VAULT_PATH` = §0 에서 정한 볼트 · `PLUGIN_ROOT` = `<KM_DIR>` 에서 끝의 `/scripts` 를 뗀 폴더(블록 맨 앞에 `VAULT_PATH="<VAULT_PATH>"; PLUGIN_ROOT="<그 폴더>"` 한 줄 · 둘 다 찍힌 글자 그대로).
 - 세 블록은 변수를 이어 쓰므로 **Bash 한 번에** ①②③ 순서로 이어 붙여 실행하고, ③ 앞에 `export KM_STRUCT_OVERWRITE=1` 을 둔다(§2 에서 미리 알렸으므로 다시 묻지 않는다 — 바뀐 문서는 원래 파일을 `.bak-` 로 남기고 갱신된다).
 - 같은 Bash 끝에 `echo "STRUCT_FOLDERS=$(printf '%s\n' "$TREE" | grep -vc '^\.$') STRUCT_MOCS=$MOC_COUNT"` 한 줄을 붙여, 요약의 폴더 수·목차 노트 수로 쓴다(지어내지 않는다).
-- 실행 전에 `${CLAUDE_PLUGIN_ROOT}/templates/start-here/` 가 있는지 먼저 본다 — 없으면(프로젝트 설치는 템플릿을 복사하지 않는다) 블록을 돌리지 않는다. 템플릿 없이 돌리면 ③ 이 실패해도 끝의 «✅ 만들었어요» 줄이 찍히므로 그 줄을 갱신 근거로 쓰지 않는다.
+- 실행 전에 `<PLUGIN_ROOT>/templates/start-here/` 가 있는지 먼저 본다 — 없으면(프로젝트 설치는 템플릿을 복사하지 않는다) 블록을 돌리지 않는다. 템플릿 없이 돌리면 ③ 이 실패해도 끝의 «✅ 만들었어요» 줄이 찍히므로 그 줄을 갱신 근거로 쓰지 않는다.
 - 건너뛰는 경우: 넣은 것 0건 · 구조 문서 없음(`/km:setup` 을 먼저 안내) · 템플릿 폴더 없음. 그때는 요약 줄에 «구조 문서 갱신: 건너뜀 — 까닭» 을 적는다.
 
 ### 4-1. 위임 확인 (요약 직전 1회 · 코드 관문)
 
 ```bash
-KM_GATE="${CLAUDE_PLUGIN_ROOT}/scripts/km_delegation_gate.py"; [ -f "$KM_GATE" ] || KM_GATE=".claude/scripts/km_delegation_gate.py"
-python3 -I -B "$KM_GATE" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
+python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 ```
 
 일꾼 영수증과 볼트에 실제로 생긴 노트를 맞대어 본다 — 영수증 수 < 최소 일꾼 수 · 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 가운데 하나라도 있으면 exit 1 과 까닭. **exit 0 이 아니면 요약에 «서브에이전트 위임 미통과 — <까닭 줄 그대로>» 를 적고 끝낸다**(조용히 통과로 적지 않는다 · exit 2 도 «측정 불가» 로 그대로 적는다). 이 확인은 도구 호출을 직접 보지 못하고 영수증과 파일로만 판정한다.
@@ -231,7 +237,7 @@ Agent 도구를 쓸 수 없는 환경에서만 §3 대신 아래를 따른다. �
 
 «넣기» 줄을 표 순서대로 한 파일씩 순차로 처리한다.
 
-1. 파일 하나 = Skill 도구로 `km:knowledge-manager` 를 불러 그 파일의 절대 경로 1개를 입력으로 넘긴다. Skill 도구도 없는 환경이면 `commands/knowledge-manager.md`(프로젝트 설치는 `.claude/commands/knowledge-manager.md`)를 Read 로 열어 Mode I STEP 0~6 을 그 파일 1개를 입력으로 그대로 따른다. 절차를 이 파일에 베껴 쓰지 않는다.
+1. 파일 하나 = Skill 도구로 `km:knowledge-manager` 를 불러 그 파일의 절대 경로 1개를 입력으로 넘긴다. 저장 폴더는 `<KM_TMP>/plan.json` 의 그 파일 `folder` 를 «사용자가 정한 폴더»(5-0 ㉠)로 함께 넘기고, 노트 `source` 칸은 절대 경로 대신 볼트 상대 경로(원본이 볼트 안) 또는 홈을 `~` 로 줄인 경로(밖)로 적게 한다. Skill 도구도 없는 환경이면 `commands/knowledge-manager.md`(프로젝트 설치는 `.claude/commands/knowledge-manager.md`)를 Read 로 열어 Mode I STEP 0~6 을 그 파일 1개를 입력으로 그대로 따른다. 절차를 이 파일에 베껴 쓰지 않는다.
 2. 한 건 처리의 STEP 1 선호도 질문은 **첫 파일에서 한 번만** 하고, 이후 파일에는 같은 답을 쓴다(파일마다 다시 묻지 않는다).
 3. 한 건 처리의 증분 처리(STEP 2)가 «이미 들어간 원본» 으로 판정한 파일은 다시 만들지 않고 «건너뜀(이미 있음)» 으로 센다.
 4. 파일 하나가 실패하면 그 파일만 «실패» 와 한 줄 까닭으로 적고 **다음 파일로 간다**(전체 중단 ❌).

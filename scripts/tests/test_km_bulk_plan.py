@@ -106,6 +106,47 @@ with tempfile.TemporaryDirectory() as tmp:
     rc_t, out_t, _ = run(fm_dir)
     check("table-has-no-head-text", "Vaswani" not in out_t and "가가가" not in out_t)
 
+    # ── 저장 폴더 판정(코드) · 결정성 ─────────────────────────
+    import unicodedata
+    cls = os.path.join(tmp, "cls")
+    os.makedirs(cls)
+    write(cls, "논문-폴더/x.txt", "제목 x".encode("utf-8"))
+    write(cls, "강의기획.txt", "부별 구성".encode("utf-8"))
+    write(cls, unicodedata.normalize("NFD", "촬영일정.txt"), "가상 순서".encode("utf-8"))
+    write(cls, "KakaoTalk_20261130_질문방.txt", "강의 질문방 대화".encode("utf-8"))
+    write(cls, "읽을거리.txt", "목록 https://example.com/a 와 논문 하나".encode("utf-8"))
+    write(cls, "웹글.md", "메모\n출처: https://example.com/post\n".encode("utf-8"))
+    write(cls, "fm.md", "---\ntype: paper\n---\n본문".encode("utf-8"))
+    write(cls, "abs.txt", "Abstract — arXiv 2401.00001".encode("utf-8"))
+    write(cls, "잡동사니.txt", "아무 말".encode("utf-8"))
+    empty_vault = os.path.join(tmp, "빈볼트")
+    os.makedirs(empty_vault)
+    rc_c1, out_c1, _ = run(cls, "--json", "--vault", empty_vault)
+    rc_c2, out_c2, _ = run(cls, "--json", "--vault", empty_vault)
+    check("folder-deterministic-bytes", rc_c1 == 0 and out_c1 == out_c2)
+    got = {unicodedata.normalize("NFC", e["path"]): (e["folder"], e["basis"]) for e in json.loads(out_c1)["include"]}
+    want = {"논문-폴더/x.txt": "10-논문", "강의기획.txt": "70-내강의", "촬영일정.txt": "70-내강의",
+            "KakaoTalk_20261130_질문방.txt": "60-자료", "읽을거리.txt": "60-자료", "웹글.md": "20-웹정리",
+            "fm.md": "10-논문", "abs.txt": "10-논문", "잡동사니.txt": "60-자료"}
+    for k, v in want.items():
+        check("folder-rule-" + k, got.get(k, ("",))[0] == v, str(got.get(k)))
+    check("folder-basis-frontmatter", got["fm.md"][1] == "㉣·frontmatter:paper", got["fm.md"][1])
+    check("folder-basis-chat-before-lecture", got["KakaoTalk_20261130_질문방.txt"][1] == "㉣·이름:kakaotalk")
+    lib_vault = os.path.join(tmp, "lib-vault")
+    os.makedirs(os.path.join(lib_vault, "Library"))
+    rc_l, out_l, _ = run(cls, "--json", "--vault", lib_vault)
+    gl = {unicodedata.normalize("NFC", e["path"]): e["folder"] for e in json.loads(out_l)["include"]}
+    check("folder-library-branch", gl["fm.md"] == "Library/Papers" and gl["강의기획.txt"] == "Mine/Lectures", str(gl))
+    sd_vault = os.path.join(tmp, "sd-vault")
+    write(sd_vault, "000-START-HERE/VAULT-STRUCTURE.md", b"x")
+    os.makedirs(os.path.join(sd_vault, "Papers-모음"))
+    rc_s, out_s, _ = run(cls, "--json", "--vault", sd_vault)
+    gs = {unicodedata.normalize("NFC", e["path"]): e["folder"] for e in json.loads(out_s)["include"]}
+    check("folder-structure-doc-branch", gs["fm.md"] == "Papers-모음" and gs["강의기획.txt"] == "70-내강의", str(gs))
+    rc_u, out_u, _ = run(cls, "--json", "--folder", "내가/정한")
+    check("folder-user-given", all(e["folder"] == "내가/정한" for e in json.loads(out_u)["include"]))
+    check("decoy-table-has-no-folder-column", "60-자료" not in run(cls, "--vault", empty_vault)[1])
+
     rc_a, out_a, _ = run(src, "--max-mb", "2")
     rc_b, out_b, _ = run(src, "--max-mb", "2")
     check("same-input-same-output", rc_a == rc_b == 0 and out_a == out_b)

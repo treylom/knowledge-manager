@@ -15,7 +15,9 @@ exit 0 = 넣을 파일 1건 이상 / 1 = 넣을 파일 0건 / 2 = 측정 불가(
 import argparse
 import json
 import os
+import re
 import sys
+import unicodedata
 
 # 한 건 처리(/km:knowledge-manager)가 파일 그대로 받을 수 있는 종류만. docx·xlsx·이미지 등은
 # 외부 도구가 더 필요해 이번 판에서는 건너뛴다(까닭에 그대로 적힘).
@@ -78,6 +80,141 @@ def read_head(full, ext):
             break
     head["text"] = " ".join(" ".join(body).split())[:HEAD_CHARS]
     return head
+
+
+# ── 저장 폴더 판정 (1.8.23 · 한 건 처리 5-0 순서를 코드로) ─────────────────────
+# 같은 입력이면 늘 같은 출력: 글자는 NFC + 소문자로 맞춘 뒤 아래 표를 위에서부터 본다.
+# KINDS 의 순서 = 여러 종류에 걸릴 때의 우선순위(위가 이긴다).
+#   key: (종류 이름, ㉣ 고정 표 폴더, ㉢ Mine/Library 폴더)
+KINDS = [
+    ("chat",     "기타 외부 리소스(대화 기록)", "60-자료",     "Library/Resources"),
+    ("paper",    "학술 논문",                  "10-논문",     "Library/Papers"),
+    ("lecture",  "강의 자료",                  "70-내강의",   "Mine/Lectures"),
+    ("research", "대규모 리서치",              "30-리서치",   "Library/Research"),
+    ("web",      "YouTube/웹 정리",            "20-웹정리",   "Library/Zettelkasten"),
+    ("threads",  "외부 Threads",               "40-스레드모음", "Library/Threads"),
+    ("clipping", "웹 클리핑/가이드",           "50-클리핑",   "Library/Clippings"),
+    ("essay",    "에세이/분석",                "71-내글",     "Mine/Essays"),
+    ("alookso",  "얼룩소 원문",                "72-얼룩소",   "Mine/얼룩소"),
+    ("work",     "업무 산출물",                "74-업무",     "Mine/Projects"),
+]
+OTHER = ("other", "그 밖(기타 외부 리소스)", "60-자료", "Library/Resources")
+# ① frontmatter 의 종류 칸(type · category · kind · 종류 · 분류)의 값이 이 낱말과 같으면 그 종류
+FM_KIND_KEYS = ("type", "category", "kind", "종류", "분류")
+FM_KIND_WORDS = {
+    "paper": ("paper", "papers", "논문", "article-paper"),
+    "lecture": ("lecture", "lectures", "강의", "강의자료", "수업"),
+    "research": ("research", "리서치"),
+    "web": ("web", "웹", "웹정리", "youtube"),
+    "threads": ("threads", "스레드"),
+    "clipping": ("clipping", "clip", "클리핑"),
+    "essay": ("essay", "에세이"),
+    "alookso": ("alookso", "얼룩소"),
+    "work": ("work", "업무", "project"),
+}
+# ② 이름 낱말 — 파일 이름 · 원본 안 하위 폴더 이름 · 첫 제목 줄 · frontmatter title (영문 낱말은 낱말 경계로)
+NAME_WORDS = {
+    "chat": ("kakaotalk", "카카오톡", "slack", "슬랙", "대화내보내기"),
+    "paper": ("논문", "paper", "papers", "arxiv", "doi"),
+    "lecture": ("강의", "수업", "lecture", "촬영", "커리큘럼", "curriculum"),
+    "research": ("리서치", "research"),
+    "web": ("웹정리", "웹글"),
+    "threads": ("threads", "스레드"),
+    "clipping": ("클리핑", "clipping", "스크랩"),
+    "essay": ("에세이", "essay", "칼럼"),
+    "alookso": ("얼룩소", "alookso"),
+    "work": ("업무", "회의록", "이력서"),
+}
+# ③ 머리글 본문 앞 400자 — 이름으로 안 갈릴 때만
+TEXT_WORDS = {
+    "paper": ("arxiv", "doi.org", "abstract", "초록"),
+    "lecture": ("커리큘럼", "강의안", "강의 계획", "수업 계획"),
+}
+TEXT_WEB_SOURCE = re.compile(r"(?:^|\s)(?:출처|원문|source|url)\s*[:：]\s*https?://", re.I)
+# ㉡ 구조 문서가 있는 볼트: 맨 위 폴더 이름(앞 번호 뗌)에 이 낱말이 든 폴더가 종류마다 정확히 하나면 그 폴더
+FOLDER_WORDS = {
+    "chat": ("자료", "resources"), "other": ("자료", "resources"),
+    "paper": ("논문", "paper", "papers"), "lecture": ("강의", "lecture", "lectures"),
+    "research": ("리서치", "research"), "web": ("웹", "web"), "threads": ("스레드", "threads"),
+    "clipping": ("클리핑", "clipping", "clippings"), "essay": ("내글", "essay", "essays"),
+    "alookso": ("얼룩소",), "work": ("업무", "project", "projects"),
+}
+
+
+def norm(text):
+    return unicodedata.normalize("NFC", text or "").lower()
+
+
+def has_word(text, word):
+    if re.fullmatch(r"[a-z0-9.\-]+", word):
+        return re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", text) is not None
+    return word.replace(" ", "") in text.replace(" ", "").replace("-", "").replace("_", "") or word in text
+
+
+def pick(words_by_kind, text):
+    for key, *_ in KINDS:
+        for w in words_by_kind.get(key, ()):
+            if has_word(text, w):
+                return key, w
+    return None, None
+
+
+def classify_kind(rel, head):
+    """(종류 key, 근거 한 낱말). ① frontmatter 종류 칸 → ② 이름 낱말 → ③ 머리글 → 그 밖."""
+    fm = {norm(k): norm(v) for k, v in (head or {}).get("frontmatter", {}).items()}
+    for k in FM_KIND_KEYS:
+        val = fm.get(k, "").strip()
+        if not val:
+            continue
+        for key, words in FM_KIND_WORDS.items():
+            if val in words:
+                return key, "frontmatter:%s" % val
+    stem = os.path.splitext(rel)[0]
+    names = " ".join([norm(stem.replace("/", " ")), norm((head or {}).get("title", "")), fm.get("title", "")])
+    key, w = pick(NAME_WORDS, names)
+    if key:
+        return key, "이름:%s" % w
+    text = norm((head or {}).get("text", ""))
+    key, w = pick(TEXT_WORDS, text)
+    if key:
+        return key, "머리글:%s" % w
+    if TEXT_WEB_SOURCE.search(text):
+        return "web", "머리글:출처주소"
+    return "other", "그밖"
+
+
+def vault_branch(vault):
+    """(갈래, 맨 위 폴더 목록). ㉢ = 맨 위에 Mine/ 또는 Library/ · ㉣ = 그 밖."""
+    if not vault or not os.path.isdir(vault):
+        return "㉣", []
+    tops = sorted(d for d in os.listdir(vault)
+                  if os.path.isdir(os.path.join(vault, d)) and not d.startswith(".") and d not in ("000-START-HERE", "_meta"))
+    return ("㉢" if ("Mine" in tops or "Library" in tops) else "㉣"), tops
+
+
+def structure_folder(vault, tops, key):
+    """㉡: 구조 문서가 있고, 맨 위 폴더 가운데 이 종류 낱말이 든 것이 정확히 하나면 그 폴더."""
+    if not vault or not os.path.isfile(os.path.join(vault, "000-START-HERE", "VAULT-STRUCTURE.md")):
+        return None
+    hits = []
+    for d in tops:
+        bare = norm(re.sub(r"^\d+-", "", unicodedata.normalize("NFC", d)))
+        if any(has_word(bare, w) for w in FOLDER_WORDS.get(key, ())):
+            hits.append(unicodedata.normalize("NFC", d))
+    return hits[0] if len(hits) == 1 else None
+
+
+def decide_folder(rel, head, vault, user_folder):
+    key, basis = classify_kind(rel, head)
+    row = next((r for r in KINDS if r[0] == key), OTHER)
+    if user_folder:
+        return {"kind": row[1], "folder": user_folder.strip().strip("/"), "basis": "㉠사용자지정"}
+    branch, tops = vault_branch(vault)
+    sf = structure_folder(vault, tops, key)
+    if sf:
+        return {"kind": row[1], "folder": sf, "basis": "㉡구조문서·" + basis}
+    folder = row[3] if branch == "㉢" else row[2]
+    return {"kind": row[1], "folder": folder, "basis": branch + "·" + basis}
 
 
 def classify(name, size, is_link, max_bytes):
@@ -171,6 +308,8 @@ def main(argv=None):
     ap.add_argument("source", help="원본 폴더 경로")
     ap.add_argument("--json", action="store_true", help="표 대신 JSON 으로 출력(넣기 파일마다 머리글 head 포함)")
     ap.add_argument("--max-mb", type=int, default=DEFAULT_MAX_MB, help="이보다 큰 파일은 건너뜀(기본 %d)" % DEFAULT_MAX_MB)
+    ap.add_argument("--vault", help="노트가 들어갈 볼트(저장 폴더 갈래 ㉡·㉢·㉣ 판정용 · --json 에서만 씀)")
+    ap.add_argument("--folder", help="사용자가 저장 폴더를 지정했을 때(㉠ · 모든 파일에 그대로)")
     args = ap.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -183,8 +322,10 @@ def main(argv=None):
         return 2
     include, skip = scan(source, max(args.max_mb, 0) * 1048576)
     if args.json:
+        vault = os.path.abspath(os.path.expanduser(args.vault)) if args.vault else None
         for e in include:
             e["head"] = read_head(os.path.join(source, e["path"]), e["ext"])
+            e.update(decide_folder(e["path"], e["head"], vault, args.folder))
         print(json.dumps({"source": source, "supported": list(SUPPORTED), "include": include,
                           "skip": skip, "counts": {"include": len(include), "skip": len(skip)}},
                          ensure_ascii=False, indent=2))

@@ -27,8 +27,11 @@ def check(name, ok, detail=""):
         fails.append(name)
 
 
+RUN_ENV = dict(os.environ)
+
+
 def run(*args):
-    p = subprocess.run([sys.executable, "-I", "-B", SCRIPT] + list(args),
+    p = subprocess.run([sys.executable, "-I", "-B", SCRIPT] + list(args), env=RUN_ENV,
                        stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
     return p.returncode, p.stdout, p.stderr
 
@@ -91,6 +94,8 @@ def main():
     except gate.Unmeasurable:
         bad = True
     check("spec-parser-refuses-flow-list", bad)
+    home = os.path.realpath(os.path.expanduser("~"))
+    check("source-value-home-tilde", gate.source_value(os.path.join(home, "자료", "x.txt"), "/nonexistent-vault-zzqx") == "~/자료/x.txt")
     # 음성 미끼: 명세에 없는 모델 이름이 들어 있지 않다
     with open(SPEC, encoding="utf-8") as fh:
         spec_text = fh.read()
@@ -98,6 +103,8 @@ def main():
 
     tmp = tempfile.mkdtemp(prefix="km-deleg-")
     try:
+        RUN_ENV["TMPDIR"] = os.path.join(tmp, "tmpdir")
+        os.makedirs(RUN_ENV["TMPDIR"])
         src, vault, plan_json, assign = bulk_fixture(tmp)
         before = sorted(os.listdir(vault))
 
@@ -116,7 +123,11 @@ def main():
         check("bulk-plan-rc0-run", rc == 0 and run_dir and os.path.isfile(os.path.join(run_dir, "run.json")), err.strip())
         rec = json.load(open(os.path.join(run_dir, "run.json"), encoding="utf-8"))
         check("bulk-run-min-workers-3", rec["min_workers"] == 3 and rec["model"] == "haiku")
-        check("bulk-run-under-hidden-dir", os.path.dirname(run_dir) == os.path.join(vault, ".km-runs"))
+        check("bulk-run-outside-vault-in-tmpdir", os.path.dirname(run_dir) == os.path.join(RUN_ENV["TMPDIR"], "km-runs")
+              and not os.path.exists(os.path.join(vault, ".km-runs")))
+        home_src = rec["tasks"][0]["source_value"]
+        home_real = os.path.realpath(os.path.expanduser("~")) + "/"
+        check("source-value-no-home-path", not home_src.startswith(home_real), home_src)
         ids = [t["id"] for t in rec["tasks"]]
 
         # 본 세션: 목차 노트 빈 틀 → 일꾼: 노트 + 영수증
@@ -133,7 +144,11 @@ def main():
         check("check-short-receipts-rc1", rc == 1 and "영수증 2개 < 최소 일꾼 3개" in out and ids[2] in out, out)
 
         # 셋째 = 건너뜀 → 통과
-        run("receipt", "--run", run_dir, "--id", ids[2], "--status", "skip", "--reason", "이미 있음", "--model", "haiku")
+        run("receipt", "--run", run_dir, "--id", ids[2], "--status", "skip", "--reason", "이미 있음", "--model", "haiku",
+            "--source", os.path.join(vault, "00-원본", "y.txt"))
+        with open(os.path.join(run_dir, "receipts", ids[2] + ".json"), encoding="utf-8") as fh:
+            rsrc = json.loads(fh.read())["source"]
+        check("receipt-source-made-vault-relative", rsrc == "00-원본/y.txt", rsrc)
         rc, out, err = run("check", "--run", run_dir)
         check("check-pass-rc0", rc == 0 and "DELEGATION_CHECK=PASS" in out and "haiku×3" in out, out + err)
 
@@ -193,6 +208,40 @@ def main():
         check("bulk-only-one", rc == 0 and "일꾼 1개" in out and "최소 일꾼 1" in out, out)
         rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan_json, "--assign", assign, "--dry-run", "--only", "3")
         check("bulk-only-keeps-plan-number", rc == 0 and "| 03 | sub/b 논문.pdf |" in out and "| 01 |" not in out, out)
+
+        # ── 대본이 정한 폴더를 그대로(--assign 없이) · source 값 · 이미 있는 원본 ──
+        plan2 = os.path.join(tmp, "plan2.json")
+        p2 = subprocess.run([sys.executable, "-I", "-B", os.path.join(REPO, "scripts", "km_bulk_plan.py"), src, "--json", "--vault", vault],
+                            stdout=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+        write(plan2, p2.stdout)
+        rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan2, "--dry-run", "--json")
+        dj = json.loads(out) if rc == 0 else {}
+        folders = {t["source_rel"]: t["folder"] for t in dj.get("tasks", [])}
+        check("plan-uses-script-folder-without-assign-library-vault", rc == 0 and folders.get("sub/b 논문.pdf") == "Library/Papers" and folders.get("a.md") == "Library/Resources", str(folders) + err)
+        inside_src = os.path.join(vault, "00-원본")
+        write(os.path.join(inside_src, "메모.txt"), "메모")
+        write(os.path.join(vault, "60-자료", "옛 노트.md"), "---\nsource: \"메모.txt\"\n---\n# 옛\n")
+        plan3 = os.path.join(tmp, "plan3.json")
+        p3 = subprocess.run([sys.executable, "-I", "-B", os.path.join(REPO, "scripts", "km_bulk_plan.py"), inside_src, "--json", "--vault", vault],
+                            stdout=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+        write(plan3, p3.stdout)
+        rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan3, "--dry-run", "--json")
+        dj = json.loads(out) if rc == 0 else {}
+        check("already-by-old-filename-source", rc == 0 and dj.get("tasks") == [] and dj["already"][0]["note"] == "60-자료/옛 노트.md", out + err)
+        os.remove(os.path.join(vault, "60-자료", "옛 노트.md"))
+        rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan3, "--dry-run", "--json")
+        dj = json.loads(out) if rc == 0 else {}
+        check("source-value-vault-relative", rc == 0 and dj["tasks"][0]["source_value"] == "00-원본/메모.txt", out + err)
+        write(os.path.join(vault, "60-자료", "새 꼴 노트.md"), "---\nsource: 00-원본/메모.txt\n---\n")
+        rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan3, "--dry-run", "--json")
+        check("already-by-new-form-source", rc == 0 and json.loads(out)["tasks"] == [], out + err)
+        os.remove(os.path.join(vault, "60-자료", "새 꼴 노트.md"))
+        # 음성 미끼: 다른 원본의 노트는 «이미 있음» 으로 치지 않는다
+        write(os.path.join(vault, "60-자료", "딴 노트.md"), "---\nsource: ZZQX-다른.txt\n---\n")
+        rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan3, "--dry-run", "--json")
+        check("decoy-other-source-not-already", rc == 0 and len(json.loads(out)["tasks"]) == 1, out + err)
+        os.remove(os.path.join(vault, "60-자료", "딴 노트.md"))
+        shutil.rmtree(inside_src)
 
         # ── setup ──────────────────────────────────────────────
         empty = os.path.join(tmp, "empty-vault")

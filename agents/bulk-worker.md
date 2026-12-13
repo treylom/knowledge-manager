@@ -16,6 +16,7 @@ tools: Read, Write, Bash, Glob, Grep
 |---|---|
 | 번호 | 영수증에 쓰는 발주 번호 |
 | 원본 | 읽을 파일의 절대 경로(읽기만 한다) |
+| source 값 | 노트 frontmatter `source` 칸에 넣을 글자 — 볼트 안 원본은 볼트 상대 경로 · 밖은 `~/…` 꼴. 받은 그대로 쓰고 절대 경로로 바꾸지 않는다 |
 | 볼트 | 노트를 넣을 볼트의 절대 경로 |
 | 저장 폴더 | 볼트 상대 경로 — 바꾸지 않는다 |
 | 목차 노트 | `[[이름]]` — 노트에 링크만 넣는다(그 파일은 본 세션이 만들고 고친다) |
@@ -26,8 +27,10 @@ tools: Read, Write, Bash, Glob, Grep
 
 ## 2. 이미 들어간 원본인지 (쓰기 전 1회)
 
+본 세션의 발주 표가 이미 걸러 냈지만, 동시에 도는 일꾼끼리 겹치지 않았는지 한 번 더 본다 — 새 꼴(`<source 값>`)과 예전 꼴(`<원본>` 절대 경로) 둘 다:
+
 ```bash
-grep -rlF --include='*.md' -e 'source: "<원본>"' -e 'source: <원본>' "<볼트>" | head -3
+grep -rlF --include='*.md' -e 'source: "<source 값>"' -e 'source: <source 값>' -e 'source: "<원본>"' -e 'source: <원본>' "<볼트>" | head -3
 ```
 
 나오면 쓰지 않고 영수증 `skip`(까닭 «이미 있음: <볼트 상대 경로>»).
@@ -60,7 +63,7 @@ aliases: ["<다른 표기 1개 이상 — 영문 제목 또는 원본 파일 이
 author: "<원본 frontmatter author → 본문에 적힌 저자 → 미상>"
 date: <원본 frontmatter date → 오늘 YYYY-MM-DD>
 created: <오늘 YYYY-MM-DD>
-source: "<원본 절대 경로>"
+source: "<source 값>"
 related: ["[[<목차 노트>]]", "[[<관련 노트>]]"]
 ---
 ```
