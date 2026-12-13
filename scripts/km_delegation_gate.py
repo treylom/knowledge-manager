@@ -11,7 +11,7 @@
 plan:   bulk  = km_bulk_plan.py --json --vault V 출력(P · 파일마다 대본이 정한 저장 폴더 folder 가 실려 있음)
                 → 파일마다 «일꾼 번호 · 원본 · 저장 폴더 · 목차 노트 이름(있음/만들 것) · 영수증 자리» 표.
                 A({"원본 상대경로": "저장 폴더"})는 덮어쓰기용(선택) — /km:bulk 는 쓰지 않는다.
-                노트의 source 값(볼트 안 원본 = 볼트 상대 경로 · 밖 = 홈을 ~ 로 줄인 경로)을 여기서 정해 일꾼에게 넘기고,
+                노트의 source 값(볼트 안 = 볼트 상대 경로 · 홈 안 = ~/… · 그 밖 = 원본 폴더 이름/상대 경로 · 절대 경로 ❌)을 여기서 정해 일꾼에게 넘기고,
                 볼트에 같은 원본의 노트가 이미 있으면(source 가 새 꼴 · 절대 경로 · ~ 꼴 · 파일 이름만 가운데 하나와 같음)
                 일꾼에게 맡기지 않고 «이미 있음» 으로 따로 적는다.
         setup = 명세의 tasks(볼트가 크면 볼트 훑기를 최상위 폴더별로 나눔) → 일꾼 표.
@@ -269,8 +269,10 @@ def pick_moc(vault, folder, notes, planned):
 
 
 # ── plan ───────────────────────────────────────────────────────────
-def source_value(source_abs, vault):
-    """노트 frontmatter source 값 — 볼트 안이면 볼트 상대 경로 · 밖이면 홈을 ~ 로 줄인 경로(사용자 이름이 찍히지 않게)."""
+def source_value(source_abs, vault, source_root=None):
+    """노트 frontmatter source 값 — 절대 경로를 남기지 않는다(사용자 이름이 찍히지 않게).
+    볼트 안 = 볼트 상대 경로 · 홈 안 = ~/… · 그 밖(WSL /mnt/c/… · 외장 볼륨 · 임시 폴더) = <원본 폴더 이름>/<원본 안 상대 경로>
+    (원본 폴더를 모르면 파일 이름만)."""
     real = nfc(os.path.realpath(source_abs).replace(os.sep, "/"))
     real_v = nfc(os.path.realpath(vault).replace(os.sep, "/").rstrip("/")) + "/"
     if real.startswith(real_v):
@@ -278,7 +280,11 @@ def source_value(source_abs, vault):
     home = nfc(os.path.realpath(os.path.expanduser("~")).replace(os.sep, "/").rstrip("/")) + "/"
     if real.startswith(home):
         return "~/" + real[len(home):]
-    return real
+    if source_root:
+        root = nfc(os.path.realpath(source_root).replace(os.sep, "/").rstrip("/"))
+        if real.startswith(root + "/"):
+            return os.path.basename(root) + "/" + real[len(root) + 1:]
+    return os.path.basename(real)
 
 
 def existing_sources(vault, notes):
@@ -348,7 +354,7 @@ def build_bulk(args, spec, vault):
             raise Unmeasurable("저장 폴더가 정해지지 않은 파일: %s (km_bulk_plan.py --json --vault 출력을 넣어야 함)" % rel)
         folder = norm_folder(str(chosen))
         src_abs = os.path.join(source, rel)
-        value = source_value(src_abs, vault)
+        value = source_value(src_abs, vault, source)
         tid = str(i).zfill(width)
         hit = already_in(src_abs, value, have)
         if hit:
@@ -469,8 +475,9 @@ def cmd_receipt(args):
     if args.id not in ids:
         raise Unmeasurable("발주에 없는 번호: %s (있는 번호: %s)" % (args.id, ", ".join(sorted(ids))))
     src = args.source or ""
-    if src and os.path.isabs(os.path.expanduser(src)) and rec.get("vault"):
-        src = source_value(os.path.expanduser(src), rec["vault"])  # 영수증에도 절대 경로를 남기지 않는다
+    if src and os.path.isabs(os.path.expanduser(src)):  # 영수증에도 절대 경로를 남기지 않는다 — 발주 표의 값으로
+        task = next(t for t in rec["tasks"] if t["id"] == args.id)
+        src = task.get("source_value") or source_value(os.path.expanduser(src), rec.get("vault") or "/")
     line = {"id": args.id, "status": args.status, "note": args.note or "", "source": src,
             "model": args.model or "unknown", "reason": args.reason or "",
             "at": datetime.datetime.now().isoformat(timespec="seconds")}

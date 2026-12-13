@@ -96,6 +96,9 @@ def main():
     check("spec-parser-refuses-flow-list", bad)
     home = os.path.realpath(os.path.expanduser("~"))
     check("source-value-home-tilde", gate.source_value(os.path.join(home, "자료", "x.txt"), "/nonexistent-vault-zzqx") == "~/자료/x.txt")
+    check("source-value-outside-home-root-name", gate.source_value("/mnt/zzqx/Users/누구/자료/sub/y.txt", "/nonexistent-vault-zzqx",
+                                                                   "/mnt/zzqx/Users/누구/자료") == "자료/sub/y.txt")
+    check("source-value-outside-home-no-root", gate.source_value("/mnt/zzqx/Users/누구/y.txt", "/nonexistent-vault-zzqx") == "y.txt")
     # 음성 미끼: 명세에 없는 모델 이름이 들어 있지 않다
     with open(SPEC, encoding="utf-8") as fh:
         spec_text = fh.read()
@@ -126,8 +129,10 @@ def main():
         check("bulk-run-outside-vault-in-tmpdir", os.path.dirname(run_dir) == os.path.join(RUN_ENV["TMPDIR"], "km-runs")
               and not os.path.exists(os.path.join(vault, ".km-runs")))
         home_src = rec["tasks"][0]["source_value"]
-        home_real = os.path.realpath(os.path.expanduser("~")) + "/"
-        check("source-value-no-home-path", not home_src.startswith(home_real), home_src)
+        check("source-value-never-absolute", all(not t["source_value"].startswith("/") for t in rec["tasks"]),
+              str([t["source_value"] for t in rec["tasks"]]))
+        check("source-value-outside-home-uses-source-folder-name",
+              home_src == os.path.basename(os.path.realpath(src)) + "/a.md" or home_src.startswith("~/"), home_src)
         ids = [t["id"] for t in rec["tasks"]]
 
         # 본 세션: 목차 노트 빈 틀 → 일꾼: 노트 + 영수증
@@ -148,7 +153,8 @@ def main():
             "--source", os.path.join(vault, "00-원본", "y.txt"))
         with open(os.path.join(run_dir, "receipts", ids[2] + ".json"), encoding="utf-8") as fh:
             rsrc = json.loads(fh.read())["source"]
-        check("receipt-source-made-vault-relative", rsrc == "00-원본/y.txt", rsrc)
+        want_src = [t["source_value"] for t in rec["tasks"] if t["id"] == ids[2]][0]
+        check("receipt-absolute-source-replaced-by-plan-value", rsrc == want_src and not rsrc.startswith("/"), rsrc)
         rc, out, err = run("check", "--run", run_dir)
         check("check-pass-rc0", rc == 0 and "DELEGATION_CHECK=PASS" in out and "haiku×3" in out, out + err)
 

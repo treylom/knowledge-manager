@@ -343,8 +343,10 @@ README.md의 "Antigravity 설정" 섹션을 참고해주세요.
 먼저 이 컴퓨터에 쓸 수 있는 브라우저가 있는지 본다. 사용자에게 묻지 않는다.
 
 ```bash
+# 경로 = 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 바꿔 넣음) → 플러그인 캐시의 가장 새 판 → Codex 플러그인 폴더
 KM_BD="${CLAUDE_PLUGIN_ROOT}/scripts/km_browser_detect.py"
-[ -f "$KM_BD" ] || KM_BD="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_browser_detect.py 2>/dev/null | sort | tail -1)"
+[ -f "$KM_BD" ] || KM_BD="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_browser_detect.py 2>/dev/null | sort -V | tail -1)"
+[ -f "$KM_BD" ] || KM_BD="$(find "$HOME/.codex/plugins" -name km_browser_detect.py 2>/dev/null | sort -V | tail -1)"
 if [ -f "$KM_BD" ]; then python3 "$KM_BD" --get provider; else echo fallback; fi
 ```
 
@@ -814,10 +816,12 @@ echo "   폴더를 나누거나 허브를 더 만드는 게 고민되면 /km:int
 완료 화면을 쓰기 **전에** 한 번 확인한다. 별은 사용자 자신의 GitHub 계정에 남는 일이라, 사용자가 고르는 창에서 «예»를 고른 때만 누른다(OpenCodex 설치 끝 별 질문과 같은 방식). 순서 정본 = `skills/km-star-prompt.md`.
 
 ```bash
+# 경로 = 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 바꿔 넣음) → 플러그인 캐시의 가장 새 판 → Codex 플러그인 폴더
 KM_STAR="${CLAUDE_PLUGIN_ROOT}/scripts/star-prompt.sh"
-[ -f "$KM_STAR" ] || KM_STAR="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name star-prompt.sh -path '*km*' 2>/dev/null | sort | tail -1)"
+[ -f "$KM_STAR" ] || KM_STAR="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/star-prompt.sh 2>/dev/null | sort -V | tail -1)"
+[ -f "$KM_STAR" ] || KM_STAR="$(find "$HOME/.codex/plugins" -name star-prompt.sh -path '*km*' 2>/dev/null | sort -V | tail -1)"
 KM_STAR_REPOS="treylom/knowledge-manager"
-case "${CLAUDE_PLUGIN_ROOT:-$KM_STAR}" in */tofukyung-plugins/*) KM_STAR_REPOS="$KM_STAR_REPOS treylom/tofukyung-plugins";; esac
+case "$KM_STAR" in */tofukyung-plugins/*) KM_STAR_REPOS="$KM_STAR_REPOS treylom/tofukyung-plugins";; esac
 echo "repos=$KM_STAR_REPOS"
 if [ -f "$KM_STAR" ]; then bash "$KM_STAR" check $KM_STAR_REPOS; else echo no-gh; fi
 ```
