@@ -799,7 +799,7 @@ Write({ file_path: "{vault_absolute_path}/적절한/경로/파일명.md", conten
 - ㉢ 볼트 맨 위에 `Mine/` 또는 `Library/` 폴더가 이미 있으면 아래 기본 규칙(`Mine/` · `Library/…`).
 - ㉣ 그 밖(빈 볼트 등)은 아래 «고정 표»의 폴더를 글자 그대로 쓴다(없으면 만든다).
 
-㉡·㉣ 로 고른 경로에는 아래 Mine/·Library 접두 규칙(«접두어 누락» 예시 포함)을 적용하지 않는다. ㉡~㉣ 로 정해지면 «저장 폴더»를 고르는 질문 창을 띄우지 않는다. ㉢/㉣ 갈래는 실행 처음에 한 번 정해 끝까지 쓰고, 다른 STEP 에 적힌 `Library/…`·`Mine/…` 고정 경로(예: Open Questions 노트 경로)도 ㉣ 이면 고정 표의 같은 줄 폴더로 바꿔 쓴다(하위 폴더 없이). 고른 폴더와 근거(㉠~㉣ 중 하나)를 결과 보고에 한 줄 적는다. 구조 문서를 읽는 단계의 원문 = `skills/km-workflow.md` Phase 3.4 ③ «구조 선독»(㉢·㉣ 은 이 절이 정한다).
+㉡·㉣ 로 고른 경로에는 Mine/·Library 접두 규칙(«접두어 누락» 예시 포함)을 적용하지 않는다. ㉡~㉣ 로 정해지면 «저장 폴더»를 고르는 질문 창을 띄우지 않는다. ㉢/㉣ 갈래는 실행 처음에 한 번 정해 끝까지 쓰고, 다른 STEP 에 적힌 `Library/…`·`Mine/…` 고정 경로(예: Open Questions 노트 경로)도 ㉣ 이면 고정 표의 같은 줄 폴더로 바꿔 쓴다(하위 폴더 없이). 고른 폴더와 근거(㉠~㉣ 중 하나)를 결과 보고에 한 줄 적는다. 구조 문서를 읽는 단계의 원문 = `skills/km-workflow.md` Phase 3.4 ③ «구조 선독»(㉢·㉣ 은 이 절이 정한다).
 
 **Mine/ vs Library/ 라우팅**: 노트 생성 전 반드시 아래 규칙으로 경로를 결정합니다.
 
@@ -1102,7 +1102,7 @@ FOR EACH target_note IN update_targets (최대 15개):
 STEP 6 결과 보고 완료 후, vault의 _km-log.md에 자동 append:
 
 LOG_PATH = (이번 실행 처음에 한 번 정하고 끝까지 같은 파일 · /km:bulk 는 첫 파일 전에)
-  ① 볼트에 _km-log.md 가 이미 있으면 그 파일 (Glob "**/_km-log.md" · 여럿이면 경로 글자순 첫 번째)
+  ① 볼트에 _km-log.md 가 이미 있으면 그 파일 — "Library/Research/_km-log.md" → "_meta/_km-log.md" → 그 밖 자리(Glob "**/_km-log.md" · 여럿이면 경로 글자순 첫 번째) 순으로 처음 찾은 것
   ② 없고 볼트 맨 위에 Library/ 가 있으면 "Library/Research/_km-log.md" (기존 사용자 동작 그대로)
   ③ 그 밖(빈 볼트 등)은 "_meta/_km-log.md"
 
