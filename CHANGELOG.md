@@ -1,5 +1,14 @@
 # Changelog
 
+## 다음 판 (초안 · 번호와 날짜는 릴리스 때 정함) — PDF 는 쪽수·크기와 상관없이 kordoc 하나로
+- 무엇이 바뀌었나: `/km:knowledge-manager` 에 PDF 를 넣으면 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc)(`npx -y kordoc@latest <파일> -d <폴더>`)으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 정리합니다. «대용량 PDF입니까? marker_single 로 변환해서 처리하시겠습니까?» 질문(STEP 1.5 · -at 은 STEP 1.5B)을 없앴고, PDF 를 `Read` 로 바로 읽던 길(«작은 PDF = Read»)도 뺐습니다. `/km:bulk` 일꾼도 PDF 를 같은 방법으로 읽습니다.
+- 뺀 것: PDF 차례(Read → opendataloader-pdf → marker_single → GLM-OCR → Gemini OCR)와 `marker_single` 설치·사용 안내 전부(명령 2 · 에이전트 2 · 스킬 8 · Codex 스킬 사본 2 · README 한·영). 1.8.5 기록의 `marker_single` 문장은 지난 기록이라 그대로 둡니다.
+- 실패했을 때: 최신판 변환이 실패하면(오류로 끝나거나 md 가 없거나 비면) `km-content-extraction` 에 적힌 확인된 판으로 한 번 더 돌리고, 그래도 안 되면 오류 한 줄을 알린 뒤 `Read`(쪽 범위를 나눠)로 읽어 이어 갑니다(끝 보고에 «kordoc 변환 실패 — Read 로 읽음»). 어느 경우에도 묻지 않습니다. kordoc 은 `npx` 로 실행하므로 Node.js 가 있어야 합니다(README 에 적음).
+- 그림: PDF 에 그림이 있으면 kordoc 이 `-d` 폴더의 `images/<문서 이름>/` 에 그림 파일과 `manifest.json` 을 함께 냅니다. 이미지 수집 안내(`km-image-pipeline` · `km-content-extraction` · `km-export-formats` · 명령 두 개)의 폴더 경로를 그 꼴로 고쳤습니다.
+- GLM-OCR · PaddleOCR-VL 스킬은 남겼습니다(선택 설치). 두 스킬 안의 차례 그림은 «기본 = kordoc, 이 스킬 = 깔려 있고 kordoc 결과가 비거나 특수 인식이 필요할 때만»으로 고쳤습니다.
+- 확인: 맥(Claude Code · kordoc 4.25.87)에서 1쪽 PDF 와 40쪽 PDF(그림 1장)를 kordoc 으로 직접 변환 — md 각 1개 · 40쪽은 5초 · 그림 폴더 꼴 확인. `/km:knowledge-manager` 저장 실측은 작업 브랜치 결과 기록에 적습니다. WSL·윈도우는 재지 않았습니다.
+- 매니페스트 판 번호는 올리지 않았습니다(릴리스 때 함께).
+
 ## 1.8.24 (2026-12-13) — 맥에서 `/km:setup` 을 돌릴 때마다 «GitHub 별» 창이 다시 뜨던 문제 고침
 - 원인: 맥 Claude Code 의 Bash(zsh)는 따옴표 없는 변수를 낱말로 나누지 않아, 저장소 둘이 인자 하나로 `scripts/star-prompt.sh` 에 넘어갔습니다. 그래서 «이미 답함» 표시가 있어도 `check` 가 `ask` 를 냈습니다(저장소가 하나인 설치에서는 안 걸립니다).
 - 고침: `scripts/star-prompt.sh` 가 받은 인자를 빈칸으로 다시 나눕니다. 부르는 쪽 글(`/km:setup` · `skills/km-star-prompt.md`)은 그대로입니다.

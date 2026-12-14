@@ -269,25 +269,16 @@ AskUserQuestion({
 
 ---
 
-## STEP 1.5B: PDF 처리 방식 확인 (PDF인 경우만!)
+## STEP 1.5B: PDF → kordoc 변환 (PDF인 경우만 · 질문 없음)
 
-PDF 파일이 입력된 경우에만 이 질문을 합니다:
+PDF 파일이 입력되면 **쪽수·크기와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 처리한다. 변환할지·어떤 방식으로 할지 사용자에게 묻지 않는다(이 단계에 AskUserQuestion 없음). PDF 를 `Read` 로 바로 읽지 않는다.
 
-```json
-AskUserQuestion({
-  "questions": [
-    {
-      "question": "대용량 PDF입니까? marker_single 로 변환해서 처리하시겠습니까?",
-      "header": "PDF 처리",
-      "options": [
-        {"label": "아니오 (기본)", "description": "Read로 직접 읽기 시도"},
-        {"label": "예", "description": "marker_single 로 전체 변환 후 처리"}
-      ],
-      "multiSelect": false
-    }
-  ]
-})
+```bash
+npx -y kordoc@latest "파일.pdf" -d "${TMPDIR:-/tmp}/km-pdf"   # → <-d 폴더>/파일.md (그림이 있으면 <-d 폴더>/images/파일/)
 ```
+
+- 변환 md 는 임시 폴더에 둔다(원본 PDF 옆·vault 안에 두지 않는다). content-extractor 에게는 PDF 가 아니라 이 변환 md 경로를 넘긴다.
+- 변환이 실패하면(오류로 끝나거나 md 가 없거나 비면) `km-content-extraction.md` 에 적힌 확인된 판으로 한 번 더 돌린다. 그래도 안 되면 오류 한 줄을 사용자에게 알리고 `Read`(쪽 범위를 나눠)로 읽어 이어 가며, 끝 보고에 «kordoc 변환 실패 — Read 로 읽음»을 적는다(이때도 질문하지 않는다).
 
 ---
 
@@ -1002,8 +993,8 @@ YES(본인 글):
    웹 이미지:
    Bash("curl -sLo '{vault_absolute_path}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}' '{url}'")
 
-   PDF 이미지 (marker 출력):
-   Bash("cp km-temp/{name}/images/{file} '{vault_absolute_path}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}'")
+   PDF 이미지 (kordoc 출력 — `-d` 폴더의 images/{문서 이름}/):
+   Bash("cp '{kordoc -d 폴더}/images/{name}/{file}' '{vault_absolute_path}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}'")
 
 4. 다운로드 실패 시 Playwright 스크린샷 폴백:
    - 원본 URL로 navigate

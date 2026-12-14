@@ -23,39 +23,36 @@ description: Use when needing paddleOCR + Vision Language Model OCR 스킬. 한�
 
 ---
 
-## OCR Tier 위치
+## OCR 에서의 자리
 
 ```
-Tier 1: Claude Read Tool (직접 읽기)
-Tier 2: Marker (속도+구조 우위, Markdown 네이티브)
-Tier 3: PaddleOCR-VL-1.5 ← 이 스킬 (선택적 설치, 스캔/수식/차트/도장 특화)
-Tier 4: Gemini Flash OCR (최종 폴백)
+기본: PDF = kordoc (쪽수·크기와 상관없이 — km-content-extraction "PDF 파일 — kordoc 하나")
+      이미지 = Claude Read (Vision)
+선택: PaddleOCR-VL-1.5 ← 이 스킬 (선택적 설치, 스캔/수식/차트/도장 특화)
 ```
 
-> 배포용/로컬 모두 동일한 Tier 구조를 사용합니다.
+> 이 스킬은 기본 길이 아니다. 깔려 있지 않으면 건너뛰고 기본 길(kordoc → 실패 시 Read)만으로 돈다.
 
 ### 비교 테스트 실측 데이터
 
 > 2026-01-30, RTX 5060 Ti, 디지털 PDF 3페이지 기준:
-> - **Marker**: 37.6초, Markdown 구조화 (테이블, 헤딩, 링크 보존)
 > - **PaddleOCR-VL**: 312.7초, 평문 추출
-> - Marker가 속도 7배, 구조화 품질 우위 → **Tier 2가 Marker인 이유**
 
-### PaddleOCR-VL-1.5 (Tier 3) 적용 조건
+### PaddleOCR-VL-1.5 적용 조건
 
-Marker(Tier 2)가 실패하거나 부족한 경우 PaddleOCR-VL-1.5로 폴백:
-1. **Marker 실패 시** (파싱 에러, 빈 결과 등)
-2. **수식이 포함된 문서** → `Formula Recognition:` 태스크 (Marker 미지원)
-3. **차트/그래프가 포함된 문서** → `Chart Recognition:` 태스크 (Marker 미지원)
-4. **도장/인감이 포함된 문서** → `Seal Recognition:` 태스크 (Marker 미지원)
+kordoc 변환(PDF)이나 Read(이미지) 결과가 비거나 부족한 경우에만 PaddleOCR-VL-1.5 를 쓴다:
+1. **kordoc 변환이 두 번(최신판 · 확인된 판) 다 실패하거나 결과가 빈 경우**
+2. **수식이 포함된 문서** → `Formula Recognition:` 태스크
+3. **차트/그래프가 포함된 문서** → `Chart Recognition:` 태스크
+4. **도장/인감이 포함된 문서** → `Seal Recognition:` 태스크
 5. **스캔/왜곡된 문서** (사진 촬영, 기울어진, 저품질 스캔)
-6. **복잡한 테이블** → `Table Recognition:` 태스크 (Marker로 구조 깨질 때)
+6. **복잡한 테이블** → `Table Recognition:` 태스크 (변환 md 의 표 구조가 깨질 때)
 
 ### 사용하지 않는 경우
 
-- Claude Read가 성공한 일반 PDF → Tier 1으로 충분
-- Marker가 성공한 경우 → Tier 2로 충분
-- PaddleOCR-VL-1.5가 설치되지 않은 환경 → Tier 4 (Gemini Flash)로 폴백
+- kordoc 이 성공한 일반 PDF → 그 md 로 충분
+- Claude Read 가 성공한 이미지 → 그것으로 충분
+- PaddleOCR-VL-1.5 가 설치되지 않은 환경 → 건너뜀 (기본 길 그대로)
 
 ---
 
@@ -89,7 +86,7 @@ df -h .                                                 # 디스크 여유 8GB+
 |------|------|------|
 | `RECOMMENDED` | 모든 요건 충족 | 설치 진행 |
 | `POSSIBLE` | 일부 제한 있음 (경고 참고) | 사용자에게 경고 표시 후 설치 여부 확인 |
-| `NOT_RECOMMENDED` | 필수 요건 미충족 | 설치 미권장 안내, Tier 3로 운영 |
+| `NOT_RECOMMENDED` | 필수 요건 미충족 | 설치 미권장 안내, 기본 길만으로 운영 |
 
 ### 설치
 
@@ -136,8 +133,8 @@ curl -s -o /dev/null -w "%{http_code}" http://localhost:8080/health
 ```
 
 **결과별 분기:**
-- venv 존재 + functional → PaddleOCR-VL-1.5 사용 (Tier 3)
-- 그 외 → Tier 4 (Gemini Flash)로 폴백
+- venv 존재 + functional → PaddleOCR-VL-1.5 사용 가능
+- 그 외 → 건너뜀 (기본 길 — km-content-extraction "PDF 파일 — kordoc 하나")
 
 ---
 
@@ -265,21 +262,17 @@ curl -s http://localhost:8080/v1/chat/completions \
 ### PDF 처리 시
 
 ```
-Step 1: Claude Read 시도 (Tier 1)
-  → 성공? → 내용 처리 (종료)
-  → 실패? → Step 2
+Step 1: kordoc 변환 (기본 — km-content-extraction)
+  npx -y kordoc@latest "{PDF경로}" -d <outdir>
+  → 성공? → 변환 md 로 내용 처리 (종료)
+  → 실패·빈 결과, 또는 수식/차트/도장 등 정밀 인식 필요? → Step 2
 
-Step 2: Marker 실행 (Tier 2)
-  marker_single.exe "{PDF경로}" --output_format markdown --output_dir ./km-temp
-  → 성공? → 내용 처리 (종료)
-  → 실패? → Step 3
-
-Step 3: PaddleOCR-VL-1.5 가용성 체크 (Tier 3)
+Step 2: PaddleOCR-VL-1.5 가용성 체크 (선택)
   venv 존재 확인: .venvs/paddleocr-vl/Scripts/python.exe
-  → 존재? → Step 4
-  → 미설치? → Step 5 (Gemini 폴백)
+  → 존재? → Step 3
+  → 미설치? → 기본 길의 «실패했을 때» 순서(km-content-extraction)로
 
-Step 4: PaddleOCR-VL-1.5 실행
+Step 3: PaddleOCR-VL-1.5 실행
   a) PDF → 이미지 변환 (페이지별)
   b) 각 이미지에 대해 태스크 실행:
      - 기본: "OCR:"
@@ -287,23 +280,17 @@ Step 4: PaddleOCR-VL-1.5 실행
      - 수식 감지 시: "Formula Recognition:" 추가
   c) 결과 Markdown으로 통합
   → 성공? → 내용 처리 (종료)
-  → 실패? → Step 5
-
-Step 5: Gemini Flash OCR (Tier 4 - 최종)
+  → 실패? → 기본 길의 «실패했을 때» 순서(km-content-extraction)로
 ```
 
 ### 이미지 처리 시
 
 ```
-Step 1: Claude Read (Vision) 시도 (Tier 1)
+Step 1: Claude Read (Vision) 시도
   → 성공? → 내용 처리 (종료)
-  → 실패? → Step 2
+  → 실패 또는 수식/차트/도장 등 특수 인식 필요? → Step 2
 
-Step 2: Marker 시도 (Tier 2)
-  → 성공? → 내용 처리 (종료)
-  → 실패 또는 수식/차트/도장 등 특수 인식 필요? → Step 3
-
-Step 3: PaddleOCR-VL-1.5 호출 (Tier 3)
+Step 2: PaddleOCR-VL-1.5 호출 (선택 — 깔려 있을 때만)
   - venv 존재 확인
   - 이미지 파일 그대로 입력
   - 적절한 태스크 프롬프트 선택
@@ -317,15 +304,15 @@ Step 3: PaddleOCR-VL-1.5 호출 (Tier 3)
 ### 미설치 환경 (기본)
 
 ```
-Tier 1: Claude Read → Tier 2: Marker → Tier 3: Gemini Flash
-(기존 3-Tier, PaddleOCR 없이 정상 작동)
+PDF: kordoc → (실패 시) Read      이미지: Claude Read
+(PaddleOCR 없이 정상 작동)
 ```
 
 ### 설치 환경 (향상)
 
 ```
-Tier 1: Claude Read → Tier 2: Marker → Tier 3: PaddleOCR-VL → Tier 4: Gemini Flash
-(Marker 실패 또는 수식/차트/도장 등 특수 인식 필요 시 PaddleOCR 활성화)
+PDF: kordoc → (실패·빈 결과 또는 수식/차트/도장 등 특수 인식 필요 시) PaddleOCR-VL-1.5
+이미지: Claude Read → (특수 인식 필요 시) PaddleOCR-VL-1.5
 ```
 
 > 배포용/로컬 동일 구조. PaddleOCR-VL 미설치 시 자동 건너뜀.
@@ -383,11 +370,11 @@ docker run --rm --gpus all --network host \
 
 | 에러 | 원인 | 대응 |
 |------|------|------|
-| venv 미존재 | 미설치 | Tier 4 (Gemini Flash)로 폴백 |
+| venv 미존재 | 미설치 | 건너뜀 (기본 길 그대로) |
 | import 실패 | 의존성 깨짐 | `--install`로 재설치 |
 | CUDA OOM | 이미지가 너무 큼 | 이미지 리사이즈 후 재시도 |
 | 빈 결과 반환 | 이미지 품질 문제 | `Spotting:` 태스크로 재시도 |
-| 느린 응답 | GPU 부하 또는 CPU 모드 | 타임아웃 설정 (60초) 후 Tier 4 (Gemini Flash) 폴백 |
+| 느린 응답 | GPU 부하 또는 CPU 모드 | 타임아웃 설정 (60초) 후 건너뜀 (기본 길 그대로) |
 | Python 버전 호환 | 3.14+ 사용 중 | 3.12 별도 설치 후 `--install` |
 
 ---
@@ -405,19 +392,9 @@ docker run --rm --gpus all --network host \
 | Page 3 (본문) | 긴 텍스트 | 1650x1275 (2.1M px) | 267.9초 | 2,138자 |
 | **합계** | | | **312.7초** | **2,602자** |
 
-**Marker 1.10.1 비교:**
-
-| 항목 | PaddleOCR-VL-1.5 | Marker 1.10.1 |
-|------|-------------------|---------------|
-| 3페이지 처리 시간 | 312.7초 | **37.6초** (7배 빠름) |
-| 추출 문자 수 | 2,602자 | 2,618자 |
-| 구조화 (헤딩) | 평문 | **Markdown 헤딩** |
-| 테이블 형식 | 공백 정렬 | **Markdown 테이블** |
-| 링크 보존 | 미보존 | **하이퍼링크 보존** |
-
 > **참고**: 텍스트 양이 많을수록 추론 시간이 급격히 증가합니다 (Page 3: 268초).
 > 150 DPI에서도 2.1M pixels → 모델 최적 입력(~1M px) 대비 2배 초과.
-> **디지털 PDF에는 Marker 사용을 권장합니다.**
+> **디지털 PDF 는 기본 길(kordoc)로 처리합니다.**
 
 ### 스펙
 

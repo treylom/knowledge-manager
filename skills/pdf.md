@@ -6,26 +6,16 @@ license: Proprietary. LICENSE.txt has complete terms
 
 # PDF Processing Guide
 
-## 🛑 CRITICAL: When to Use This Skill vs Read Tool
+## 🛑 CRITICAL: PDF 내용을 읽을 때 = kordoc
 
-**Claude Code의 알려진 버그**: 한글 경로에서 Read 도구가 UTF-8 에러 발생 (GitHub Issue #18285, #14392)
+PDF 의 내용을 읽어야 하면(저장·요약·분석) **쪽수·크기·경로 언어와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 `Read` 로 읽는다. 변환할지 사용자에게 묻지 않는다. PDF 를 `Read` 로 바로 읽지 않는다.
 
-| PDF 경로 유형 | 처리 방법 |
-|-------------|----------|
-| **영어만 경로** | **Read 도구로 직접 읽기** ✅ (이 스킬 필요 없음) |
-| **한글 포함 경로** | **이 안내대로 marker_single로 변환** |
-
-### 예시
-
-```
-✅ 영어 경로 - Read 사용:
-   Read("C:\Users\user\AI\document.pdf")
-
-✅ 한글 경로 - marker_single 로 변환:
-   marker_single "C:\Users\user\바탕 화면\문서.pdf" --output_format markdown --output_dir ./km-temp
+```bash
+npx -y kordoc@latest "문서.pdf" -d <outdir>   # → <outdir>/문서.md (그림이 있으면 <outdir>/images/문서/)
 ```
 
-**⚠️ 한글 경로에서 Read 직접 사용 금지! UTF-8 에러 발생!**
+- 실패했을 때의 순서(확인된 판으로 한 번 더 → 그래도 안 되면 알리고 `Read`)는 `km-content-extraction.md` "PDF 파일 — kordoc 하나" 를 따른다.
+- 참고 — Claude Code 의 알려진 버그: 한글 경로에서 Read 도구가 UTF-8 에러를 낸 사례가 있다 (GitHub Issue #18285, #14392).
 
 ---
 
@@ -35,66 +25,14 @@ This guide covers essential PDF processing operations using Python libraries and
 
 ## Quick Start
 
-### PDF → Markdown 우선순위
-
-```
-1순위: OpenDataLoader-PDF (품질 #1, 링크/이미지/구조 보존, 대용량 추천)
-2순위: Marker (속도 우위, Markdown 네이티브)
-3순위: Gemini OCR (클라우드 폴백)
-```
-
-### 1순위: OpenDataLoader-PDF (품질 최우선)
+### PDF → Markdown
 
 ```bash
-# 설치 (Java 11+ 필수, Python 3.10+, CPU-only)
-pip install opendataloader-pdf
-
-# CLI
-opendataloader-pdf document.pdf -o output/ -f markdown
-
-# 배치 처리
-opendataloader-pdf file1.pdf file2.pdf folder/ -o output/ -f markdown
+npx -y kordoc@latest "document.pdf" -d ./output
+# 출력: ./output/document.md (그림이 있으면 ./output/images/document/)
 ```
 
-```python
-# Python API
-import opendataloader_pdf
-opendataloader_pdf.convert(
-    input_path=["document.pdf"],
-    output_dir="output/",
-    format="markdown",
-)
-```
-
-- 정확도 #1 (0.90), 테이블 추출 0.93
-- 링크/이미지 보존, 바운딩 박스 좌표 제공
-- CPU-only, 80+ 언어 OCR
-
-### 2순위: Marker (ODL 실패 시)
-
-```bash
-# Install once
-pip install marker-pdf
-
-# Convert single PDF to Markdown
-marker_single "document.pdf" --output_format markdown --output_dir ./output
-
-# Convert specific pages only (faster)
-marker_single "document.pdf" --output_format markdown --output_dir ./output --page_range "0-5"
-
-# High quality with LLM enhancement (requires API key)
-marker_single "document.pdf" --output_format markdown --output_dir ./output --use_llm --force_ocr
-```
-
-**Marker Output**: Creates `./output/document/document.md` + images folder
-
-### Token Savings Comparison
-
-| Method | Accuracy | Tokens/Page | Use Case |
-|--------|----------|-------------|----------|
-| PDF direct (Claude Vision) | — | ~1,500-3,000 | Quick glance |
-| **ODL → Markdown** | **0.90** | ~800-1,000 | **Recommended (링크/이미지 보존)** |
-| **Marker → Markdown** | 0.83 | ~850-1,000 | ODL 실패 시 대안 |
+PDF → Markdown 변환은 kordoc 하나로 한다(위 CRITICAL 절).
 
 ### Legacy: pypdf (for programmatic PDF manipulation)
 
@@ -486,8 +424,7 @@ def quick_paper_analysis(pdf_path):
 
 | Task | Best Tool | Command/Code |
 |------|-----------|--------------|
-| **PDF → Markdown (LLM용)** | **Marker** | `marker_single "file.pdf" --output_format markdown` |
-| **한국어 PDF** | **Marker** | Surya OCR 한국어 지원 |
+| **PDF → Markdown (LLM용 · 한국어 PDF 포함)** | **kordoc** | `npx -y kordoc@latest "file.pdf" -d <outdir>` |
 | Merge PDFs | pypdf | `writer.add_page(page)` |
 | Split PDFs | pypdf | One page per file |
 | Extract text | pdfplumber | `page.extract_text()` |
@@ -496,7 +433,7 @@ def quick_paper_analysis(pdf_path):
 | Command line merge | qpdf | `qpdf --empty --pages ...` |
 | OCR scanned PDFs | pytesseract | Convert to image first |
 | Fill PDF forms | pdf-lib or pypdf (see forms.md) | See forms.md |
-| **Large PDF (10MB+)** | **Marker** | `marker_single --page_range "0-10"` |
+| **Large PDF (10MB+)** | **kordoc** | 같은 명령 — 쪽수·크기와 상관없이 한 번에 변환 |
 
 ## Next Steps
 

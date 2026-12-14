@@ -252,28 +252,16 @@ AskUserQuestion({
 
 ---
 
-## STEP 1.5: PDF 처리 방식 확인 (PDF인 경우만!)
+## STEP 1.5: PDF → kordoc 변환 (PDF인 경우만 · 질문 없음)
 
-PDF 파일이 입력된 경우에만 이 질문을 합니다:
+PDF 파일이 입력되면 **쪽수·크기와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 처리한다. 변환할지·어떤 방식으로 할지 사용자에게 묻지 않는다(이 단계에 AskUserQuestion 없음). PDF 를 `Read` 로 바로 읽지 않는다.
 
-```json
-AskUserQuestion({
-  "questions": [
-    {
-      "question": "대용량 PDF입니까? marker_single 로 변환해서 처리하시겠습니까?",
-      "header": "PDF 처리",
-      "options": [
-        {"label": "아니오 (기본)", "description": "Read로 직접 읽기 시도"},
-        {"label": "예", "description": "marker_single 로 전체 변환 후 처리"}
-      ],
-      "multiSelect": false
-    }
-  ]
-})
+```bash
+npx -y kordoc@latest "파일.pdf" -d "${TMPDIR:-/tmp}/km-pdf"   # → <-d 폴더>/파일.md (그림이 있으면 <-d 폴더>/images/파일/)
 ```
 
-- **"아니오"** → Read로 직접 읽기
-- **"예"** → `marker_single "파일.pdf" --output_format markdown --output_dir ./km-temp`
+- 변환 md 는 임시 폴더에 둔다(원본 PDF 옆·vault 안에 두지 않는다). 나온 `.md` 를 `Read` 로 읽어 STEP 2 로 간다.
+- 변환이 실패하면(오류로 끝나거나 md 가 없거나 비면) `km-content-extraction.md` 에 적힌 확인된 판으로 한 번 더 돌린다. 그래도 안 되면 오류 한 줄을 사용자에게 알리고 `Read`(쪽 범위를 나눠)로 읽어 이어 가며, 끝 보고에 «kordoc 변환 실패 — Read 로 읽음»을 적는다(이때도 질문하지 않는다).
 
 ---
 
@@ -319,8 +307,7 @@ if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "
 | **YouTube** | `youtube-transcript-api` → `yt-dlp` 폴백 → 스킬: `km-youtube-transcript.md` |
 | **소셜 미디어 (Threads/Instagram)** | 브라우저 자동 탐색(ego lite → Aside) ⭐ **1순위** · 없으면 `playwright-cli open → snapshot` (scrapling은 첫 포스트만 반환, SNS에서 MCP 사용 금지) |
 | **일반 웹 URL** | 브라우저 자동 탐색(ego lite → Aside · 1순위 · 위 블록) → `playwright-cli` (2순위) → `WebFetch` (정적) · Scrapling: `scrapling-crawl.py --mode dynamic` → `--mode stealth` (선택 — `scripts/scrapling-crawl.py` 는 플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도) |
-| **PDF (작은)** | Read 직접 시도 (< 5MB, < 20p) |
-| **PDF (큰)** | marker_single (`skills/pdf.md` 안내) |
+| **PDF** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (쪽수·크기 무관 · 질문 없음 — STEP 1.5) |
 | **DOCX/XLSX/PPTX** | Read 또는 해당 스킬 도구 |
 | **Notion URL** | mcp__notion__API-get-block-children |
 | **Vault 종합 ("종합해줘")** | CLI: `"$OBSIDIAN_CLI" search` + 순차 `read` / MCP 폴백: search_vault + read_multiple_notes |
@@ -382,7 +369,7 @@ if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "
    - 필터링: km-image-pipeline.md 기준 (< 100x100px 제외, 광고 도메인 제외)
    - auto 모드: 차트/다이어그램만 (우선순위 1-2), 최대 10개
    - 차트/그래프 감지: canvas/SVG → browser_take_screenshot
-2. PDF: marker 출력의 images/ 폴더 스캔
+2. PDF: kordoc 이 `-d` 폴더에 함께 낸 `images/<문서 이름>/` 폴더 스캔
 3. 수집 결과를 메모리에 보관 (별도 파일 불필요):
    collected_images = [
      { type: "chart", url: "...", context: "...", placement: "..." },
@@ -877,7 +864,7 @@ YES(본인 글):
 
 2. 수집된 이미지 다운로드:
    웹 이미지: Bash("curl -sLo '{경로}' '{url}'")
-   PDF 이미지: Bash("cp km-temp/{name}/images/{file} '{경로}'")
+   PDF 이미지: Bash("cp '{kordoc -d 폴더}/images/{name}/{file}' '{경로}'")
    실패 시: Playwright 스크린샷 폴백
 
 3. 노트 콘텐츠에 이미지 임베드 삽입 (본문 흐름 배치!):

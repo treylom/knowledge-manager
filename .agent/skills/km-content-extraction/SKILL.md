@@ -13,7 +13,7 @@ description: Content extraction routing for KM - local documents (HWP/HWPX/PDF/D
 | 소스 유형 | 🚨 필수 도구 호출 |
 |----------|------------------|
 | **한글 (HWP/HWP3/HWPX/HWPML)** | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` — anydoc 은 HWP 미지원, 한글 문서는 처음부터 kordoc |
-| PDF | 1순위 `Read` → 2순위 `opendataloader-pdf` → 3순위 `marker_single` — 🔴 anydoc 으로 보내지 않는다(다단 레이아웃 순서 붕괴) |
+| PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` — 쪽수·크기와 상관없이 kordoc 하나 · 사용자에게 묻지 않는다 · PDF 를 `Read` 로 바로 읽지 않는다 · 🔴 anydoc 으로 보내지 않는다(다단 레이아웃 순서 붕괴) |
 | Word (DOCX) | 1순위 `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → 2순위 `Read` — 표가 복잡해 깨지면 kordoc |
 | Excel (XLSX) | 1순위 `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` (수식 없는 표 한정) — 수식·분석·편집은 xlsx 계열 도구 |
 | CSV | `Read` (anydoc 편입 보류 — 헤더 밀림) |
@@ -25,7 +25,7 @@ description: Content extraction routing for KM - local documents (HWP/HWPX/PDF/D
 
 ## 한국어 로컬 문서 fallback = kordoc
 
-입력이 로컬 문서인데 기본 경로(`Read`·anydoc)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX, 한국어 PDF** — 은 kordoc 으로 마크다운 변환 후 진행한다:
+입력이 로컬 문서인데 기본 경로(`Read`·anydoc)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX** — 은 kordoc 으로 마크다운 변환 후 진행한다(PDF 는 fallback 이 아니라 처음부터 kordoc — 위 표):
 
 ```bash
 npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR — 기본은 Read) → Markdown
@@ -45,7 +45,7 @@ npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DO
 | 성격 | 순수 Rust · 1회 호출 = 1문서 | Node · 한국어 특화 · 복수 일괄 |
 
 - DOCX·XLSX 기본 = anydoc. 깨지거나 한글(HWP) 계열이면 kordoc.
-- 🔴 PDF 는 anydoc 금지(순서 붕괴) — 위 표의 다단 경로 유지.
+- 🔴 PDF 는 anydoc 금지(순서 붕괴) — PDF 는 kordoc 으로 보낸다(위 표). kordoc 이 두 번(최신판 · 위의 확인된 판) 다 실패하면 오류 한 줄을 알리고 `Read`(쪽 범위를 나눠)로 읽어 이어 가며, 끝 보고에 «kordoc 변환 실패 — Read 로 읽음»을 적는다.
 
 ## Phase 2 완료 검증 (필수)
 

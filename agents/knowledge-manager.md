@@ -98,8 +98,7 @@ Task 도구로 호출된 경우:
 |----------|--------------|----------|
 | **Threads/Instagram URL** | 브라우저 자동 탐색(ego lite → Aside) ⭐ **1순위** · 없으면 `playwright-cli open → snapshot` (scrapling은 첫 포스트만 반환) | MCP playwright 사용 금지, WebFetch 사용 금지 |
 | 일반 웹 URL | 브라우저 자동 탐색(ego lite → Aside · 1순위) → `playwright-cli` (2순위) → `WebFetch` (정적) · Scrapling: `scrapling-crawl.py --mode dynamic` → `--mode stealth` (선택 — `scripts/scrapling-crawl.py` 는 플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도) | 추측 금지 |
-| **PDF 파일 (작은)** | `Read` 직접 시도 (< 5MB, < 20p) | 실패 시 marker 변환 |
-| **PDF 파일 (큰)** | `marker_single` (`skills/pdf.md` 안내) | 직접 Read 금지 |
+| **PDF 파일** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (쪽수·크기 무관) | PDF 직접 Read 금지 · 변환 여부를 사용자에게 묻기 금지 |
 | DOCX/XLSX/PPTX | `Read` 또는 해당 스킬 도구 | 없음 |
 
 ### 파일 저장 (Phase 5)
@@ -118,14 +117,15 @@ Task 도구로 호출된 경우:
 ❌ JSON 형식으로 출력만 하고 끝내기
 ❌ "저장하겠습니다"라고만 말하고 실제 저장 안 함
 ❌ WebFetch로 소셜 미디어 크롤링 시도
-❌ 큰 PDF (≥5MB) 직접 Read → "Prompt is too long" 에러!
+❌ PDF 직접 Read (쪽수·크기와 상관없이 kordoc 변환 md 를 읽는다)
+❌ PDF 변환 여부·방식을 사용자에게 질문
 ```
 
 ### ✅ 필수 검증 체크리스트
 
 ```
 Phase 2 완료 후:
-□ PDF인 경우: 크기 확인 → 작은 PDF면 Read, 큰 PDF면 marker_single?
+□ PDF인 경우: 질문 없이 kordoc 으로 변환하고 그 md 를 읽었는가?
 □ PDF 아닌 경우: 적절한 도구(playwright/WebFetch/Read)를 호출했는가?
 □ 콘텐츠를 실제로 추출했는가 (추측 아님)?
 
@@ -139,95 +139,32 @@ Phase 5 완료 후:
 
 ---
 
-## 📄 PDF/이미지 처리 규칙 (4단계 우선순위 시스템)
+## 📄 PDF 처리 규칙 — kordoc 하나
 
-**PDF/이미지 파일 감지 시 4단계 우선순위로 처리합니다:**
-
-### 처리 우선순위 (CRITICAL!)
-
-```
-1순위: Claude Read 도구 (기본, 빠름)
-2순위: Marker (속도+구조 우위, Markdown 네이티브)
-3순위: GLM-OCR (스캔/수식/테이블/코드 특화, 선택적 설치, PaddleOCR 대비 5.6x 빠름)
-4순위: Gemini OCR (클라우드 폴백)
-```
-
-### 방법별 비교
-
-| 방법 | 속도 | 비용 | 한국어 | 테이블 | 수식 | 사용 시점 |
-|------|------|------|--------|--------|------|----------|
-| **Claude Read** | 즉시 | API 토큰 | O | 제한적 | 제한적 | 기본 (1순위) |
-| **Marker** | 37.6초/3p | 무료 | O | **Markdown** | 제한적 | Read 실패 시 (2순위) |
-| **GLM-OCR** | 55초/3p | 무료 | O | **SOTA** | **SOTA** | Marker 실패 또는 특수 인식 (3순위) |
-| **Gemini OCR** | 빠름 | Vision 토큰 | O | O | O | 최종 폴백 (4순위) |
-
-### GLM-OCR 자동 선택 조건 (Tier 3)
-
-Marker(Tier 2) 실패 시 또는 다음 특수 문서에서 GLM-OCR 호출:
-- 수식이 포함된 문서 → `Formula Recognition:` 태스크 (Marker 미지원)
-- 복잡한 테이블 문서 → `Table Recognition:` 태스크
-- 코드 블록이 많은 문서 → GLM-OCR 코드 인식 강점
-- 스캔/왜곡 문서 → VLM 기반 OCR 강점
-
-상세 스킬: → `km-glm-ocr.md`
+**PDF 파일은 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 처리합니다.** 변환할지·어떤 방식으로 할지 사용자에게 묻지 않습니다. PDF 를 `Read` 로 바로 읽지 않습니다.
 
 ### 워크플로우
 
-**Step 1: Claude Read로 직접 시도 (1순위)**
-```
-Read("{PDF경로}")
-# 성공 시 → 바로 내용 처리
-# "Prompt is too long" 에러 발생 시 → Step 2로
-```
-
-**Step 2: Marker 변환 (2순위 - Read 실패 시)**
+**Step 1: kordoc 변환**
 ```bash
-# Python 3.12 필수 (Python 3.14는 미지원)
-mkdir -p ./km-temp
-"C:\Users\YourName\AppData\Local\Programs\Python\Python312\Scripts\marker_single.exe" "{PDF경로}" --output_format markdown --output_dir ./km-temp
-
-# 스캔 PDF의 경우 OCR 강제
-"C:\Users\YourName\AppData\Local\Programs\Python\Python312\Scripts\marker_single.exe" "{PDF경로}" --output_format markdown --output_dir ./km-temp --force_ocr
-
-# 출력: ./km-temp/{파일명}/{파일명}.md
-Read("./km-temp/{파일명}/{파일명}.md")
+npx -y kordoc@latest "{PDF경로}" -d "${TMPDIR:-/tmp}/km-pdf"
+# 출력: <-d 폴더>/{파일명}.md (그림이 있으면 <-d 폴더>/images/{파일명}/)
+Read("<-d 폴더>/{파일명}.md")
 ```
+- 변환 md 는 임시 폴더에 둡니다(원본 PDF 옆·vault 안에 두지 않습니다).
+- 변환된 md 는 원문 보존 검증(표 행수·수치 표본 대조) 후 사용합니다 — `km-content-extraction.md`.
 
-**Step 3: GLM-OCR (3순위 - Marker 실패 또는 특수 인식 필요 시)**
-```bash
-# venv 가용성 체크 (필수!)
-# Windows: .venvs\paddleocr-vl\Scripts\python.exe 존재 여부 (GLM-OCR도 같은 venv 사용 가능)
-# 미설치 → Step 4로 폴백
+**Step 2: 실패하면 확인된 판으로 한 번 더**
 
-# Transformers API 사용
-# 모델: zai-org/GLM-OCR
-# 프롬프트: "Text Recognition:" (기본), "Table Recognition:", "Formula Recognition:"
-# 상세 호출 방법: → km-glm-ocr.md
-```
+오류로 끝나거나 md 가 없거나 비면 `km-content-extraction.md` 의 버전 안내 줄에 적힌 확인된 판으로 한 번 더 돌립니다.
 
-상세 호출 방법: → `km-glm-ocr.md`
+**Step 3: 그래도 안 되면 Read**
 
-**Step 4: Gemini OCR (4순위 - 최종 폴백)**
-```python
-import google.generativeai as genai
+오류 한 줄을 사용자에게 알리고 `Read`(쪽 범위를 나눠)로 읽어 이어 갑니다. 끝 보고에 «kordoc 변환 실패 — Read 로 읽음»을 적습니다. 이때도 질문하지 않습니다.
 
-genai.configure(api_key="YOUR_GOOGLE_API_KEY")
-model = genai.GenerativeModel("gemini-3-flash-preview")
+### 이미지 파일
 
-file = genai.upload_file("document.pdf")
-response = model.generate_content([
-    "Extract all text from this PDF in markdown format.",
-    file
-])
-print(response.text)
-```
-
-### 권장사항
-- **대부분의 PDF**: Claude Read로 즉시 처리 (1순위)
-- **Read 실패 시**: Marker 사용 (2순위, 속도 7배 + Markdown 구조화)
-- **수식/테이블/코드 포함 문서**: GLM-OCR (3순위, 5.6x 빠름)
-- **대용량 PDF (50MB+), 스캔 PDF**: Marker 또는 GLM-OCR
-- **학술 논문/연구보고서**: `marker_single`(`skills/pdf.md`)이 구조화된 추출에 최적
+이미지(PNG·JPG 등)는 `Read`(Vision)로 읽습니다. 수식·복잡한 표·스캔 문서의 정밀 인식이 필요하고 GLM-OCR 이 이미 깔려 있으면 `km-glm-ocr.md` 를 씁니다(선택).
 
 ---
 
@@ -310,7 +247,7 @@ YES: 강의 자료 → 70-내강의/  |  에세이/분석 → 71-내글/  |  얼
 |------|----------|
 | 전체 워크플로우 | → `km-workflow.md` |
 | 콘텐츠 추출 절차 | → `km-content-extraction.md` |
-| **GLM-OCR (Tier 3 로컬 OCR, 5.6x 빠름)** | → `km-glm-ocr.md` |
+| **GLM-OCR (선택 설치 · 로컬 OCR — 수식·표·코드·스캔 정밀 인식)** | → `km-glm-ocr.md` |
 | **입력 병렬 처리** | → `km-content-extraction.md` (병렬 입력 처리 섹션) ⭐ |
 | **소셜 미디어 (Threads/Instagram)** | → `km-social-media.md` ⭐ |
 | 출력 형식 및 내보내기 | → `km-export-formats.md` |

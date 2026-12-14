@@ -69,7 +69,7 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 | **YouTube** | `youtube-transcript-api` → `yt-dlp` 폴백 | 썸네일만 | → km-youtube-transcript.md |
 | **소셜 미디어** | 브라우저 자동 탐색(ego lite → Aside) ⭐ (fallback: playwright-cli → MCP → WebFetch · 실패 이유 기록) | 미디어 URL 수집 | → km-social-media.md |
 | **일반 웹 페이지** | 브라우저 자동 탐색(ego lite → Aside) ⭐ → playwright-cli → MCP → WebFetch (Scrapling 은 선택 — 플러그인 미포함 · 따로 설치한 경우에만 맨 앞에서 먼저 시도) | img/figure 파싱 + 차트 스크린샷 | 이 문서 |
-| PDF | **1순위**: `Read` → **2순위**: `opendataloader-pdf` → **3순위**: `marker_single` → **4순위**: `GLM-OCR` → **5순위**: Gemini OCR | ODL/marker images/ 폴더 스캔 | → pdf 스킬, km-glm-ocr |
+| PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → md 변환 후 `Read` (쪽수·크기 무관 · 사용자에게 묻지 않음) | kordoc `-d` 폴더의 `images/<문서 이름>/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
 | Word (DOCX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → **2순위**: `Read` | 임베디드 이미지 설명 추출 | → 아래 "Word 문서" · docx 스킬은 **편집 전용** |
 | Excel (XLSX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` (수식 없는 표 한정) → **2순위**: `xlsx` 스킬 (수식·분석·편집) | 차트 없음 (데이터만) | → 아래 "Excel" — 🔴 수식 셀 소실·헤더 밀림 주의 |
 | CSV | `Read` 도구 (anydoc 편입 보류 — 헤더 밀림) | 해당 없음 | → 아래 "CSV" |
@@ -79,7 +79,7 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 | Notion | `mcp__notion__API-get-block-children` | image 블록 URL 수집 | 이 문서 |
 | Vault 종합 | Obsidian CLI search (fallback: MCP search) | 기존 attachments/ 참조 | 이 문서 |
 
-> **한국어 로컬 문서 변환 fallback = kordoc**: 입력이 로컬 문서인데 기본 경로(`Read`·기존 어댑터)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX, 한국어 PDF** — 은 [kordoc](https://github.com/chrisryugj/kordoc)으로 마크다운 변환 후 진행한다.
+> **한국어 로컬 문서 변환 fallback = kordoc**: 입력이 로컬 문서인데 기본 경로(`Read`·기존 어댑터)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX** — 은 [kordoc](https://github.com/chrisryugj/kordoc)으로 마크다운 변환 후 진행한다. **PDF 는 fallback 이 아니라 처음부터 kordoc 이다**(쪽수·크기·언어 무관 — 아래 "PDF 파일 — kordoc 하나").
 >
 > ```bash
 > npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR — 기본은 Read) → Markdown
@@ -101,7 +101,7 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 >
 > - **DOCX·XLSX 기본 경로 = anydoc**(아래 각 절). 표가 복잡해 anydoc 산출이 깨지거나 **한글(HWP) 계열**이면 kordoc.
 > - anydoc 의 지원 포맷 목록에 **HWP 는 없다**(`anydoc --help` 기준) — 한글 문서는 처음부터 kordoc.
-> - 🔴 **PDF 는 anydoc 으로 보내지 않는다** — 글자 손실은 0이지만 다단 레이아웃을 표로 오인해 **읽는 순서가 무너진다**(내부 실측: 특징 문구 6개의 등장 순서가 뒤섞임). 종료코드도 글자수도 이 결함을 못 잡는다. 스캔·이미지 PDF 는 `unsupported` 로 실패한다. PDF 는 **위 소스별 표의 5단 경로**를 유지한다.
+> - 🔴 **PDF 는 anydoc 으로 보내지 않는다** — 글자 손실은 0이지만 다단 레이아웃을 표로 오인해 **읽는 순서가 무너진다**(내부 실측: 특징 문구 6개의 등장 순서가 뒤섞임). 종료코드도 글자수도 이 결함을 못 잡는다. 스캔·이미지 PDF 는 `unsupported` 로 실패한다. PDF 는 **kordoc** 으로 보낸다(위 소스별 표).
 > - **kordoc 이 지원하지 않는 CSV 는 anydoc 만 가능하나 KM 은 편입 보류**(헤더 밀림 — 아래 CSV 절).
 > - 어느 쪽을 쓰든 위의 **원문 보존 검증**(표 행수·수치 표본 대조)은 동일하게 적용한다.
 
@@ -146,59 +146,39 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 각 결과 수집 후 통합 분석
 ```
 
-### 2. PDF 목차 기반 병렬 처리 ⭐
+### 2. PDF 목차 기반 처리 ⭐
 
-> 페이지 번호가 아닌 **목차/섹션 구조**에 따라 분할하여 논리적 단위로 처리
+> 페이지 번호가 아닌 **목차/섹션 구조**에 따라 나눠 논리적 단위로 처리
 
 ```
 시나리오: 100페이지 PDF 처리
 
-Step 1: PDF 목차/구조 파악
+Step 1: kordoc 으로 PDF 전체를 한 번에 Markdown 으로 변환 (쪽수와 상관없이 호출 한 번)
 
-  a) 목차 페이지 탐색 (보통 1-5페이지)
-     - "목차", "Table of Contents", "Contents" 텍스트 검색
-     - 페이지 번호가 포함된 목차 구조 파싱
+  npx -y kordoc@latest "doc.pdf" -d <outdir>
+  → <outdir>/doc.md
 
-  b) 목차가 없으면 → 헤딩 스캔 (자동 목차 생성)
-     - PDF 전체를 빠르게 스캔
-     - 큰 제목(H1, H2 수준 폰트)을 찾아 자동 목차 생성
-     - 페이지 번호와 제목 매핑
+Step 2: 변환 md 에서 목차/구조 파악
 
-  c) 결과 예시:
-     목차 구조:
-     - 1. 서론 (페이지 1-10)
-     - 2. 방법론 (페이지 11-25)
-     - 3. 결과 (페이지 26-50)
-     - 4. 결론 (페이지 51-60)
-     - 부록 (페이지 61-100)
+  - md 의 헤딩 줄(#, ##, ###)을 모아 목차 구성
+  - 헤딩이 없으면 "1.", "1.1", "Chapter", "Section" 같은 번호 패턴·단독 줄로 추정
 
-Step 2: 섹션별 페이지 범위 결정
+  결과 예시:
+  목차 구조:
+  - 1. 서론
+  - 2. 방법론
+  - 3. 결과
+  - 4. 결론
+  - 부록
 
-  목차 → 페이지 범위 매핑:
-  - 섹션 1 "서론": 페이지 0-9 (10페이지)
-  - 섹션 2 "방법론": 페이지 10-24 (15페이지)
-  - 섹션 3 "결과": 페이지 25-49 (25페이지)
-  - 섹션 4 "결론": 페이지 50-59 (10페이지)
-  - 섹션 5 "부록": 페이지 60-99 (40페이지)
+Step 3: 섹션별 읽기·분석
 
-Step 3: 섹션별 병렬 변환 (marker_single)
-
-  동시 실행:
-  marker_single "doc.pdf" --page_range "0-9" --output_dir ./section1_서론
-  marker_single "doc.pdf" --page_range "10-24" --output_dir ./section2_방법론
-  marker_single "doc.pdf" --page_range "25-49" --output_dir ./section3_결과
-  marker_single "doc.pdf" --page_range "50-59" --output_dir ./section4_결론
-  marker_single "doc.pdf" --page_range "60-99" --output_dir ./section5_부록
+  헤딩 경계로 md 를 나눠 섹션 단위로 읽는다(길면 Read 의 offset·limit).
+  서로 의존하지 않는 섹션은 동시에 분석할 수 있다.
 
 Step 4: 결과 통합
 
-  각 섹션 Markdown을 원래 목차 순서로 병합:
-  1. 서론.md
-  2. 방법론.md
-  3. 결과.md
-  4. 결론.md
-  5. 부록.md
-
+  섹션을 원래 목차 순서로 묶는다
   → 전체 문서 또는 섹션별 개별 노트 생성
 ```
 
@@ -211,33 +191,6 @@ Step 4: 결과 통합
 | 맥락 손실 가능 | 맥락 보존 |
 | 단순 병합만 가능 | 섹션별 분석/노트 가능 |
 
-#### 헤딩 스캔 방법 (목차 없는 PDF)
-
-```
-헤딩 스캔 로직:
-
-1. PDF 전체 페이지 빠르게 스캔
-2. 큰 폰트 사이즈 텍스트 감지 (상위 10%)
-3. 패턴 매칭:
-   - "1.", "1.1", "Chapter", "Section" 등 번호 패턴
-   - 볼드/굵은 텍스트
-   - 독립 라인 (문단 시작이 아닌 단독 라인)
-
-4. 자동 목차 구성:
-   - 감지된 헤딩들의 페이지 번호 기록
-   - 계층 구조 추정 (폰트 크기 기준)
-   - 섹션 범위 계산
-
-결과 예시:
-자동 생성 목차:
-├─ Introduction (p.1)
-├─ Literature Review (p.8)
-├─ Methodology (p.22)
-├─ Results (p.45)
-├─ Discussion (p.78)
-└─ Conclusion (p.95)
-```
-
 ### 3. 다중 파일 동시 읽기
 
 ```
@@ -246,7 +199,7 @@ Step 4: 결과 통합
 → 5개 Read 도구 병렬 호출:
 
 동일 메시지에서:
-1. Read(file_path="doc1.pdf")
+1. Bash: npx -y kordoc@latest "doc1.pdf" -d <outdir> → Read(file_path="<outdir>/doc1.md")   # PDF 는 kordoc 변환 md 를 읽는다
 2. Read(file_path="doc2.docx")
 3. Read(file_path="doc3.xlsx")
 4. Read(file_path="doc4.pptx")
@@ -446,178 +399,35 @@ WebFetch({ url: "[URL]", prompt: "전체 내용을 추출해줘" })
 
 ## 2B. 로컬 파일 처리
 
-### PDF 파일 (5단계 우선순위 시스템)
+### PDF 파일 — kordoc 하나
 
 ```
-📋 PDF 처리 우선순위 (CRITICAL!)
+📋 PDF 처리 (CRITICAL!)
 
-1순위: Claude Read 도구 (기본, 빠름, 소형 PDF)
-2순위: OpenDataLoader-PDF (품질 #1, 링크/이미지/구조 보존, 대용량 추천)
-3순위: Marker (속도+구조 우위, Markdown 네이티브)
-4순위: GLM-OCR (스캔/수식/테이블/코드 특화, 선택적 설치, PaddleOCR 대비 5.6x 빠름)
-5순위: Gemini OCR (클라우드 폴백)
+PDF 는 쪽수·크기와 상관없이 kordoc 으로 Markdown 으로 바꾼 뒤 그 md 를 읽는다.
+- 변환할지·어떤 방식으로 할지 사용자에게 묻지 않는다 (AskUserQuestion ❌)
+- PDF 를 Read 로 바로 읽지 않는다
 ```
 
-#### 1순위: Claude Read 도구 (기본)
+#### 변환
 
-```
-대부분의 PDF는 Read 도구로 직접 처리 가능합니다.
-
-Read("{PDF경로}")
-
-- 빠름: 즉시 처리
-- 비용: API 토큰만 사용
-- 한계: 대용량 PDF(50MB+) 또는 스캔 PDF에서 실패 가능
-- 한계: 링크/이미지 참조 보존 불가
+```bash
+npx -y kordoc@latest "{PDF경로}" -d "${TMPDIR:-/tmp}/km-pdf"
+# 출력: <-d 폴더>/{파일명}.md
+#       그림이 있으면 <-d 폴더>/images/{파일명}/ (그림 파일 + manifest.json) — md 에는 ![image](images/{파일명}/image_001.png) 꼴로 들어간다
+Read("<-d 폴더>/{파일명}.md")
 ```
 
-#### 2순위: OpenDataLoader-PDF (Read 실패 또는 고품질 필요 시)
+- 변환 md 는 임시 폴더에 둔다(원본 PDF 옆·vault 안에 두지 않는다).
+- 변환된 md 는 **원문 보존 검증**(표 행수·수치 표본 대조) 후 사용한다.
+- 2026-12-15 맥 실측(kordoc 4.25.87): 1쪽 PDF → md 1개 · 40쪽 PDF(그림 1장) → md 1개 + `images/<문서 이름>/image_001.png` + `manifest.json`, 변환 5초.
 
-```
-Read 실패 시, 또는 링크/이미지/구조 보존이 중요한 대용량 PDF 처리 시:
+#### 실패했을 때
 
-# 설치 (Java 11+ 필수, Python 3.10+, CPU-only)
-pip install opendataloader-pdf
+1. 오류로 끝나거나 md 가 없거나 비면 → 위 "한국어 로컬 문서 변환 fallback" 의 버전 안내 줄에 적힌 확인된 판으로 한 번 더 돌린다.
+2. 그래도 안 되면 → 오류 한 줄을 사용자에게 알리고 `Read`(쪽 범위를 나눠)로 읽어 이어 간다. 끝 보고에 «kordoc 변환 실패 — Read 로 읽음»을 적는다. 이때도 질문하지 않는다.
 
-# 하이브리드 AI 향상 모드 (복잡한 레이아웃용)
-pip install "opendataloader-pdf[hybrid]"
-
-# Python API
-import opendataloader_pdf
-opendataloader_pdf.convert(
-    input_path=["document.pdf"],
-    output_dir="output/",
-    format="markdown",
-)
-
-# CLI
-opendataloader-pdf document.pdf -o output/ -f markdown
-
-# 배치 처리 (다수 PDF 한 번에)
-opendataloader_pdf.convert(
-    input_path=["file1.pdf", "file2.pdf", "folder/"],
-    output_dir="output/",
-    format="markdown",
-)
-
-장점:
-- 정확도 #1 (0.90, Marker 0.83, PyMuPDF 0.57)
-- 테이블 추출 SOTA (0.93)
-- 링크 보존 (PyMuPDF 0개 vs ODL 79개 — 실측)
-- 이미지 추출 (PyMuPDF 0개 vs ODL 79개 — 실측)
-- 리스트 감지 2배, 단락 구분 5배 (실측)
-- 바운딩 박스 좌표 제공 (소스 귀속 가능)
-- CPU-only (GPU 불필요), 80+ 언어 OCR
-- 다중 출력 (markdown, json, html, pdf)
-
-주의:
-- Java 11+ 런타임 필요
-- 대용량 PDF에서 Marker 대비 느릴 수 있음 (463p → 43.9초)
-
-사용 판단 기준:
-- 50+ 페이지 PDF → ODL 추천
-- 링크/이미지/구조 보존 중요 → ODL 필수
-- 단순 텍스트 추출만 필요 → Claude Read 충분
-```
-
-#### 3순위: Marker (ODL 실패 시 - 속도+구조 우위)
-
-```
-ODL 실패 시 Marker 사용 (속도 7배, Markdown 구조화 네이티브):
-
-# Python 3.12 필수 (Python 3.14는 미지원)
-py -3.12 -m pip install marker-pdf
-
-# 변환 명령어 (Python 3.12 Scripts 경로)
-"marker_single.exe" "document.pdf" --output_format markdown --output_dir ./output
-
-# 스캔 PDF (OCR 강제)
-"marker_single.exe" "scanned.pdf" --output_format markdown --output_dir ./output --force_ocr
-
-# 최고 품질 (LLM 향상)
-"marker_single.exe" "complex.pdf" --output_format markdown --output_dir ./output --use_llm --force_ocr
-
-Marker Output: ./output/{filename}/{filename}.md + images folder
-```
-
-#### 4순위: GLM-OCR (Marker 실패 또는 수식/테이블/코드 필요 시)
-
-```
-Marker 실패 시 또는 수식/테이블/코드 정밀 추출 필요 시:
-
-상세 스킬: → km-glm-ocr.md
-
-# venv 가용성 체크 (필수!)
-# Windows: .venvs\paddleocr-vl\Scripts\python.exe 존재 여부 (GLM-OCR도 같은 venv 사용 가능)
-# Linux: .venvs/paddleocr-vl/bin/python 존재 여부
-# 미설치 → 5순위 (Gemini)로 폴백
-
-# 모델: zai-org/GLM-OCR
-# 태스크별 프롬프트:
-- "Text Recognition:" → 일반 텍스트 인식
-- "Table Recognition:" → 테이블 구조 추출
-- "Formula Recognition:" → 수학 공식 LaTeX 추출
-
-장점:
-- 94.62% 정확도 (OmniDocBench #1)
-- PaddleOCR 대비 5.6배 빠름 (18.5초/페이지 vs 104초/페이지)
-- 코드 블록 인식 강점
-- 테이블/수식 인식 SOTA
-- 왜곡 문서 처리 우수
-
-주의:
-- 디지털 PDF에서 Marker 대비 1.5배 느림
-- transformers git 버전 필요 (5.0.1+)
-- 선택적 설치 (Optional Enhancement)
-```
-
-#### 5순위: Gemini OCR (최종 폴백)
-
-```python
-import google.generativeai as genai
-
-genai.configure(api_key="YOUR_GOOGLE_API_KEY")
-model = genai.GenerativeModel("gemini-3-flash-preview")
-
-# PDF 업로드 및 OCR
-file = genai.upload_file("document.pdf")
-response = model.generate_content([
-    "Extract all text from this PDF in markdown format.",
-    file
-])
-print(response.text)
-```
-
-#### 처리 방법 비교
-
-| 방법 | 정확도 | 속도 | 비용 | 한국어 | 테이블 | 링크/이미지 | 사용 시점 |
-|------|--------|------|------|--------|--------|------------|----------|
-| **Claude Read** | — | 즉시 | API 토큰 | O | 제한적 | X | 기본 (1순위) |
-| **ODL** | **0.90** | 0.05초/p | 무료 | O | **0.93** | **O** | Read 실패/고품질 (2순위) |
-| **Marker** | 0.83 | 37.6초/3p | 무료 | O | Markdown | X | ODL 실패 시 (3순위) |
-| **GLM-OCR** | 0.95 | 55초/3p | 무료 | O | **SOTA** | X | 수식/코드 특화 (4순위) |
-| **Gemini OCR** | — | 빠름 | Vision 토큰 | O | O | X | 최종 폴백 (5순위) |
-
-#### 토큰 비교
-
-| 방법 | 페이지당 토큰 | 절감 |
-|------|-------------|------|
-| PDF 직접 (Claude Vision) | 1,500-3,000 | - |
-| ODL → Markdown | 800-1,000 | **50-70%** |
-| GLM-OCR → Markdown | 800-1,000 | **50-70%** |
-| Marker → Markdown | 850-1,000 | **50-70%** |
-
-#### ODL 벤치마크 (실측 — claude-master-guide.pdf, 463p)
-
-```
-             PyMuPDF    ODL         승자
-속도          2.6s      43.9s       PyMuPDF (17x)
-링크          0개       79개        ODL
-이미지 추출    0개       79개        ODL
-리스트 감지    692       1,364       ODL (2x)
-단락 구분     924       5,026       ODL (5x)
-→ 품질: ODL 5승 / PyMuPDF 2승 / 무승부 5
-```
+> 스캔 PDF·수식의 OCR 옵션은 위 kordoc 안내 줄(`--ocr` · `--formula-ocr`)을 본다. 수식·복잡한 표의 정밀 인식이 따로 필요하고 GLM-OCR 이 이미 깔려 있으면 `km-glm-ocr.md` 를 쓸 수 있다(선택).
 
 ### Word 문서 (DOCX)
 
@@ -822,13 +632,12 @@ Step 5: Image Catalog 생성
 ### PDF 이미지 추출
 
 ```
-Step 1: marker 출력 스캔
-  Glob("km-temp/{name}/images/*") → 추출된 이미지 파일 목록
+Step 1: kordoc 출력 스캔
+  Glob("<kordoc -d 폴더>/images/{name}/*") → 추출된 이미지 파일 목록 (manifest.json 포함)
 
 Step 2: 이미지 ↔ 마크다운 위치 매핑
-  - 마크다운 내 ![](images/imgNNN.png) 패턴 검색
+  - 마크다운 내 ![image](images/{name}/image_NNN.png) 패턴 검색
   - 해당 이미지 참조의 위치(섹션/헤딩) 기록
-  - 페이지 번호 추정 (마크다운 내 페이지 마커 기반)
 
 Step 3: 유형 분류
   - Read(이미지 파일) → Claude Vision으로 유형 판별
@@ -836,8 +645,8 @@ Step 3: 유형 분류
   - 또는 파일명/주변 텍스트 기반 추정 (Vision 비용 절감)
 
 Step 4: Image Catalog 생성
-  - Source: pdf-p{N} (페이지 번호)
-  - Path: km-temp/{name}/images/{filename}
+  - Source: pdf
+  - Path: <kordoc -d 폴더>/images/{name}/{filename}
 ```
 
 ### 이미지 필터링 기준
@@ -1097,7 +906,7 @@ Read(file_path="{{VAULT_PATH}}/{path}")
 
 ## 스킬 참조
 
-- **km-glm-ocr.md**: GLM-OCR 로컬 OCR (테이블/수식/코드, PaddleOCR 대비 5.6x 빠름) ⭐ NEW
+- **km-glm-ocr.md**: GLM-OCR 로컬 OCR (선택 설치 — 테이블/수식/코드 정밀 인식)
 - **km-youtube-transcript.md**: YouTube 트랜스크립트 추출 + 분석
 - **km-social-media.md**: 소셜 미디어 전용 추출
 - **pdf.md**: PDF 상세 처리

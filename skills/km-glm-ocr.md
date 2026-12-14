@@ -31,39 +31,37 @@ description: Use when needing GLM-4V OCR 스킬. CogAgent 기반 시각적 문�
 
 ---
 
-## OCR Tier 위치
+## OCR 에서의 자리
 
 ```
-Tier 1: Claude Read Tool (직접 읽기)
-Tier 2: Marker (속도+구조 우위, Markdown 네이티브)
-Tier 3: GLM-OCR ← 이 스킬 (선택적 설치, 스캔/수식/테이블/복잡 문서 특화)
-Tier 4: Gemini Flash OCR (최종 폴백)
+기본: PDF = kordoc (쪽수·크기와 상관없이 — km-content-extraction "PDF 파일 — kordoc 하나")
+      이미지 = Claude Read (Vision)
+선택: GLM-OCR ← 이 스킬 (선택적 설치, 스캔/수식/테이블/복잡 문서 특화)
 ```
 
-> 배포용/로컬 모두 동일한 Tier 구조를 사용합니다.
+> 이 스킬은 기본 길이 아니다. 깔려 있지 않으면 건너뛰고 기본 길(kordoc → 실패 시 Read)만으로 돈다.
 
 ### 비교 테스트 실측 데이터
 
 > 2026-02-03, RTX 5060 Ti 16GB, PDF 3페이지 기준:
-> - **Marker**: 37.6초, Markdown 구조화 (테이블, 헤딩, 링크 보존)
 > - **GLM-OCR**: 55.6초 (18.5초/페이지), 평문 추출
 > - **PaddleOCR-VL**: 312.7초 (104초/페이지), 평문 추출
 > - GLM-OCR은 PaddleOCR-VL 대비 **5.6배 빠름**
 
-### GLM-OCR (Tier 3) 적용 조건
+### GLM-OCR 적용 조건
 
-Marker(Tier 2)가 실패하거나 부족한 경우 GLM-OCR로 폴백:
-1. **Marker 실패 시** (파싱 에러, 빈 결과 등)
-2. **수식이 포함된 문서** → `Formula Recognition:` 태스크 (Marker 미지원)
-3. **테이블이 복잡한 문서** → `Table Recognition:` 태스크 (Marker로 구조 깨질 때)
+kordoc 변환(PDF)이나 Read(이미지) 결과가 비거나 부족한 경우에만 GLM-OCR 를 쓴다:
+1. **kordoc 변환이 두 번(최신판 · 확인된 판) 다 실패하거나 결과가 빈 경우**
+2. **수식이 포함된 문서** → `Formula Recognition:` 태스크
+3. **테이블이 복잡한 문서** → `Table Recognition:` 태스크 (변환 md 의 표 구조가 깨질 때)
 4. **스캔/왜곡된 문서** (사진 촬영, 기울어진, 저품질 스캔)
 5. **코드 블록이 많은 문서** → GLM-OCR이 코드 인식에 강점
 
 ### 사용하지 않는 경우
 
-- Claude Read가 성공한 일반 PDF → Tier 1으로 충분
-- Marker가 성공한 경우 → Tier 2로 충분
-- GLM-OCR이 설치되지 않은 환경 → Tier 4 (Gemini Flash)로 폴백
+- kordoc 이 성공한 일반 PDF → 그 md 로 충분
+- Claude Read 가 성공한 이미지 → 그것으로 충분
+- GLM-OCR 가 설치되지 않은 환경 → 건너뜀 (기본 길 그대로)
 
 ---
 
@@ -121,8 +119,8 @@ test -f .venvs/glm-ocr/bin/python && echo AVAILABLE || echo NOT_AVAILABLE
 ```
 
 **결과별 분기:**
-- venv 존재 + transformers 5.0.1+ → GLM-OCR 사용 (Tier 3)
-- 그 외 → Tier 4 (Gemini Flash)로 폴백
+- venv 존재 + transformers 5.0.1+ → GLM-OCR 사용 가능
+- 그 외 → 건너뜀 (기본 길 — km-content-extraction "PDF 파일 — kordoc 하나")
 
 ---
 
@@ -243,21 +241,17 @@ curl -s http://localhost:8080/v1/chat/completions \
 ### PDF 처리 시
 
 ```
-Step 1: Claude Read 시도 (Tier 1)
-  → 성공? → 내용 처리 (종료)
-  → 실패? → Step 2
+Step 1: kordoc 변환 (기본 — km-content-extraction)
+  npx -y kordoc@latest "{PDF경로}" -d <outdir>
+  → 성공? → 변환 md 로 내용 처리 (종료)
+  → 실패·빈 결과, 또는 수식/테이블 등 정밀 인식 필요? → Step 2
 
-Step 2: Marker 실행 (Tier 2)
-  marker_single.exe "{PDF경로}" --output_format markdown --output_dir ./km-temp
-  → 성공? → 내용 처리 (종료)
-  → 실패? → Step 3
-
-Step 3: GLM-OCR 가용성 체크 (Tier 3)
+Step 2: GLM-OCR 가용성 체크 (선택)
   venv 존재 확인: .venvs/paddleocr-vl/Scripts/python.exe (또는 glm-ocr venv)
-  → 존재? → Step 4
-  → 미설치? → Step 5 (Gemini 폴백)
+  → 존재? → Step 3
+  → 미설치? → 기본 길의 «실패했을 때» 순서(km-content-extraction)로
 
-Step 4: GLM-OCR 실행
+Step 3: GLM-OCR 실행
   a) PDF → 이미지 변환 (페이지별, PyMuPDF)
   b) 각 이미지에 대해 태스크 실행:
      - 기본: "Text Recognition:"
@@ -265,23 +259,17 @@ Step 4: GLM-OCR 실행
      - 수식 감지 시: "Formula Recognition:" 추가
   c) 결과 Markdown으로 통합
   → 성공? → 내용 처리 (종료)
-  → 실패? → Step 5
-
-Step 5: Gemini Flash OCR (Tier 4 - 최종)
+  → 실패? → 기본 길의 «실패했을 때» 순서(km-content-extraction)로
 ```
 
 ### 이미지 처리 시
 
 ```
-Step 1: Claude Read (Vision) 시도 (Tier 1)
+Step 1: Claude Read (Vision) 시도
   → 성공? → 내용 처리 (종료)
-  → 실패? → Step 2
+  → 실패 또는 수식/테이블 등 특수 인식 필요? → Step 2
 
-Step 2: Marker 시도 (Tier 2)
-  → 성공? → 내용 처리 (종료)
-  → 실패 또는 수식/테이블 등 특수 인식 필요? → Step 3
-
-Step 3: GLM-OCR 호출 (Tier 3)
+Step 2: GLM-OCR 호출 (선택 — 깔려 있을 때만)
   - venv 존재 확인
   - 이미지 파일 그대로 입력
   - 적절한 태스크 프롬프트 선택
@@ -295,15 +283,15 @@ Step 3: GLM-OCR 호출 (Tier 3)
 ### 미설치 환경 (기본)
 
 ```
-Tier 1: Claude Read → Tier 2: Marker → Tier 3: Gemini Flash
-(기존 3-Tier, GLM-OCR 없이 정상 작동)
+PDF: kordoc → (실패 시) Read      이미지: Claude Read
+(GLM-OCR 없이 정상 작동)
 ```
 
 ### 설치 환경 (향상)
 
 ```
-Tier 1: Claude Read → Tier 2: Marker → Tier 3: GLM-OCR → Tier 4: Gemini Flash
-(Marker 실패 또는 수식/테이블 등 특수 인식 필요 시 GLM-OCR 활성화)
+PDF: kordoc → (실패·빈 결과 또는 수식/테이블 등 특수 인식 필요 시) GLM-OCR
+이미지: Claude Read → (특수 인식 필요 시) GLM-OCR
 ```
 
 > 배포용/로컬 동일 구조. GLM-OCR 미설치 시 자동 건너뜀.
@@ -332,11 +320,11 @@ rm -rf .venvs/glm-ocr
 
 | 에러 | 원인 | 대응 |
 |------|------|------|
-| venv 미존재 | 미설치 | Tier 4 (Gemini Flash)로 폴백 |
+| venv 미존재 | 미설치 | 건너뜀 (기본 길 그대로) |
 | `KeyError: 'glm_ocr'` | transformers 구버전 | `pip install git+https://...transformers.git` |
 | CUDA OOM | 이미지가 너무 큼 | 이미지 리사이즈 후 재시도 |
 | 빈 결과 반환 | 이미지 품질 문제 | max_new_tokens 증가 (8192) |
-| 느린 응답 | GPU 부하 또는 CPU 모드 | 타임아웃 설정 (60초) 후 Tier 4 폴백 |
+| 느린 응답 | GPU 부하 또는 CPU 모드 | 타임아웃 설정 (60초) 후 건너뜀 (기본 길 그대로) |
 
 ---
 
@@ -355,14 +343,14 @@ rm -rf .venvs/glm-ocr
 
 **속도 비교:**
 
-| 항목 | GLM-OCR | PaddleOCR-VL-1.5 | Marker |
-|------|---------|------------------|--------|
-| 3페이지 처리 시간 | **55.62초** | 312.7초 | 37.6초 |
-| 페이지당 평균 | 18.54초 | 104초 | 12.5초 |
-| 속도 비교 | 5.6x 빠름 (vs Paddle) | 기준 | 4.4x 빠름 |
-| 구조화 | 평문 | 평문 | Markdown |
+| 항목 | GLM-OCR | PaddleOCR-VL-1.5 |
+|------|---------|------------------|
+| 3페이지 처리 시간 | **55.62초** | 312.7초 |
+| 페이지당 평균 | 18.54초 | 104초 |
+| 속도 비교 | 5.6x 빠름 (vs Paddle) | 기준 |
+| 구조화 | 평문 | 평문 |
 
-> **권장 사용 시나리오**: Marker 실패 시 폴백, 스캔 문서, 수식, 코드 블록, 복잡한 테이블
+> **권장 사용 시나리오**: kordoc 변환 실패·빈 결과 시 보조, 스캔 문서, 수식, 코드 블록, 복잡한 테이블
 
 ### 스펙
 

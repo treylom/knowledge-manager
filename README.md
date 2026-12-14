@@ -69,11 +69,11 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 /km:knowledge-manager https://threads.net/@user/post/123
 /km:knowledge-manager https://youtube.com/watch?v=XXX
 ```
-받는 입력: 일반 웹 URL · YouTube · Threads/Instagram 포스트 · PDF · 한글(HWP·HWPX) 문서 · Word·Excel·PowerPoint 문서 · Notion 페이지 · 「vault 에 있는 것 종합해줘」. 한글 문서는 [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 변환을 거쳐 정리하고, 한국어 PDF·표가 복잡한 Excel/Word 문서도 기본 방법으로 잘 안 읽히면 kordoc 을 써요(아래 «한글 문서 변환 — kordoc»). 처음엔 상세 수준·연결 강도 등을 물어보지만, `/km:setup` 인터뷰에서 만든 프로필(`_meta/USER-PROFILE.md`)이 있으면 그 값을 기본으로 잡고 확인만 받아요. 저장 전에 **품질 점검(중복·모순·누락 자동 검사)** 을 통과해야 하고, 관련 노트 링크가 실제로 들어갔는지도 검사합니다.
+받는 입력: 일반 웹 URL · YouTube · Threads/Instagram 포스트 · PDF · 한글(HWP·HWPX) 문서 · Word·Excel·PowerPoint 문서 · Notion 페이지 · 「vault 에 있는 것 종합해줘」. 한글 문서와 PDF 는 [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 변환을 거쳐 정리하고(PDF 는 쪽수·크기와 상관없이 늘 · 따로 묻지 않아요), 표가 복잡한 Excel/Word 문서도 기본 방법으로 잘 안 읽히면 kordoc 을 써요(아래 «한글 문서 변환 — kordoc»). 처음엔 상세 수준·연결 강도 등을 물어보지만, `/km:setup` 인터뷰에서 만든 프로필(`_meta/USER-PROFILE.md`)이 있으면 그 값을 기본으로 잡고 확인만 받아요. 저장 전에 **품질 점검(중복·모순·누락 자동 검사)** 을 통과해야 하고, 관련 노트 링크가 실제로 들어갔는지도 검사합니다.
 
 **결과는 어디에**: vault 안. 내가 쓴 글(원저자 = 본인)은 `Mine/` 아래, 남의 자료는 `Library/` 아래(예: 웹·YouTube 정리 → `Library/Zettelkasten/<주제>/`, 논문 → `Library/Papers/`). 끝나면 「처리 결과 보고」에 노트별 경로가 표로 나오고, 세션 기록이 `_km-log.md` 에 한 줄 남아요.
 
-**자주 하는 실수**: 큰 PDF 를 바로 넣으면 「Prompt is too long」이 떠요. 그땐 터미널에서 PDF → Markdown 변환기 `marker_single` 로 페이지를 나눠 바꾼 뒤 넣으세요. 처음 한 번은 `pip install marker-pdf` 로 깔아요. 예: `marker_single "파일.pdf" --page_range "0-19" --output_format markdown --output_dir ./km-temp`(첫 페이지가 0). 결과는 `./km-temp/<파일명>/<파일명>.md` 에 생기고, 그 파일을 `/km:knowledge-manager ./km-temp/<파일명>/<파일명>.md` 처럼 넣으면 노트가 돼요. 페이지 범위는 도구가 정해 주지 않으니 직접 정해요. 경로에 한글이 있어 PDF 읽기가 실패할 때나 글자가 안 뽑힐 때도 같은 방법을 써요.
+**자주 하는 실수**: PDF 를 미리 다른 도구로 바꿔서 넣는 것. 그럴 필요가 없어요 — PDF 를 그대로 넣으면 km 이 쪽수·크기와 상관없이 kordoc 으로 Markdown 으로 바꾼 뒤 정리해요(바꿀지 말지 묻지 않아요). kordoc 은 `npx` 로 실행하니 Node.js 가 깔려 있어야 해요. 변환이 실패하면 km 이 그 사실을 알리고 PDF 를 직접 읽어 이어 가요.
 
 ## `/km:setup` — 처음 설정 (= `/km:knowledge-manager-setup`)
 
@@ -204,7 +204,7 @@ Your-Vault/
 
 ## 한글 문서 변환 — kordoc
 
-km 은 한글(HWP·HWPX) 문서를 Markdown 으로 바꿀 때, 그리고 한국어 PDF·표가 복잡한 Excel/Word 문서가 기본 방법으로 잘 안 읽힐 때 **[kordoc](https://github.com/chrisryugj/kordoc)** 을 써요. km 저장소에는 kordoc 코드를 복사하거나 고쳐 넣지 않았어요. 변환할 때마다 원본 패키지([npm `kordoc`](https://www.npmjs.com/package/kordoc))의 최신판을 확인해 그대로 실행해요(`npx -y kordoc@latest` · 새 판이 나왔을 때만 내려받아요).
+km 은 한글(HWP·HWPX) 문서와 PDF 를 Markdown 으로 바꿀 때(PDF 는 쪽수·크기와 상관없이 늘), 그리고 표가 복잡한 Excel/Word 문서가 기본 방법으로 잘 안 읽힐 때 **[kordoc](https://github.com/chrisryugj/kordoc)** 을 써요. km 저장소에는 kordoc 코드를 복사하거나 고쳐 넣지 않았어요. 변환할 때마다 원본 패키지([npm `kordoc`](https://www.npmjs.com/package/kordoc))의 최신판을 확인해 그대로 실행해요(`npx -y kordoc@latest` · 새 판이 나왔을 때만 내려받아요).
 
 - 만든 사람: 딴짓하는 류주임 — Threads [@chris_gomdori](https://www.threads.com/@chris_gomdori) · GitHub [@chrisryugj](https://github.com/chrisryugj)
 - 원본 저장소: [github.com/chrisryugj/kordoc](https://github.com/chrisryugj/kordoc) · 라이선스 MIT
@@ -296,11 +296,11 @@ Once built, `/km:search` adds body and section candidates (`[fts]` lines). One-l
 /km:knowledge-manager https://threads.net/@user/post/123
 /km:knowledge-manager https://youtube.com/watch?v=XXX
 ```
-Accepted input: ordinary web URLs · YouTube · Threads/Instagram posts · PDF · Korean word-processor (HWP, HWPX) files · Word, Excel, and PowerPoint documents · Notion pages · "synthesize what's already in my vault". HWP/HWPX files are converted to Markdown with [kordoc](https://github.com/chrisryugj/kordoc) first; Korean PDFs and Excel/Word files with complex tables also go through kordoc when the default reader can't handle them well (see "Korean Document Conversion — kordoc" below). The first time, it asks about detail level and how strongly to link; once the `/km:setup` interview has produced a profile (`_meta/USER-PROFILE.md`), those answers become defaults and you only confirm. Before saving, the draft must pass a **quality check** (automatic detection of duplicates, contradictions, and gaps) and a check that links to related notes were actually written in.
+Accepted input: ordinary web URLs · YouTube · Threads/Instagram posts · PDF · Korean word-processor (HWP, HWPX) files · Word, Excel, and PowerPoint documents · Notion pages · "synthesize what's already in my vault". HWP/HWPX files and PDFs are converted to Markdown with [kordoc](https://github.com/chrisryugj/kordoc) first (PDFs always, whatever the page count or file size, without asking); Excel/Word files with complex tables also go through kordoc when the default reader can't handle them well (see "Korean Document Conversion — kordoc" below). The first time, it asks about detail level and how strongly to link; once the `/km:setup` interview has produced a profile (`_meta/USER-PROFILE.md`), those answers become defaults and you only confirm. Before saving, the draft must pass a **quality check** (automatic detection of duplicates, contradictions, and gaps) and a check that links to related notes were actually written in.
 
 **Where the result goes**: Into your vault. Material you authored yourself goes under `Mine/`; everything else under `Library/` (for example, web and YouTube notes → `Library/Zettelkasten/<topic>/`, papers → `Library/Papers/`). When it finishes, a "processing report" lists every note with its path, and one line is appended to `_km-log.md`.
 
-**Common mistake**: Feeding in a large PDF directly, which fails with "Prompt is too long". Convert it in page ranges first with `marker_single`, a PDF-to-Markdown converter you run in a terminal (install it once with `pip install marker-pdf`) — e.g. `marker_single "file.pdf" --page_range "0-19" --output_format markdown --output_dir ./km-temp` (pages are numbered from 0). The result lands at `./km-temp/<filename>/<filename>.md`; then pass that file to `/km:knowledge-manager`. The tool won't pick a page range for you — you choose it. Use the same route when a non-ASCII file path makes reading fail or text extraction comes back empty.
+**Common mistake**: Converting a PDF with another tool before feeding it in. You don't need to — pass the PDF as it is, and km converts it to Markdown with kordoc whatever the page count or file size, then builds the note (it doesn't ask whether to convert). kordoc runs through `npx`, so Node.js must be installed. If the conversion fails, km tells you and carries on by reading the PDF directly.
 
 ## `/km:setup` — First-Time Setup (= `/km:knowledge-manager-setup`)
 
@@ -431,7 +431,7 @@ Your-Vault/
 
 ## Korean Document Conversion — kordoc
 
-km uses **[kordoc](https://github.com/chrisryugj/kordoc)** to turn Korean word-processor files (HWP, HWPX) into Markdown, and also for Korean PDFs and Excel/Word files with complex tables when the default reader can't handle them well. The km repository does not copy or modify kordoc's code. Each conversion runs the latest version of the original package ([npm `kordoc`](https://www.npmjs.com/package/kordoc)) as-is (`npx -y kordoc@latest` — npx downloads it only when a newer version is out).
+km uses **[kordoc](https://github.com/chrisryugj/kordoc)** to turn Korean word-processor files (HWP, HWPX) and PDFs into Markdown (PDFs always, whatever the page count or file size), and also for Excel/Word files with complex tables when the default reader can't handle them well. The km repository does not copy or modify kordoc's code. Each conversion runs the latest version of the original package ([npm `kordoc`](https://www.npmjs.com/package/kordoc)) as-is (`npx -y kordoc@latest` — npx downloads it only when a newer version is out).
 
 - Author: 딴짓하는 류주임 — Threads [@chris_gomdori](https://www.threads.com/@chris_gomdori) · GitHub [@chrisryugj](https://github.com/chrisryugj)
 - Original repository: [github.com/chrisryugj/kordoc](https://github.com/chrisryugj/kordoc) · MIT License

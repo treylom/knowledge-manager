@@ -701,7 +701,7 @@ Step 3.5: 이미지 저장 및 임베딩 (이미지 추출 활성 시)
   - 웹 이미지 다운로드:
     Bash: curl -sLo "{{VAULT_PATH}}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}" "{url}"
   - PDF 이미지 복사:
-    Bash: cp km-temp/{name}/images/{file} "{{VAULT_PATH}}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}"
+    Bash: cp "<kordoc -d 폴더>/images/{name}/{file}" "{{VAULT_PATH}}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}"
   - 다운로드 실패(403/404) 시 Playwright 스크린샷 폴백:
     mcp__playwright__browser_take_screenshot({ ref: "{element-ref}", filename: "{path}" })
   - 노트 콘텐츠에 임베드 구문 삽입 (본문 흐름 배치):
@@ -1010,7 +1010,7 @@ Write(file_path="{{VAULT_PATH}}\\{{RESEARCH_ROOT}}\\note.md", content="...")
 ### 예시 1: PDF → Obsidian + Notion
 
 ```
-1. marker_single로 PDF → Markdown 변환 (토큰 절감!)
+1. kordoc 으로 PDF → Markdown 변환 (`npx -y kordoc@latest "파일.pdf" -d <outdir>`)
 2. Markdown 파일 읽기 및 분석
 3. zettelkasten-note로 Obsidian 노트 생성
 4. notion-knowledge-capture로 Notion 페이지 생성

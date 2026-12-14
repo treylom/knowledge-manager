@@ -159,14 +159,14 @@ Notion API는 파일 업로드를 지원하지 않으므로, 로컬 전용 이�
 5. Image Catalog 생성 → Lead에게 보고
 ```
 
-### B. PDF (marker 출력)
+### B. PDF (kordoc 출력)
 
 ```
-1. marker_single 실행 후 km-temp/{name}/images/ 자동 생성
-2. images/ 폴더 스캔: Glob("km-temp/{name}/images/*")
+1. kordoc 변환(`npx -y kordoc@latest "파일.pdf" -d <outdir>`) 때 그림이 있으면 <outdir>/images/{name}/ 가 함께 생긴다(manifest.json 포함)
+2. images/ 폴더 스캔: Glob("<outdir>/images/{name}/*")
 3. 마크다운 내 이미지 참조와 매핑:
-   - ![](images/img001.png) → km-temp/{name}/images/img001.png
-4. 각 이미지의 마크다운 위치(섹션/페이지) 기록
+   - ![image](images/{name}/image_001.png) → <outdir>/images/{name}/image_001.png
+4. 각 이미지의 마크다운 위치(섹션) 기록
 5. Image Catalog 생성
 ```
 
@@ -286,7 +286,7 @@ mkdir -p /path/to/your/vault/Resources/images/{topic-folder}/
 curl -sLo "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-{desc}.{ext}" "{url}"
 
 # 3. PDF 이미지 복사
-cp km-temp/{name}/images/{file} "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-{desc}.{ext}"
+cp "<kordoc -d 폴더>/images/{name}/{file}" "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-{desc}.{ext}"
 
 # 4. 다운로드 실패 시 Playwright 스크린샷 폴백
 mcp__playwright__browser_take_screenshot({
@@ -357,7 +357,7 @@ STEP 5 (노트 생성) 중:
 | # | Type | Source | URL/Path | Context | Alt-text Hint | Placement |
 |---|------|--------|----------|---------|---------------|-----------|
 | 1 | chart | web | https://... | "Figure 1: Revenue" | Revenue growth chart | After 데이터 section |
-| 2 | diagram | pdf-p5 | km-temp/doc/images/005.png | "Architecture" | System architecture | In 아키텍처 note |
+| 2 | diagram | pdf | <kordoc -d 폴더>/images/doc/image_005.png | "Architecture" | System architecture | In 아키텍처 note |
 | 3 | screenshot | web | https://... | "UI Preview" | Dashboard interface | After UI section |
 ```
 

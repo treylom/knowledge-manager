@@ -39,10 +39,9 @@ grep -rlF --include='*.md' -e 'source: "<source 값>"' -e 'source: <source 값>'
 ## 3. 원본 읽기
 
 - `.md` `.markdown` `.txt` → Read 로 끝까지(길면 offset·limit 으로 나눠 읽는다).
-- `.pdf` → 먼저 크기를 본다(`wc -c < "<원본>"`).
-  - 5MB 미만 → Read 로 직접 읽는다. 20쪽이 넘으면 pages 로 20쪽씩 나눠 끝까지.
-  - Read 가 실패했거나 5MB 이상 → `command -v marker_single` 이 있을 때만
-    `marker_single "<원본>" --output_format markdown --output_dir "${TMPDIR:-/tmp}/km-bulk-<번호>"` 로 바꾼 뒤 나온 `.md` 를 Read.
+- `.pdf` → 쪽수·크기와 상관없이 kordoc 으로 바꾼다:
+  `npx -y kordoc@latest "<원본>" -d "${TMPDIR:-/tmp}/km-bulk-<번호>"` → 나온 `.md` 를 Read(길면 offset·limit 으로 나눠 읽는다).
+  - 변환이 실패하면(오류로 끝나거나 md 가 없거나 비면) Read 로 PDF 를 직접 읽는다. 20쪽이 넘으면 pages 로 20쪽씩 나눠 끝까지.
   - 둘 다 안 되면 영수증 `fail`(까닭 «PDF 를 읽지 못함»).
 - 꺼낸 글자가 공백을 빼고 50자가 안 되면 `fail`(까닭 «본문 없음»).
 - 원본은 고치지도 옮기지도 지우지도 않는다.
