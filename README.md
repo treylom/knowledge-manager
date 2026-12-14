@@ -31,7 +31,6 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 | `/km:tofugraph` | 검색 엔진(GraphRAG)을 설치·점검·수리해요 | `/km:tofugraph` |
 | `/km:km-update` | 플러그인을 최신으로 받고 vault 설정을 다시 입혀요 | `/km:km-update` |
 | `/km:tiro` | 티로 회의 기록(요약·전사)을 vault 로 가져와요 — 지금 한 번 · 기간·노트 선택 · 시간마다 자동(AI 토큰 소모 없음, 가이드 `docs/tiro-import.md`) | `/km:tiro setup` |
-| `/km:knowledge-manager-at` | 위 정리 작업을 에이전트 9명이 나눠서 해요(tmux 필요) | `/km:knowledge-manager-at https://youtube.com/watch?v=XXX` |
 
 ## `/km:search` — vault 검색
 
@@ -74,6 +73,8 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 **결과는 어디에**: vault 안. 내가 쓴 글(원저자 = 본인)은 `Mine/` 아래, 남의 자료는 `Library/` 아래(예: 웹·YouTube 정리 → `Library/Zettelkasten/<주제>/`, 논문 → `Library/Papers/`). 끝나면 「처리 결과 보고」에 노트별 경로가 표로 나오고, 세션 기록이 `_km-log.md` 에 한 줄 남아요.
 
 **자주 하는 실수**: PDF 를 미리 다른 도구로 바꿔서 넣는 것. 그럴 필요가 없어요 — PDF 를 그대로 넣으면 km 이 쪽수·크기와 상관없이 kordoc 으로 Markdown 으로 바꾼 뒤 정리해요(바꿀지 말지 묻지 않아요). kordoc 은 `npx` 로 실행하니 Node.js 가 깔려 있어야 해요. 변환이 실패하면 km 이 그 사실을 알리고 PDF 를 직접 읽어 이어 가요.
+
+**에이전트 도구**: `knowledge-manager` 에이전트는 `tools:` 줄 없이 배포돼요 — 세션이 가진 도구를 그대로 물려받아요. 좁히고 싶으면 설치된 플러그인의 에이전트 파일에 `tools:` 줄을 적으세요. 플러그인을 업데이트하면 에이전트 파일이 새 버전으로 바뀌니, 업데이트한 뒤 다시 적어야 해요.
 
 ## `/km:setup` — 처음 설정 (= `/km:knowledge-manager-setup`)
 
@@ -167,22 +168,6 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 
 **자주 하는 실수**: 플러그인 파일을 손으로 고쳐 둔 채 실행하면 「Uncommitted changes detected」로 멈춰요. 변경을 stash 하거나 커밋한 뒤 다시 치세요. vault 경로를 **바꾸려는** 거면 이 명령이 아니라 `/km:setup` 재실행이에요.
 
-## `/km:knowledge-manager-at` — 에이전트 팀으로 정리
-
-**언제 쓰나**: `/km:knowledge-manager` 와 같은 일을 더 큰 자료·더 많은 교차 검증으로 하고 싶을 때. Category Lead·RALPH·DA 등 9명이 병렬로 나눠 해요.
-
-**치는 법**
-```
-/km:knowledge-manager-at https://youtube.com/watch?v=XXX
-```
-입력 유형·질문·저장 규칙은 `/km:knowledge-manager` 와 같아요. 다만 **tmux 와 `.team-os/` 하네스가 있는 프로젝트**에서만 팀이 뜹니다.
-
-**결과는 어디에**: 노트는 `/km:knowledge-manager` 와 같은 자리(`Mine/`·`Library/`). 팀 작업 기록은 프로젝트의 `.team-os/artifacts/TEAM_PLAN.md`·`TEAM_PROGRESS.md`·`TEAM_FINDINGS.md`.
-
-**자주 하는 실수**: tmux 없는 환경에서 치기. 그땐 「Agent Teams 는 tmux 가 필요합니다」 안내가 나오니 `/km:knowledge-manager` 를 쓰세요.
-
-**에이전트 도구**: 에이전트 두 개(`knowledge-manager` · `knowledge-manager-at`)는 `tools:` 줄 없이 배포돼요 — 세션이 가진 도구를 그대로 물려받아요. 좁히고 싶으면 설치된 플러그인의 에이전트 파일에 `tools:` 줄을 적으세요. 플러그인을 업데이트하면 에이전트 파일이 새 버전으로 바뀌니, 업데이트한 뒤 다시 적어야 해요.
-
 ## 저장 방식
 
 Obsidian 을 쓰면 vault 안에, 안 쓰면 `/km:setup` 에서 정한 로컬 폴더(`km-notes/`)에 Obsidian 호환 Markdown 으로 저장돼요. 뼈대는 같아요.
@@ -258,7 +243,6 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 | `/km:tofugraph` | Installs, checks, and repairs the GraphRAG search engine | `/km:tofugraph` |
 | `/km:km-update` | Pulls the latest plugin version and re-applies your vault settings | `/km:km-update` |
 | `/km:tiro` | Imports Tiro meeting records (summary + transcript) into your vault — now, by date range / picked notes, or on a schedule with no LLM calls (guide in Korean: `docs/tiro-import.md`) | `/km:tiro setup` |
-| `/km:knowledge-manager-at` | The same note-making job, split across a team of 9 agents (needs tmux) | `/km:knowledge-manager-at https://youtube.com/watch?v=XXX` |
 
 ## `/km:search` — Search Your Vault
 
@@ -301,6 +285,8 @@ Accepted input: ordinary web URLs · YouTube · Threads/Instagram posts · PDF �
 **Where the result goes**: Into your vault. Material you authored yourself goes under `Mine/`; everything else under `Library/` (for example, web and YouTube notes → `Library/Zettelkasten/<topic>/`, papers → `Library/Papers/`). When it finishes, a "processing report" lists every note with its path, and one line is appended to `_km-log.md`.
 
 **Common mistake**: Converting a PDF with another tool before feeding it in. You don't need to — pass the PDF as it is, and km converts it to Markdown with kordoc whatever the page count or file size, then builds the note (it doesn't ask whether to convert). kordoc runs through `npx`, so Node.js must be installed. If the conversion fails, km tells you and carries on by reading the PDF directly.
+
+**Agent tools**: The `knowledge-manager` agent ships without a `tools:` line — it inherits the tools your session has. To narrow them, add a `tools:` line to the agent file in your own install. Updating the plugin replaces the agent file with the new version, so add the line again after each update.
 
 ## `/km:setup` — First-Time Setup (= `/km:knowledge-manager-setup`)
 
@@ -393,22 +379,6 @@ It runs `bash scripts/km-update.sh`, which ① unlocks the protected config file
 **Where the result goes**: The plugin folder itself is updated, and the vault path from `km-config.json` is re-applied to the skill files.
 
 **Common mistake**: Running it while plugin files you edited by hand are still uncommitted — it stops with "Uncommitted changes detected". Stash or commit first, then re-run. If what you want is to **change** the vault path, re-run `/km:setup` instead.
-
-## `/km:knowledge-manager-at` — Note-Making with an Agent Team
-
-**When to use it**: For the same job as `/km:knowledge-manager` on bigger material, or when you want more cross-checking. Nine agents (Category Lead, RALPH, DA, and others) split the work in parallel.
-
-**How to type it**
-```
-/km:knowledge-manager-at https://youtube.com/watch?v=XXX
-```
-Input types, questions, and save rules are identical to `/km:knowledge-manager`. The team only starts in a project that has **tmux and the `.team-os/` harness**.
-
-**Where the result goes**: Notes land in the same places as `/km:knowledge-manager` (`Mine/`, `Library/`). The team's working records go to `.team-os/artifacts/TEAM_PLAN.md`, `TEAM_PROGRESS.md`, and `TEAM_FINDINGS.md` in your project.
-
-**Common mistake**: Running it without tmux. You'll see "Agent Teams requires tmux" — use `/km:knowledge-manager` instead.
-
-**Agent tools**: The two agents (`knowledge-manager` and `knowledge-manager-at`) ship without a `tools:` line — they inherit the tools your session has. To narrow them, add a `tools:` line to the agent file in your own install. Updating the plugin replaces the agent files with the new version, so add the line again after each update.
 
 ## How Notes Are Stored
 

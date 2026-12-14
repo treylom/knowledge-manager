@@ -378,4 +378,3 @@ STEP 5 (노트 생성) 중:
 
 - **km-content-extraction.md**: 소스별 추출 방법 (2F. Image Extraction Pipeline)
 - **km-export-formats.md**: Obsidian/Notion 이미지 임베딩 (5A/5B)
-- **knowledge-manager-at.md**: Phase 5.25 이미지 저장 워크플로우

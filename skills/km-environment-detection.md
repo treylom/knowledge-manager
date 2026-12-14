@@ -69,7 +69,7 @@ registry.yaml 존재 AND spawn-prompts < 3개
 
 둘 다 없음
   → Team OS: 비활성
-  → 기본 모드로 진행 (Main 단독 또는 병렬 Task 서브에이전트)
+  → 기본 모드로 진행 (Main 단독)
 ```
 
 #### Agent Office 대시보드 통합
@@ -114,32 +114,6 @@ Bash("curl -s http://localhost:3747/api/status 2>/dev/null") → JSON 응답 여
 | **Spawn Prompts** | {✅ N개 / ❌ 없음} |
 | **공유 아티팩트** | {✅ N개 / ❌ 없음} |
 | **Team OS 상태** | {활성화 / 부분 활성화 / 비활성} |
-```
-
----
-
-### 0.05 실행 환경 감지 (병렬 모드 결정)
-
-Knowledge Manager의 병렬화 모드는 실행 환경에 따라 자동 결정됩니다.
-`/knowledge-manager` 는 이 표와 무관하게 단일 에이전트 순차 처리입니다(팀 없음) — 병렬화는 `/knowledge-manager-at` 에서만 씁니다.
-
-| 환경 | 병렬화 모드 | 판별 방법 |
-|------|-----------|----------|
-| **터미널 CLI** (interactive) | Agent Teams (Teammate 인스턴스) | `/knowledge-manager-at` 으로 부른 경우만 (`/knowledge-manager` = 단일 순차) |
-| **VS Code / SDK** | 병렬 Task 서브에이전트 | Task 내부에서 호출된 경우 |
-
-> **IMPORTANT**: Task 도구의 `team_name` 파라미터는 Agent Teams를 활성화하지 **않습니다**.
-> VS Code에서는 Team OS가 활성화되어 있어도 Agent Teams 대신 병렬 Task 서브에이전트를 사용합니다.
-
-#### 결과 출력 형식
-
-```markdown
-### 실행 환경
-| 항목 | 감지 결과 |
-|------|----------|
-| **환경** | {VS Code / 터미널 CLI} |
-| **병렬 모드** | {병렬 Task 서브에이전트 / Agent Teams} |
-| **Team OS** | {활성화 / 비활성} |
 ```
 
 ---
@@ -694,144 +668,6 @@ claude mcp list
 
 ---
 ```
-
----
-
-## Phase 5: 병렬 검색 활성화 (환경별 자동 분기)
-
-> **검증 결과 (2026-02-06)**: 병렬 검색은 환경에 따라 두 가지 모드로 동작합니다.
-
-### 5.1 병렬 검색이란?
-
-Knowledge Manager의 검색 Phase(Phase 2)에서 **여러 검색 작업을 동시에 실행**하여 속도를 2x 이상 향상시킵니다.
-환경에 따라 서로 다른 병렬화 메커니즘이 자동으로 선택됩니다.
-
-### 5.2 환경별 병렬화 모드 (자동 감지)
-
-| 환경 | 병렬화 모드 | 메커니즘 | 검증 상태 |
-|------|-----------|---------|----------|
-| **VS Code / SDK** | 병렬 Task 서브에이전트 | Task 도구 병렬 호출 (읽기 전용) | ✅ 검증됨 (2026-02-06) |
-| **터미널 CLI** (`claude` interactive) | Agent Teams | Teammate 생성 + Mailbox 통신 | ✅ 검증됨 (2026-02-06) |
-
-#### 환경 감지 로직
-
-```
-Phase 0에서 감지:
-1. 실행 환경 확인 (VS Code extension vs 터미널 CLI)
-2. 터미널 CLI + interactive 모드 → Agent Teams 사용 가능
-3. VS Code / SDK / Task 내부 → 병렬 Task 서브에이전트 사용
-```
-
-> **IMPORTANT**: Task 도구의 `team_name` 파라미터는 Agent Teams를 활성화하지 **않습니다**.
-> `team_name`은 메타데이터 라벨일 뿐이며, 실제 Teammate 인스턴스를 생성하지 않습니다 (2026-02-06 파일시스템 모니터링으로 검증).
-
-### 5.3 모드 A: 병렬 Task 서브에이전트 (VS Code / SDK — 기본)
-
-이 모드가 대부분의 사용자 환경에서 **기본 실행 모드**입니다.
-
-#### 동작 방식 (GraphRAG 근사 패턴)
-
-```
-Main Agent (Coordinator + Generator)
-    │
-    ├── Task 1 @graph-navigator (Explore, sonnet[1m])
-    │   → wikilink 체인 2-hop 추적 → 관계 그래프 반환
-    │
-    ├── Task 2 @retrieval-specialist (Explore, sonnet[1m])
-    │   → 키워드+태그+폴더 넓은 검색 → 고립 노트 발견
-    │
-    └── Task 3 @deep-reader (Explore, sonnet[1m]/opus[1m]) — Complex만
-        → Hub 노트 실제 읽기 → 요약 + 간극 분석
-
-    → 모든 Task를 하나의 메시지에서 병렬 호출
-    → Main이 Graph ∩ Retrieval 교차 검증 → 노트 생성
-```
-
-> **핵심**: 단순 검색 병렬이 아닌 **Graph + Retrieval + Reading** 역할 분리.
-> Neo4j 없이 wikilink 체인 추적으로 그래프 탐색을 근사합니다.
-
-#### 핵심 규칙
-
-- Task 서브에이전트는 **읽기(Explore) 전용** — 쓰기 작업 위임 금지
-- 모든 파일 생성/수정은 **Main이 직접 실행** (Bug-2025-12-12-2056 방지)
-- 순차 대비 약 **2x 속도 향상** (실측: 순차 355-391초 → 병렬 161-183초)
-
-#### 사용자 알림 (Phase 0에서 표시)
-
-```markdown
----
-
-### 검색 모드: 병렬 Task 서브에이전트
-
-| 항목 | 설명 |
-|------|------|
-| **모드** | 병렬 Task 서브에이전트 (Sonnet 1M, 필요 시 Opus 1M) |
-| **효과** | 검색 속도 ~2x, 컨텍스트 격리 |
-| **환경** | VS Code / SDK |
-
-> 터미널 CLI에서는 Agent Teams 모드가 자동 활성화됩니다.
-
----
-```
-
-### 5.4 모드 B: Agent Teams (터미널 CLI 전용)
-
-**터미널 CLI** (`claude` interactive 모드)에서만 사용 가능한 고급 병렬화입니다.
-
-#### 동작 방식 (GraphRAG 근사 패턴)
-
-```
-Main Agent (Coordinator + Generator)
-    │
-    ├── @graph-navigator (Teammate)
-    │   → wikilink 체인 2-hop 추적 → 관계 그래프
-    │   → Mailbox로 결과 전달
-    │
-    ├── @retrieval-specialist (Teammate)
-    │   → 키워드+태그 넓은 검색 → 고립 노트 발견
-    │   → Mailbox로 결과 전달
-    │
-    └── @deep-reader (Teammate, Complex)
-        → Hub 노트 실제 읽기 → 요약 + 간극 분석
-        → Mailbox로 결과 전달
-
-Main은 Shift+↑/↓로 Teammate 전환 가능
-Teammate는 독립 인스턴스 (쓰기도 안전)
-```
-
-#### Agent Teams 설정
-
-`settings.local.json`의 `env` 섹션:
-```json
-{
-  "env": {
-    "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
-  }
-}
-```
-
-> 이 설정은 **터미널 CLI에서만 효과**가 있습니다.
-> VS Code에서는 이 설정이 있어도 Agent Teams가 동작하지 않습니다.
-
-#### 제한사항
-
-```
-- 터미널 CLI interactive 모드 전용 (VS Code, SDK 미지원)
-- Research Preview (실험 기능)
-- 세션 복원(/resume) 시 Teammate 소실
-- Windows Terminal: split-pane 미지원 (in-process 모드)
-- 1 세션 = 1 팀만 가능
-- "Agent Teams 끄기"로 순차 모드 복귀 가능
-```
-
-### 5.5 검색 전략 자동 선택 (병렬화 반영)
-
-| 사용 가능한 도구 | 순차 모드 | 병렬 모드 (Task / Agent Teams) |
-|-----------------|----------|-------------------------------|
-| obsidian CLI | Backlinks → Search | Backlinks ∥ Search |
-| obsidian MCP만 | Wikilink → Keyword | Wikilink ∥ Keyword |
-| + chroma | Wikilink → Keyword → Vector | Wikilink ∥ Keyword ∥ Vector |
-| + neo4j | 모두 순차 | 4축 동시 검색 |
 
 ---
 

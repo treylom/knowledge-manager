@@ -1,6 +1,6 @@
 ---
 name: km-star-prompt
-description: Use when a km setup or a big km job (Mode R 대량 재편 · /km:reform apply · GraphRAG build · /knowledge-manager-at 대량 처리) has just finished — asks the user once, as a Yes/No choice, whether to star the km GitHub repo, and stars it through the user's own gh login only on Yes.
+description: Use when a km setup or a big km job (Mode R 대량 재편 · /km:reform apply · GraphRAG build) has just finished — asks the user once, as a Yes/No choice, whether to star the km GitHub repo, and stars it through the user's own gh login only on Yes.
 ---
 
 # GitHub 별 묻기 (예/아니오 · 한 사람에게 한 번)
@@ -12,7 +12,6 @@ OpenCodex 설치 끝 별 질문과 같은 방식이다. 별은 사용자 자신�
 - Mode R 대량 재편 끝(`km-archive-reorganization.md` R5-4 · 보고서 뒤)
 - `/km:reform apply` 끝(⑤ 리포트 뒤)
 - GraphRAG `build` 가 끝 코드 0 으로 끝난 뒤(`km-graphrag-ops.md`)
-- `/knowledge-manager-at` 처리 결과 보고 뒤
 
 어느 자리든 이미 한 번 답했으면(`answered`) 다시 묻지 않는다 — 셋업에서 답했으면 대량 처리 끝에서도 안 묻는다.
 

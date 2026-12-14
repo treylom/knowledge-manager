@@ -122,7 +122,6 @@ knowledge-manager/
 | `/knowledge-manager-setup` | Runs the setup wizard. Generates `km-config.json`, detects Obsidian CLI, then calls `scripts/configure-vault-paths.sh` to substitute all placeholders and lock the files with `skip-worktree`. |
 | `/km-update` | Unlocks placeholder files, restores pristine placeholder form, `git pull`, re-substitutes, re-locks. Safe replacement for raw `git pull`. |
 | `/knowledge-manager` | Main knowledge-management agent (content ingestion, summarization, note creation). |
-| `/knowledge-manager-at` | Agent-team variant (parallel Category Lead + RALPH + DA). |
 
 ---
 

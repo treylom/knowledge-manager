@@ -1,5 +1,12 @@
 # Changelog
 
+## 다음 판 (초안 · 위 PDF 초안과 같은 판 · 번호와 날짜는 릴리스 때 정함) — 팀 명령 `/km:knowledge-manager-at` 을 뺌
+- 뺀 것: 명령 `commands/knowledge-manager-at.md`(1.8.24 기준 1,221줄)와 에이전트 `agents/knowledge-manager-at.md`(157줄). 노트 정리는 `/km:knowledge-manager`(단일 에이전트 · 순차) 하나로 합니다. 폴더째 넣기는 `/km:bulk` 그대로입니다.
+- 함께 고친 안내: README 한·영(명령 표의 줄 · «에이전트 팀으로 정리» 절 — «에이전트 도구» 문단은 `/km:knowledge-manager` 절로 옮김) · `CLAUDE.md` 명령 표 · `/km:knowledge-manager`(설명 줄의 «Agent Teams 미지원 환경용» · -at 안내 3줄) · `/km:reform`·`/km:interview` 각 1줄 · 에이전트 `knowledge-manager`(«-at 전용» 절과 -at 를 가리키는 3줄) · `km-workflow`(«병렬 검색 오케스트레이션» 절 · «워크플로우 (Agent Teams)» 절) · `km-environment-detection`(0.05 «병렬 모드 결정» · Phase 5 «병렬 검색 활성화») · `km-star-prompt`(별 묻는 자리 한 곳) · `km-image-pipeline`(참조 1줄).
+- 까닭: 위 절들은 문서 스스로 «`/knowledge-manager-at` 의 설계 메모» · «병렬화는 `/knowledge-manager-at` 에서만» 이라고 적어 둔 곳입니다. 명령이 없어지면 가리킬 곳이 없습니다.
+- 그대로 둔 것: 지난 변경 기록의 -at 문장 · `docs/plans/` 지난 설계 기록 · `scripts/tests/test_agent_frontmatter.py`(단일 에이전트가 팀을 꾸리지 않는다는 검사 — 그대로 통과) · `km-batch-python`·`km-archive-reorganization` 의 «Agent Teams worktree 버그» 설명(이 명령을 가리키지 않음).
+- 화면 글이 바뀌는 곳: 명령 목록에 보이는 `/km:knowledge-manager` 설명이 «지식 관리 에이전트 - 단일 에이전트 순차 처리»가 됩니다(끝의 «(Agent Teams 미지원 환경용)» 빠짐). 명령 목록에서 `/km:knowledge-manager-at` 줄이 사라집니다.
+
 ## 다음 판 (초안 · 번호와 날짜는 릴리스 때 정함) — PDF 는 쪽수·크기와 상관없이 kordoc 하나로
 - 무엇이 바뀌었나: `/km:knowledge-manager` 에 PDF 를 넣으면 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc)(`npx -y kordoc@latest <파일> -d <폴더>`)으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 정리합니다. «대용량 PDF입니까? marker_single 로 변환해서 처리하시겠습니까?» 질문(STEP 1.5 · -at 은 STEP 1.5B)을 없앴고, PDF 를 `Read` 로 바로 읽던 길(«작은 PDF = Read»)도 뺐습니다. `/km:bulk` 일꾼도 PDF 를 같은 방법으로 읽습니다.
 - 뺀 것: PDF 차례(Read → opendataloader-pdf → marker_single → GLM-OCR → Gemini OCR)와 `marker_single` 설치·사용 안내 전부(명령 2 · 에이전트 2 · 스킬 8 · Codex 스킬 사본 2 · README 한·영). 1.8.5 기록의 `marker_single` 문장은 지난 기록이라 그대로 둡니다.

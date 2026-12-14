@@ -1,12 +1,11 @@
 ---
-description: 지식 관리 에이전트 - 단일 에이전트 순차 처리 (Agent Teams 미지원 환경용)
+description: 지식 관리 에이전트 - 단일 에이전트 순차 처리
 allowedTools: Read, Write, Bash, Glob, Grep, mcp__obsidian__*, mcp__notion__*, mcp__playwright__*, mcp__hyperbrowser__*, WebFetch, AskUserQuestion
 ---
 
 # Knowledge Manager 호출 (단일 에이전트)
 
 > **이 명령어는 단일 에이전트가 모든 작업을 순차적으로 직접 수행합니다.**
-> Agent Teams 풀스케일 버전: `/knowledge-manager-at` (tmux + .team-os 필요)
 > 에이전트 정의: `agents/knowledge-manager.md` 참조 (프로젝트 설치에서는 `.claude/agents/knowledge-manager.md` — install-to-project.sh 가 복사)
 > **⚡ km 파이프라인**: `km-pipeline.md` — Linting + Filed Back + Q&A 오버레이
 > `/km:bulk` 의 파일마다 노트 쓰기는 이 문서가 아니라 전용 일꾼 `bulk-worker`(`agents/bulk-worker.md`)가 한다 — 목차 노트 만들기·등록과 기록 파일은 bulk 본 세션(`commands/bulk.md` §3)이 한다.
@@ -26,7 +25,7 @@ Main (Opus 1M, 단일 세션) — 7-Layer Fusion
  └── Phase 6: OUTPUTS + FILED BACK — 산출 + Wiki 에 되돌려 넣기 [NEW]
 ```
 
-**어디서든 동작** (tmux 없어도, Agent Teams 없어도, VS Code/SDK에서도).
+**어디서든 동작** (tmux 없어도, VS Code/SDK에서도).
 
 ---
 
@@ -235,7 +234,6 @@ AskUserQuestion({
 })
 ```
 
-> 단일 에이전트 버전에서는 RALPH/DA 관련 질문이 없습니다 (미사용).
 
 ### 이미지 추출 판별 (키워드 감지 시에만 활성화)
 
@@ -247,7 +245,6 @@ AskUserQuestion({
 | (키워드 없음) | **false** | 기본값 — 텍스트만 추출 |
 
 > **이미지 추출은 사용자가 관련 키워드를 명시할 때만 활성화됩니다.**
-> `/knowledge-manager-at`은 항상 자동 추출합니다.
 > 참조 스킬: `km-image-pipeline.md`
 
 ---

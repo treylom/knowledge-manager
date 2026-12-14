@@ -114,7 +114,7 @@ ${SECD}
 
 ${SECE}
 
-(D3 F 스킬 역할 맵 근거 — setup → knowledge-manager(-at) → tofugraph → search → reform, 각 행에 「언제·왜」 1행)
+(D3 F 스킬 역할 맵 근거 — setup → knowledge-manager → tofugraph → search → reform, 각 행에 「언제·왜」 1행)
 
 ${SECF}
 
