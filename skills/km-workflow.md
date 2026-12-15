@@ -22,7 +22,7 @@
 ## 워크플로우 개요
 
 ```
-Phase 0: 환경 감지 (→ km-environment-detection.md) ⭐ NEW
+Phase 0: 환경 감지 (→ km-environment-detection.md)
     ↓
 Phase 1: 입력 소스 감지
     ↓
@@ -47,7 +47,7 @@ Phase 6: 검증 및 보고 [Main 통합 검증]
 
 ---
 
-## Phase 0: 환경 감지 ⭐ NEW
+## Phase 0: 환경 감지
 
 **상세 내용**: `km-environment-detection.md` 참조
 
@@ -108,7 +108,7 @@ User input analysis:
 │
 ├─ "Notion:" prefix 또는 Notion URL → Notion Import
 │
-├─ 종합 키워드 (NEW!)
+├─ 종합 키워드
 │   - "종합해줘", "인사이트", "synthesize"
 │   - 주제 키워드 + "정리", "분석", "트렌드"
 │   → Vault Synthesis (기존 노트 종합)
@@ -296,7 +296,7 @@ Phase 1.5에서 수집한 사용자 선호도에 따라 분석 수행
 - 10개 이상 노트 생성 가능
 - MOC + 노트 간 교차 링크
 
-#### ④ 3-tier 계층적 분할 (권장) ⭐ NEW
+#### ④ 3-tier 계층적 분할 (권장)
 
 **구조:**
 ```
@@ -528,7 +528,7 @@ Write 도구
 
 ---
 
-## Phase 5.5: 연결 강화 ⭐ NEW
+## Phase 5.5: 연결 강화
 
 **CRITICAL**: 노트 생성 후 반드시 연결 강화 실행
 
@@ -687,7 +687,7 @@ Write 도구
 
 이 워크플로우는 다음 스킬들과 연동됩니다:
 
-- **km-environment-detection.md**: 환경 감지 + RAG 최적화 (Phase 0) ⭐ NEW
+- **km-environment-detection.md**: 환경 감지 + RAG 최적화 (Phase 0)
 - **km-social-media.md**: 소셜 미디어 스크래핑 (Phase 1, 2)
 - **km-content-extraction.md**: 콘텐츠 추출 상세 (Phase 2)
 - **km-export-formats.md**: 출력 형식 상세 (Phase 5)

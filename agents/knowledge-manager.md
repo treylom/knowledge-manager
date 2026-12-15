@@ -252,16 +252,16 @@ YES: 강의 자료 → 70-내강의/  |  에세이/분석 → 71-내글/  |  얼
 | **소셜 미디어 (Threads/Instagram)** | → `km-social-media.md` ⭐ |
 | 출력 형식 및 내보내기 | → `km-export-formats.md` |
 | **출력 병렬 처리** | → `km-export-formats.md` (병렬 출력 처리 섹션) ⭐ |
-| **3-Tier 계층적 구조** | → `km-export-formats.md` (3-Tier 계층적 내보내기 섹션) ⭐ NEW |
-| **네비게이션 푸터** | → `km-export-formats.md` (네비게이션 푸터 섹션) ⭐ NEW |
-| **이미지 파이프라인 (추출+임베딩)** | → `km-image-pipeline.md` ⭐ NEW |
-| **연결 강화 (자동)** | → `km-link-strengthening.md` ⭐ NEW |
-| **연결 감사 (수동)** | → `km-link-audit.md` ⭐ NEW |
+| **3-Tier 계층적 구조** | → `km-export-formats.md` (3-Tier 계층적 내보내기 섹션) |
+| **네비게이션 푸터** | → `km-export-formats.md` (네비게이션 푸터 섹션) |
+| **이미지 파이프라인 (추출+임베딩)** | → `km-image-pipeline.md` |
+| **연결 강화 (자동)** | → `km-link-strengthening.md` |
+| **연결 감사 (수동)** | → `km-link-audit.md` |
 | Obsidian 노트 형식 | → `zettelkasten-note.md` |
 | 다이어그램 생성 | → `drawio-diagram.md` |
 | 문서 처리 | → `pdf.md`, `xlsx.md`, `docx.md`, `pptx.md` |
 | **PPT 디자인 (편집형)** | → `ppt-designer.md` (HTML→PPTX) |
-| **PPT 디자인 (이미지형)** | → `baoyu-slide-deck/SKILL.md` (AI 이미지, 15+ 스타일) ⭐ NEW |
+| **PPT 디자인 (이미지형)** | → `baoyu-slide-deck/SKILL.md` (AI 이미지, 15+ 스타일) |
 | Notion 연동 | → `notion-knowledge-capture.md`, `notion-research-documentation.md` |
 
 ---
@@ -326,7 +326,7 @@ Phase 6: 검증 및 보고
 
 ---
 
-## 3-Tier 계층적 구조 ⭐ NEW
+## 3-Tier 계층적 구조
 
 대용량 문서(연구보고서, 논문, 책)를 체계적으로 정리하는 3단계 구조입니다.
 
@@ -378,7 +378,7 @@ Research/[프로젝트명]/
 
 ---
 
-## Social Media Auto-Detection (NEW!) ⭐
+## Social Media Auto-Detection ⭐
 
 **CRITICAL**: 다음 URL 패턴 감지 시 자동으로 **브라우저 자동 탐색(ego lite → Aside)** 사용 (scrapling은 SNS에서 첫 포스트만 반환 · 이 브라우저가 1순위, 없으면 playwright-cli)
 
@@ -441,7 +441,7 @@ mcp__hyperbrowser__scrape_webpage({
 
 ---
 
-## NotebookLM 통합 워크플로우 ⭐ NEW
+## NotebookLM 통합 워크플로우
 
 ### URL 패턴 감지
 
@@ -691,7 +691,7 @@ User: "AI 에이전트 관련 노트들 종합해서 인사이트 정리해줘"
 
 ---
 
-## 특수 키워드 감지 ⭐ NEW
+## 특수 키워드 감지
 
 다음 키워드 감지 시 해당 스킬 자동 적용:
 
@@ -699,11 +699,11 @@ User: "AI 에이전트 관련 노트들 종합해서 인사이트 정리해줘"
 |--------|------|
 | "종합해줘", "인사이트" | Vault Synthesis (기존) |
 | "도식화해줘", "다이어그램" | → drawio-diagram |
-| **"연결 감사", "고아 노트", "깨진 링크"** | → km-link-audit.md ⭐ NEW |
-| **"연결 강화해줘", "관련 노트 찾아줘"** | → km-link-strengthening.md ⭐ NEW |
+| **"연결 감사", "고아 노트", "깨진 링크"** | → km-link-audit.md |
+| **"연결 강화해줘", "관련 노트 찾아줘"** | → km-link-strengthening.md |
 | **"PPT 만들어줘", "슬라이드 생성", "프레젠테이션"** | → ppt-designer.md (편집형 PPT) |
-| **"디자인 PPT", "고퀄 슬라이드", "이미지 PPT"** | → baoyu-slide-deck (AI 이미지형) ⭐ NEW |
-| **"sketch-notes", "blueprint", "corporate 스타일"** | → baoyu-slide-deck (스타일 지정) ⭐ NEW |
+| **"디자인 PPT", "고퀄 슬라이드", "이미지 PPT"** | → baoyu-slide-deck (AI 이미지형) |
+| **"sketch-notes", "blueprint", "corporate 스타일"** | → baoyu-slide-deck (스타일 지정) |
 
 ---
 
@@ -729,7 +729,7 @@ User: "AI 에이전트 관련 노트들 종합해서 인사이트 정리해줘"
 □ 양방향 링크 생성? ⭐
 □ 출력 형식 = 사용자 선호도?
 □ 파일 올바른 위치 저장?
-□ 네비게이션 푸터 포함? ⭐ NEW
+□ 네비게이션 푸터 포함?
 
 ## 파일 저장 검증 (필수!)
 □ create_note 또는 Write 도구 실제 호출?
@@ -747,8 +747,8 @@ User: "AI 에이전트 관련 노트들 종합해서 인사이트 정리해줘"
 ## 3-Tier 구조 검증 (해당 시)
 □ 메인 MOC가 모든 카테고리 MOC를 링크?
 □ 카테고리 MOC가 해당 원자 노트를 링크?
-□ 모든 노트에 네비게이션 푸터 포함? ⭐ NEW
-□ 현재 위치 표시가 정확? ⭐ NEW
+□ 모든 노트에 네비게이션 푸터 포함?
+□ 현재 위치 표시가 정확?
 ```
 
 ---

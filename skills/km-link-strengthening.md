@@ -85,7 +85,7 @@ description: Use when needing Knowledge Manager 링크 강화 스킬. Obsidian v
 
 ## Phase 2: 관련 노트 탐색
 
-### 2.0 Wikilink 역추적 (최우선) ⭐ NEW
+### 2.0 Wikilink 역추적 (최우선)
 
 **CRITICAL**: 키워드 검색 전에 먼저 wikilink 기반 관계를 확인합니다.
 이미 인간이 큐레이션한 관계(wikilink)가 가장 높은 신뢰도를 가집니다.
@@ -144,7 +144,7 @@ Tier 3: Grep 폴백
 4. 관련성 점수 계산
 ```
 
-### 2.1-B 적응형 검색 (환경 감지 결과에 따라) ⭐ NEW
+### 2.1-B 적응형 검색 (환경 감지 결과에 따라)
 
 환경 감지(km-environment-detection.md)에서 판정된 모드에 따라 추가 검색을 수행:
 

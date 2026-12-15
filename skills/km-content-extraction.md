@@ -592,9 +592,7 @@ Step 4: 중간 형식으로 변환
 > image_extraction = false일 때만 스킵합니다.
 > 참조 스킬: → `km-image-pipeline.md`
 >
-> **모드별 동작 차이:**
-> - **AT 모드**: content-extractor가 Image Catalog 테이블 생성 → Lead가 Phase 5.25에서 소비
-> - **단일 에이전트 / 모바일**: Image Catalog 불필요. 추출 정보를 메모리(변수)에 보관 → Phase 5에서 직접 저장
+> 같은 에이전트가 추출과 저장을 모두 하므로 Image Catalog 파일은 만들지 않는다. 추출 정보를 메모리(변수)에 보관 → Phase 5에서 직접 저장
 
 ### 웹 이미지 추출
 
@@ -691,7 +689,7 @@ image_extraction = "auto" 시 추가 제한 적용:
 
 ---
 
-## 2E. Vault 지식 종합 (NEW!)
+## 2E. Vault 지식 종합
 
 기존 Obsidian 노트들을 종합하여 새로운 인사이트 노트 생성
 

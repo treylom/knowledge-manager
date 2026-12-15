@@ -308,7 +308,6 @@ mcp__playwright__browser_take_screenshot({
 
 ## 단일 에이전트 인라인 모드 (Single-Agent / Mobile)
 
-> AT 모드에서는 content-extractor가 Image Catalog를 생성하고 Lead가 Phase 5.25에서 소비합니다.
 > 단일 에이전트 / 모바일에서는 같은 에이전트가 추출과 저장을 모두 수행하므로,
 > Image Catalog 파일이 불필요합니다. 메모리 내 리스트로 처리합니다.
 
