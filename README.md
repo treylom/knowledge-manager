@@ -68,7 +68,7 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 /km:knowledge-manager https://threads.net/@user/post/123
 /km:knowledge-manager https://youtube.com/watch?v=XXX
 ```
-받는 입력: 일반 웹 URL · YouTube · Threads/Instagram 포스트 · PDF · 한글(HWP·HWPX) 문서 · Word·Excel·PowerPoint 문서 · Notion 페이지 · 「vault 에 있는 것 종합해줘」. 한글 문서와 PDF 는 [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 변환을 거쳐 정리하고(PDF 는 쪽수·크기와 상관없이 늘 · 따로 묻지 않아요), 표가 복잡한 Excel/Word 문서도 기본 방법으로 잘 안 읽히면 kordoc 을 써요(아래 «한글 문서 변환 — kordoc»). 처음엔 상세 수준·연결 강도 등을 물어보지만, `/km:setup` 인터뷰에서 만든 프로필(`_meta/USER-PROFILE.md`)이 있으면 그 값을 기본으로 잡고 확인만 받아요. 저장 전에 **품질 점검(중복·모순·누락 자동 검사)** 을 통과해야 하고, 관련 노트 링크가 실제로 들어갔는지도 검사합니다.
+받는 입력: 일반 웹 URL · YouTube · Threads/Instagram 포스트 · PDF · 한글(HWP·HWPX) 문서 · Word·Excel·PowerPoint 문서 · Notion 페이지 · 「vault 에 있는 것 종합해줘」. 한글 문서와 PDF 는 [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 변환을 거쳐 정리하고(PDF 는 쪽수·크기와 상관없이 늘 · 따로 묻지 않아요), 표가 복잡한 Excel/Word 문서도 기본 방법으로 잘 안 읽히면 kordoc 을 써요(아래 «한글 문서 변환 — kordoc»). 웹 페이지와 SNS 글은 깔려 있는 브라우저(Aside → ego lite)를 km 이 알아서 골라 열어요. 둘 다 없으면 Claude Code 내장 computer-use(맥에서 켜 둔 경우 · 화면에 떠 있는 페이지를 보기만 해요)나 기본 읽기(WebFetch)로 읽어요 — 브라우저 도구를 따로 설치하라고 하지 않아요. 처음엔 상세 수준·연결 강도 등을 물어보지만, `/km:setup` 인터뷰에서 만든 프로필(`_meta/USER-PROFILE.md`)이 있으면 그 값을 기본으로 잡고 확인만 받아요. 저장 전에 **품질 점검(중복·모순·누락 자동 검사)** 을 통과해야 하고, 관련 노트 링크가 실제로 들어갔는지도 검사합니다.
 
 **결과는 어디에**: vault 안. 내가 쓴 글(원저자 = 본인)은 `Mine/` 아래, 남의 자료는 `Library/` 아래(예: 웹·YouTube 정리 → `Library/Zettelkasten/<주제>/`, 논문 → `Library/Papers/`). 끝나면 「처리 결과 보고」에 노트별 경로가 표로 나오고, 세션 기록이 `_km-log.md` 에 한 줄 남아요.
 
@@ -84,7 +84,7 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 ```
 /km:setup
 ```
-순서대로 물어봐요: ① Obsidian 을 쓰는지 → ② vault 경로(안 쓰면 로컬 폴더 지정) → ③ 도구 설치(Playwright 는 필수, Obsidian·Notion 연결은 선택) → ④ **프로필 인터뷰** 6가지(무슨 일을 어떻게 하는지 — 옵션 클릭이 아니라 대화로) → ⑤ 설정 파일 `km-config.json` 생성 → ⑥ vault 현관 문서 3종(`000-START-HERE/` 의 START-HERE · VAULT-STRUCTURE · MOC-Map) 생성.
+순서대로 물어봐요: ① Obsidian 을 쓰는지 → ② vault 경로(안 쓰면 로컬 폴더 지정) → ③ 도구 연결(Obsidian·Notion 연결은 선택 · 브라우저 도구는 따로 설치하지 않아요) → ④ **프로필 인터뷰** 6가지(무슨 일을 어떻게 하는지 — 옵션 클릭이 아니라 대화로) → ⑤ 설정 파일 `km-config.json` 생성 → ⑥ vault 현관 문서 3종(`000-START-HERE/` 의 START-HERE · VAULT-STRUCTURE · MOC-Map) 생성.
 
 **결과는 어디에**: 프로젝트 폴더에 `km-config.json`, vault 안에 `_meta/USER-PROFILE.md` 와 `000-START-HERE/` 문서 3개.
 
@@ -182,7 +182,7 @@ Your-Vault/
 
 ## 문제 해결
 
-- **도구 연결 확인**: `claude mcp list` 로 playwright·obsidian 서버가 보이는지 확인. Antigravity 는 Agent 패널 → ⋯ → MCP Servers 에서 Refresh.
+- **도구 연결 확인**: `claude mcp list` 로 obsidian 서버가 보이는지 확인. Antigravity 는 Agent 패널 → ⋯ → MCP Servers 에서 Refresh.
 - **설정 파일 위치**: 플러그인 설정은 프로젝트의 `km-config.json` 이 기준 파일. MCP 등록은 Claude Code CLI = `~/.claude.json`(user 스코프) · Claude Desktop = `%APPDATA%\Claude\claude_desktop_config.json` · Antigravity = `~/.gemini/antigravity/mcp_config.json`.
 - **검색이 자꾸 텍스트 검색으로 떨어질 때**: `/km:tofugraph` 로 진단. GraphRAG 서버 주소는 `km-config.json` 의 `linking.semantic_adapter.endpoint`(기본 `http://127.0.0.1:8400`).
 - **링크 가중치·MOC 게이트**: `km-config.json` 의 `linking.scheme`(`"v2"` 기본) · `linking.mocGate`(`"auto"` 기본 / `"confirm"` = 후보 1개 확인). 예시는 `km-config.example.json`.
@@ -281,7 +281,7 @@ Once built, `/km:search` adds body and section candidates (`[fts]` lines). One-l
 /km:knowledge-manager https://threads.net/@user/post/123
 /km:knowledge-manager https://youtube.com/watch?v=XXX
 ```
-Accepted input: ordinary web URLs · YouTube · Threads/Instagram posts · PDF · Korean word-processor (HWP, HWPX) files · Word, Excel, and PowerPoint documents · Notion pages · "synthesize what's already in my vault". HWP/HWPX files and PDFs are converted to Markdown with [kordoc](https://github.com/chrisryugj/kordoc) first (PDFs always, whatever the page count or file size, without asking); Excel/Word files with complex tables also go through kordoc when the default reader can't handle them well (see "Korean Document Conversion — kordoc" below). The first time, it asks about detail level and how strongly to link; once the `/km:setup` interview has produced a profile (`_meta/USER-PROFILE.md`), those answers become defaults and you only confirm. Before saving, the draft must pass a **quality check** (automatic detection of duplicates, contradictions, and gaps) and a check that links to related notes were actually written in.
+Accepted input: ordinary web URLs · YouTube · Threads/Instagram posts · PDF · Korean word-processor (HWP, HWPX) files · Word, Excel, and PowerPoint documents · Notion pages · "synthesize what's already in my vault". HWP/HWPX files and PDFs are converted to Markdown with [kordoc](https://github.com/chrisryugj/kordoc) first (PDFs always, whatever the page count or file size, without asking); Excel/Word files with complex tables also go through kordoc when the default reader can't handle them well (see "Korean Document Conversion — kordoc" below). Web pages and social posts are opened with whichever browser is installed (Aside → ego lite) — km picks it by itself. With neither, it reads through Claude Code's built-in computer-use (on a Mac where you turned it on; it only looks at a page already on screen) or a plain fetch (WebFetch); it never asks you to install a browser tool. The first time, it asks about detail level and how strongly to link; once the `/km:setup` interview has produced a profile (`_meta/USER-PROFILE.md`), those answers become defaults and you only confirm. Before saving, the draft must pass a **quality check** (automatic detection of duplicates, contradictions, and gaps) and a check that links to related notes were actually written in.
 
 **Where the result goes**: Into your vault. Material you authored yourself goes under `Mine/`; everything else under `Library/` (for example, web and YouTube notes → `Library/Zettelkasten/<topic>/`, papers → `Library/Papers/`). When it finishes, a "processing report" lists every note with its path, and one line is appended to `_km-log.md`.
 
@@ -297,7 +297,7 @@ Accepted input: ordinary web URLs · YouTube · Threads/Instagram posts · PDF �
 ```
 /km:setup
 ```
-It asks, in order: ① whether you use Obsidian → ② your vault path (or a local folder if you don't) → ③ tool installation (Playwright is required; Obsidian and Notion connections are optional) → ④ a **profile interview** of six questions about how you work (a conversation, not multiple-choice) → ⑤ generation of the config file `km-config.json` → ⑥ three "front door" documents for the vault (`000-START-HERE/`: START-HERE · VAULT-STRUCTURE · MOC-Map).
+It asks, in order: ① whether you use Obsidian → ② your vault path (or a local folder if you don't) → ③ tool connections (Obsidian and Notion are optional; no browser tool is installed) → ④ a **profile interview** of six questions about how you work (a conversation, not multiple-choice) → ⑤ generation of the config file `km-config.json` → ⑥ three "front door" documents for the vault (`000-START-HERE/`: START-HERE · VAULT-STRUCTURE · MOC-Map).
 
 **Where the result goes**: `km-config.json` in your project folder; `_meta/USER-PROFILE.md` and the three `000-START-HERE/` documents in your vault.
 
@@ -395,7 +395,7 @@ Your-Vault/
 
 ## Troubleshooting
 
-- **Check tool connections**: `claude mcp list` should show the playwright and obsidian servers. In Antigravity: Agent panel → ⋯ → MCP Servers → Refresh.
+- **Check tool connections**: `claude mcp list` should show the obsidian server. In Antigravity: Agent panel → ⋯ → MCP Servers → Refresh.
 - **Where the config files live**: Plugin settings are in `km-config.json` in your project — that's the reference file. MCP registrations: Claude Code CLI = `~/.claude.json` (user scope) · Claude Desktop = `%APPDATA%\Claude\claude_desktop_config.json` · Antigravity = `~/.gemini/antigravity/mcp_config.json`.
 - **Search keeps falling back to text search**: Run `/km:tofugraph` for a diagnosis. The GraphRAG server address is `linking.semantic_adapter.endpoint` in `km-config.json` (default `http://127.0.0.1:8400`).
 - **Link weights and the MOC gate**: In `km-config.json`, `linking.scheme` (`"v2"` by default) and `linking.mocGate` (`"auto"` by default; `"confirm"` proposes one candidate and asks). See `km-config.example.json` for examples.

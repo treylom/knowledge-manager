@@ -38,7 +38,7 @@ jobs:
           KM_TEST_REQUIRE_SHELLS: bash zsh
           KM_TEST_REQUIRE_SEAL: "1"
           KM_TEST_MANIFEST_SEAL: ${{ vars.KM_TEST_MANIFEST_SEAL }}
-      - name: browser auto-detect contract (ego lite → Aside → fallback)
+      - name: browser auto-detect contract (Aside → ego lite → fallback)
         run: python3 -I -B scripts/tests/test_km_browser_detect.py
       - name: note fragment boundary (2,500-char budget keeps a link that ends one char before it)
         run: python3 -I -B scripts/tests/test_km_note_fragment_boundary.py

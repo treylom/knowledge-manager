@@ -1,46 +1,32 @@
 ---
 name: km-social-media
-description: Use when scraping social media content. Detects social media URLs and extracts content through the auto-detected browser (ego lite → Aside), falling back to playwright-cli, with scroll-based reply loading.
+description: Use when scraping social media content. Detects social media URLs and extracts content through the auto-detected browser (Aside → ego lite), with scroll-based reply loading.
 ---
 
 # 소셜 미디어 콘텐츠 스크래핑 스킬
 
-> Knowledge Manager 파이프라인의 소셜 미디어 URL 자동 감지 및 브라우저 자동 탐색(ego lite → Aside → playwright-cli) 기반 콘텐츠 추출 스킬
+> Knowledge Manager 파이프라인의 소셜 미디어 URL 자동 감지 및 브라우저 자동 탐색(Aside → ego lite) 기반 콘텐츠 추출 스킬
 
 ---
 
 ## MANDATORY ACTIONS
 
-Run the following tools in order when a social media URL is detected.
+Run the following when a social media URL is detected.
 
 ### Tool Priority (CRITICAL)
 
-> Threads/Instagram use login walls and dynamic loading — scrapling returns only the first post.
-> 1st: browser auto-detect (ego lite → Aside · `scripts/km_browser_detect.py` — see km-browser-abstraction). 2nd (no detected browser): Playwright CLI below.
+> Threads/Instagram use login walls and dynamic loading — a static fetch (WebFetch) does not return the post body.
+> Open them with browser auto-detect (Aside → ego lite · `scripts/km_browser_detect.py` — see km-browser-abstraction).
 
 ```
-# 1. (when browser auto-detect finds no ego lite / Aside) Use Playwright CLI (Bash. Scrolls to load replies)
-Run: playwright-cli open "[URL]"       # Open browser and navigate
-Run: sleep 3                           # Wait for dynamic content
-Run: playwright-cli snapshot           # Create accessibility snapshot
-# Check the snapshot: Read(".playwright-cli/page-*.yml")
-# If replies are truncated:
-Run: playwright-cli press End          # Scroll to bottom
-Run: sleep 2
-Run: playwright-cli snapshot           # Add more content
-Run: playwright-cli close              # Close browser
-
-# 2. Scrapling is optional (not bundled with the plugin) — use only if installed separately and CLI fails (may return first post only)
-# scripts/scrapling-crawl.py 는 이 플러그인에 포함되지 않음 — 따로 설치한 경우에만. 없으면 이 단계는 건너뛴다(브라우저 자동 탐색·playwright-cli 는 위에서 이미 시도함)
-Run: python3 scripts/scrapling-crawl.py fetch "[URL]" --mode dynamic --output markdown
-Run: python3 scripts/scrapling-crawl.py fetch "[URL]" --mode stealth --output markdown
+# 1. Run the «브라우저 자동 탐색» block (km-browser-abstraction / commands/knowledge-manager.md) → provider · bin
+# 2. provider=aside → one exec prompt that also loads the replies:
+Run: "<bin>" exec "[URL] 포스트를 열고, 답글이 더 나오지 않을 때까지 아래로 내린 뒤 본문과 답글 전부를 요약 없이 그대로 돌려줘. 작성자·날짜·이미지 설명 포함."
+# 3. provider=ego → open with the taskSpace("km read") block; for scrolling read `"<bin>" skill` first and use only the APIs it lists
+# 4. provider=fallback (no Aside / ego lite) → do not invent the post. Tell the user a real browser is needed
+#    (installing Aside or ego lite is enough) and offer to work from text they paste.
+#    If Claude Code's built-in computer-use is on and the post is already open on screen, reading the visible part is allowed (view only).
 ```
-
-### Playwright MCP — Do Not Use for SNS
-
-For social media: browser auto-detect (ego lite → Aside) first, then `playwright-cli` (Bash) — never Playwright MCP. See km-content-extraction for non-SNS sources.
-MCP is unstable with SNS dynamic loading and scroll control.
-
 
 ## 수집 결과 완결성 확인
 

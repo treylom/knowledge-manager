@@ -210,7 +210,7 @@ def extract_links(messages):
 
 ### C. 선택적 링크 리서치
 
-추출된 URL을 WebFetch/Playwright로 크롤링하여 내용 분석:
+추출된 URL을 브라우저 자동 탐색(Aside → ego lite) 또는 WebFetch 로 열어 내용 분석:
 
 ```
 links = extract_links(messages)
@@ -289,7 +289,7 @@ STEP B: 콘텐츠 분석
   메시지 분류, 핵심 주제 추출, 링크 수집
   ↓
 STEP C: (선택) 링크 리서치
-  추출된 URL → WebFetch/Playwright → 내용 분석
+  추출된 URL → 브라우저 자동 탐색/WebFetch → 내용 분석
   ↓
 STEP D: Obsidian 저장
   정리된 노트 생성 (km-export-formats.md 형식)

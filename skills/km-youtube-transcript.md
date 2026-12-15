@@ -153,63 +153,16 @@ def get_video_metadata(video_id):
 
 ### 2순위: 브라우저 자동 탐색 (🚨 yt-dlp 실패/미설치 시)
 
-> **CRITICAL**: WebFetch는 YouTube 접근 불가. yt-dlp 실패 시 반드시 브라우저 자동 탐색(ego lite → Aside) 또는 Playwright CLI 사용!
-> 자동 탐색 블록은 `skills/km-browser-abstraction.md` 참조 — 열린 페이지에서 제목, 채널, 업로드일, 조회수, 챕터 등 파싱. 열 수 없으면 아래 Playwright CLI 폴백.
+> **CRITICAL**: WebFetch는 YouTube 접근 불가. yt-dlp 실패 시 브라우저 자동 탐색(Aside → ego lite)으로 연다.
+> 자동 탐색 블록은 `skills/km-browser-abstraction.md` 참조 — 열린 페이지에서 아래 정보를 읽는다.
 
-### 선택: Scrapling (플러그인 미포함 · 따로 설치한 경우에만 2순위 앞에서 먼저 시도)
+- `provider=aside` → `"<bin>" exec "https://www.youtube.com/watch?v={video_id} 를 열고 설명란을 펼친 뒤 제목·채널·업로드일·영상 길이·조회수·챕터 목록(시각 포함)을 그대로 돌려줘."`
+- `provider=ego` → `taskSpace("km read")` 블록으로 열어 같은 정보를 읽는다(설명란 펼치기 등 조작은 `"<bin>" skill` 안내의 API 만).
+- `provider=fallback` → 브라우저가 없다. 내장 computer-use 가 켜져 있고 그 영상 페이지가 화면에 떠 있으면 보이는 범위만 읽고, 아니면 아래 «메타데이터 수집 실패 시»로.
 
-```bash
-# Step 1: Scrapling으로 YouTube 페이지 크롤링 (빠름)
-# scripts/scrapling-crawl.py 는 이 플러그인에 포함되지 않음 — 별도 준비, 없으면 브라우저 자동 탐색(ego lite → Aside), 그다음 playwright-cli
-python3 scripts/scrapling-crawl.py fetch "https://www.youtube.com/watch?v={video_id}" --mode dynamic --output markdown
-```
-
-> Scrapling 출력에서 제목, 채널, 업로드일, 조회수, 챕터 등 파싱.
-> Scrapling 실패 시 위 자동 탐색 브라우저, 그다음 아래 Playwright CLI 폴백:
-
-### 3순위: Playwright CLI (자동 탐색 브라우저 없음·실패 시)
-
-```bash
-# Step 1: YouTube 페이지 열기
-playwright-cli open "https://www.youtube.com/watch?v={video_id}"
-
-# Step 2: 접근성 스냅샷으로 메타데이터 추출
-playwright-cli snapshot
-```
-
-스냅샷에서 추출할 정보:
-- **제목**: `<h1>` 또는 페이지 타이틀에서 추출
-- **채널명**: 채널 링크 텍스트
-- **업로드일**: info-strings 영역
-- **영상 길이**: 시크바 버튼 텍스트 (예: "0:00 / 23:11")
-- **조회수**: view-count 텍스트
-- **좋아요**: like 버튼 aria-label
-
-추가로 description 확장 후 **챕터 정보** 추출:
-
-```bash
-# Step 3: 설명 영역 펼치기 (챕터 확인)
-playwright-cli click "#expand"
-
-# Step 4: 다시 스냅샷으로 챕터 목록 추출
-playwright-cli snapshot
-
-# Step 5: 브라우저 종료
-playwright-cli close
-```
+읽을 정보: **제목** · **채널명** · **업로드일** · **영상 길이** · **조회수** · **좋아요** · 설명란의 **챕터 목록**.
 
 **챕터 정보가 있으면 타임라인 테이블의 타임스탬프로 사용 (자막 추정 대신 정확한 시간).**
-
-### 4순위: Playwright MCP (CLI 실패 시 폴백)
-
-```tool-call
-mcp__playwright__browser_navigate({ url: "https://www.youtube.com/watch?v={video_id}" })
-mcp__playwright__browser_snapshot()
-# 설명 펼치기
-mcp__playwright__browser_click({ element: "설명 더보기 버튼", ref: "expand" })
-mcp__playwright__browser_snapshot()
-mcp__playwright__browser_close()
-```
 
 ### 메타데이터 수집 실패 시
 
@@ -340,10 +293,7 @@ STEP A: 트랜스크립트 추출
   ↓
 STEP B: 영상 메타데이터 + 챕터 수집 (🚨 CRITICAL — 정확성 보장!)
   1순위: yt-dlp --dump-json
-  2순위: 브라우저 자동 탐색 (ego lite → Aside) (⭐)
-  3순위: playwright-cli open → snapshot (폴백)
-  (선택: scrapling-crawl.py --mode dynamic — 플러그인 미포함 · 따로 설치한 경우에만 2순위 앞에서)
-  4순위: Playwright MCP (CLI 실패 시)
+  2순위: 브라우저 자동 탐색 (Aside → ego lite) (⭐)
   → 제목, 채널, 업로드일, 길이, 조회수, 챕터 목록
   → 챕터가 있으면 STEP C 타임라인의 타임스탬프로 사용!
   ↓

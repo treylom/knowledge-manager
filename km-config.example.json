@@ -55,23 +55,10 @@
 
   "browser": {
     "provider": "auto",
-    "_provider_help": "브라우저가 필요할 때 = 자동 탐색(1.8.6 부터): ego lite → Aside → Playwright. 따로 고를 필요 없음. hyperbrowser·antigravity 만 이름을 적어 지정.",
+    "_provider_help": "브라우저가 필요할 때 = 자동 탐색: Aside → ego lite → (Claude Code 내장 computer-use — 맥에서 켜 둔 경우) → WebFetch. 따로 고를 필요 없음. \"aside\"·\"ego\" 를 적으면 그 브라우저를 먼저 씀(없으면 자동 순서).",
 
     "aside": {
       "_help": "Aside 브라우저 CLI(macOS = aside · WSL/Windows = aside.exe). 설치: https://aside.com"
-    },
-
-    "playwright": {
-      "_help": "ego lite·Aside 가 없을 때 쓰는 브라우저. 추가 설정 불필요."
-    }
-  },
-
-  "_advanced_browser_options": {
-    "_description": "소셜 미디어 스크래핑이 차단될 경우에만 사용",
-    "hyperbrowser": {
-      "provider": "hyperbrowser",
-      "apiKey": "YOUR_HYPERBROWSER_API_KEY",
-      "_apiKey_help": "https://hyperbrowser.ai 에서 발급"
     }
   },
 

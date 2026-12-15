@@ -144,10 +144,8 @@ Notion API는 파일 업로드를 지원하지 않으므로, 로컬 전용 이�
 ### A. 웹 URL
 
 ```
-(순서: 브라우저 자동 탐색(ego lite → Aside) → playwright-cli. scripts/scrapling-crawl.py 는 이 플러그인에 포함되지 않음 — 따로 설치한 경우에만 선택)
-1. (선택) scrapling-crawl.py fetch --mode dynamic --images --output json → 텍스트 + 이미지 추출
-   (기본: 브라우저 자동 탐색 → playwright navigate → 페이지 로드)
-2. JSON 결과의 images 배열 또는 browser_snapshot → img/figure 요소 파싱
+1. 브라우저 자동 탐색(Aside → ego lite · km-browser-abstraction)으로 페이지를 연다
+2. 브라우저가 돌려준 페이지 내용에서 img/figure 요소 파싱
 3. 각 이미지 요소에서 수집:
    - src URL (절대 경로로 변환)
    - alt 텍스트
@@ -288,12 +286,7 @@ curl -sLo "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-{desc}.{ext}
 # 3. PDF 이미지 복사
 cp "<kordoc -d 폴더>/images/{name}/{file}" "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-{desc}.{ext}"
 
-# 4. 다운로드 실패 시 Playwright 스크린샷 폴백
-mcp__playwright__browser_take_screenshot({
-  ref: "{element-ref}",
-  element: "{element-description}",
-  filename: "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-screenshot.{ext}"
-})
+# 4. 다운로드 실패 시: 그 그림은 건너뛰고 원본 주소를 노트에 남긴다
 ```
 
 ### 저장 후 검증
@@ -329,7 +322,7 @@ STEP 5 (노트 생성) 중:
   2. FOR each image in collected_images:
      a. 파일명 생성: {NN}-{desc}.{ext}
      b. 다운로드: curl -sLo "{path}" "{url}"
-     c. 실패 시: Playwright 스크린샷 폴백
+     c. 실패 시: 그 그림은 건너뛰고 원본 주소를 남김
      d. 본문 흐름에 맞춰 삽입: ![[Resources/images/{topic-folder}/{filename}]]
   3. 검증: Glob + 파일 크기 > 0 확인
 ```

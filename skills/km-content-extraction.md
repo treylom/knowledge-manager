@@ -13,40 +13,22 @@
 **URL 감지 시 반드시 다음 우선순위로 호출:**
 
 ```bash
-# 선택: Scrapling (플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도 · Python, JS 렌더링, 3x 빠름)
-# scripts/scrapling-crawl.py 는 이 플러그인에 포함되지 않음 — 별도 준비, 없으면 1순위(브라우저 자동 탐색)로
-python3 scripts/scrapling-crawl.py fetch "[URL]" --mode dynamic --output markdown
-
-# 선택: Scrapling Stealth (안티봇 우회 필요 시)
-python3 scripts/scrapling-crawl.py fetch "[URL]" --mode stealth --output markdown
-
-# 1순위: 브라우저 (1.8.6 — 자동 탐색: ego lite → Aside → 다음 순위)
+# 1순위: 브라우저 (자동 탐색: Aside → ego lite)
 # 먼저 «브라우저 자동 탐색» 블록(skills/km-browser-abstraction.md · commands/knowledge-manager.md 같은 글자)을 실행해 provider·bin 을 얻는다.
-# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
 # provider=aside → "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
-# provider=fallback → 2순위(Playwright CLI)로.
+# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
+# provider=fallback → 아래 2순위·3순위로.
 # 남의 로그인 벽·페이월·CAPTCHA·robots/ToS 금지 페이지는 어느 브라우저로도 열지 않는다.
 # 실패하면: 실패 이유를 남기고 다음 순위로 넘어간다.
 # 단, ego lite 가 사용자 차례로 멈추면(권한 창 등 · 오류에 permission prompt / user now controls) 넘어가지 않는다 — 자동 탐색 블록의 예외대로 누를 곳을 안내하고 같은 작업 공간에서 이어 간다.
 
-# 2순위: Playwright CLI (Bash 기반 - 폴백 + 스크린샷)
-playwright-cli open [URL]
-playwright-cli snapshot          # 접근성 스냅샷으로 전체 텍스트 추출
-playwright-cli screenshot        # 시각적 확인 필요 시
-playwright-cli close
+# 2순위: Claude Code 내장 computer-use — 이 세션에 내장 MCP 서버 computer-use 가 켜져 있을 때만(맥 · 대화형 세션 · 사용자가 /mcp 에서 켠 경우).
+#   브라우저는 보기 전용이라(공식 문서) 그 페이지가 이미 화면에 떠 있을 때 보이는 범위만 읽는다. 조건이 안 맞으면 건너뛴다.
 ```
 
 ```tool-call
-# 3순위: Playwright MCP (CLI 실패 시)
-mcp__playwright__browser_navigate({ url: "[URL]" })
-mcp__playwright__browser_wait_for({ time: 3 })
-mcp__playwright__browser_snapshot()
-
-# 4순위: WebFetch (정적 콘텐츠 추출 가능)
+# 3순위: WebFetch (정적 콘텐츠)
 WebFetch({ url: "[URL]", prompt: "전체 내용 추출" })
-
-# 5순위: Hyperbrowser (클라우드, 크레딧 소진 주의)
-mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 ```
 
 ### ❌ 절대 금지
@@ -55,7 +37,7 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 ❌ 도구 호출 없이 내용 추측/생성
 ❌ 이전 대화 기억에만 의존
 ❌ 크롤링 결과 없이 노트 작성
-❌ 1순위 실패 시 바로 포기 - 반드시 Fallback 순서대로 시도
+❌ 1순위 실패 시 바로 포기 - 반드시 다음 순위로 시도
 ```
 
 ⚠️ **도구 호출 없이 응답하면 작업 실패로 간주됩니다!**
@@ -67,8 +49,8 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 | 소스 유형 | 🚨 필수 도구 호출 | 이미지 처리 | 참조 스킬 |
 |----------|------------------|-----------|----------|
 | **YouTube** | `youtube-transcript-api` → `yt-dlp` 폴백 | 썸네일만 | → km-youtube-transcript.md |
-| **소셜 미디어** | 브라우저 자동 탐색(ego lite → Aside) ⭐ (fallback: playwright-cli → MCP → WebFetch · 실패 이유 기록) | 미디어 URL 수집 | → km-social-media.md |
-| **일반 웹 페이지** | 브라우저 자동 탐색(ego lite → Aside) ⭐ → playwright-cli → MCP → WebFetch (Scrapling 은 선택 — 플러그인 미포함 · 따로 설치한 경우에만 맨 앞에서 먼저 시도) | img/figure 파싱 + 차트 스크린샷 | 이 문서 |
+| **소셜 미디어** | 브라우저 자동 탐색(Aside → ego lite) ⭐ (실패 이유 기록 · 둘 다 없으면 지어내지 않고 알림) | 미디어 URL 수집 | → km-social-media.md |
+| **일반 웹 페이지** | 브라우저 자동 탐색(Aside → ego lite) ⭐ → 내장 computer-use(켜져 있을 때) → WebFetch | img/figure 파싱 | 이 문서 |
 | PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → md 변환 후 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않음) | kordoc `-d` 폴더의 `images/<문서 이름>/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
 | Word (DOCX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → **2순위**: `Read` | 임베디드 이미지 설명 추출 | → 아래 "Word 문서" · docx 스킬은 **편집 전용** |
 | Excel (XLSX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` (수식 없는 표 한정) → **2순위**: `xlsx` 스킬 (수식·분석·편집) | 차트 없음 (데이터만) | → 아래 "Excel" — 🔴 수식 셀 소실·헤더 밀림 주의 |
@@ -118,7 +100,7 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 
 ```
 병렬 처리 가능:
-✅ 여러 URL 동시 크롤링(scrapling·WebFetch — aside 는 차례로)
+✅ 여러 URL 동시 크롤링(WebFetch — Aside·ego lite 는 차례로)
 ✅ 여러 Threads/Instagram 포스트 동시 수집
 ✅ 여러 파일 동시 읽기
 ✅ 여러 Notion 페이지 동시 가져오기
@@ -274,12 +256,9 @@ OBSIDIAN_CLI="$OBSIDIAN_CLI"
 ### 브라우징 스택 우선순위 (CRITICAL!)
 
 ```
-선택: scrapling-crawl.py --mode dynamic / stealth (플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도 · Python, JS 렌더링, 3x 빠름, 안티봇 우회)
-1순위: 브라우저 자동 탐색 — ego lite → Aside (1.8.6 · 일반 페이지·막히는 사이트·SNS · 실패하면 이유를 남긴다)
-2순위: playwright-cli (Bash, 폴백 + 스크린샷)
-3순위: Playwright MCP (CLI 실패 시 - 동일 기능, MCP 프로토콜)
-4순위: WebFetch (정적 콘텐츠 추출 가능 - 허용)
-5순위: Hyperbrowser (클라우드, 유료 - 크레딧 소진 주의)
+1순위: 브라우저 자동 탐색 — Aside → ego lite (일반 페이지·막히는 사이트·SNS · 실패하면 이유를 남긴다)
+2순위: Claude Code 내장 computer-use (맥 · 대화형 세션 · 켜져 있을 때만 · 화면에 떠 있는 페이지 보기 전용)
+3순위: WebFetch (정적 콘텐츠)
 ```
 
 ### YouTube URL (🚨 전용 파이프라인!)
@@ -296,72 +275,39 @@ Step 1: Video ID 추출 (URL 파싱)
 Step 2: 트랜스크립트 추출 (youtube-transcript-api → yt-dlp 폴백)
 Step 3: 메타데이터 + 챕터 수집 (🚨 정확성 보장!)
         1순위: yt-dlp --dump-json
-        2순위: 브라우저 자동 탐색(ego lite → Aside · 메타데이터)
-        3순위: playwright-cli open → snapshot (⭐ 핵심 폴백)
-        4순위: Playwright MCP (CLI 실패 시)
+        2순위: 브라우저 자동 탐색(Aside → ego lite · 메타데이터)
         → 챕터가 있으면 타임라인 타임스탬프로 활용!
 Step 4: 콘텐츠 분석 (프리셋 반영 — 타임라인, 인사이트, 인용구)
 ```
 
-**트랜스크립트 추출에는 Playwright/WebFetch·aside 사용 금지** — 자막은 반드시 youtube-transcript-api 또는 yt-dlp 사용.
-**메타데이터/챕터 수집에는 브라우저(자동 탐색: ego lite → Aside)·playwright-cli 사용 가능** — yt-dlp 실패 시 자동 탐색 브라우저, 그다음 playwright-cli로 제목, 채널, 업로드일, 챕터 등 수집.
+**트랜스크립트 추출에는 브라우저·WebFetch 사용 금지** — 자막은 반드시 youtube-transcript-api 또는 yt-dlp 사용.
+**메타데이터/챕터 수집에는 브라우저(자동 탐색: Aside → ego lite) 사용 가능** — yt-dlp 실패 시 자동 탐색 브라우저로 제목, 채널, 업로드일, 챕터 등 수집.
 
 ### 소셜 미디어 URL
 
-**다음 URL 패턴은 브라우저 자동 탐색(ego lite → Aside)으로 크롤링(없으면 Playwright CLI):**
+**다음 URL 패턴은 브라우저 자동 탐색(Aside → ego lite)으로 크롤링:**
 - `threads.net/*` → km-social-media.md 스킬 참조
 - `instagram.com/p/*` → km-social-media.md 스킬 참조
 - `instagram.com/reel/*` → km-social-media.md 스킬 참조
 
-### 선택: Scrapling (플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도)
+### 1순위: 브라우저 자동 탐색 — Aside → ego lite (일반 웹 페이지·공개 페이지·SNS)
 
 ```bash
-# 기본 크롤링 (dynamic 모드 — JS 렌더링, 가장 빠름)
-python3 scripts/scrapling-crawl.py fetch "[URL]" --mode dynamic --output markdown
-
-# 이미지 포함 추출
-python3 scripts/scrapling-crawl.py fetch "[URL]" --mode dynamic --images --output json
-```
-
-### 선택: Scrapling Stealth (봇 탐지 시 · 위와 같은 조건)
-
-```bash
-# 안티봇 우회 크롤링
-python3 scripts/scrapling-crawl.py fetch "[URL]" --mode stealth --output markdown
-```
-
-### 1순위: 브라우저 자동 탐색 — ego lite → Aside (1.8.6 — 일반 웹 페이지·공개 페이지·SNS)
-
-```bash
-# 브라우저 (1.8.6 — 자동 탐색: ego lite → Aside → 다음 순위)
+# 1순위: 브라우저 (자동 탐색: Aside → ego lite)
 # 먼저 «브라우저 자동 탐색» 블록(skills/km-browser-abstraction.md · commands/knowledge-manager.md 같은 글자)을 실행해 provider·bin 을 얻는다.
-# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
 # provider=aside → "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
-# provider=fallback → 2순위(Playwright CLI)로.
+# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
+# provider=fallback → 아래 2순위·3순위로.
 # 남의 로그인 벽·페이월·CAPTCHA·robots/ToS 금지 페이지는 어느 브라우저로도 열지 않는다.
 # 실패하면: 실패 이유를 남기고 다음 순위로 넘어간다.
 # 단, ego lite 가 사용자 차례로 멈추면(권한 창 등 · 오류에 permission prompt / user now controls) 넘어가지 않는다 — 자동 탐색 블록의 예외대로 누를 곳을 안내하고 같은 작업 공간에서 이어 간다.
 ```
 
-### 2순위: Playwright CLI (자동 탐색 브라우저 실패·없음 + 스크린샷)
+### 2순위: Claude Code 내장 computer-use (켜져 있을 때만)
 
-```bash
-playwright-cli open "[URL]"
-playwright-cli press End           # 페이지 하단으로 스크롤 (선택)
-playwright-cli snapshot            # 접근성 스냅샷으로 텍스트 추출
-playwright-cli screenshot          # 시각적 캡처 (선택)
-playwright-cli close
-```
+- 조건·할 수 있는 일 = `km-browser-abstraction.md` «브라우저가 없을 때». 맥 · 대화형 세션 · 사용자가 `/mcp` 에서 `computer-use` 를 켠 경우만이고, 브라우저는 보기 전용이라 화면에 떠 있는 페이지의 보이는 범위만 읽는다.
 
-### 3순위: Playwright MCP (CLI 실패 시)
-
-```tool-call
-mcp__playwright__browser_navigate({ url: "[URL]" })
-mcp__playwright__browser_wait_for({ time: 3 })
-mcp__playwright__browser_snapshot()
-```
-
-### 4순위: WebFetch (Playwright 모두 실패 시 - 허용)
+### 3순위: WebFetch
 
 ```tool-call
 WebFetch({ url: "[URL]", prompt: "전체 내용을 추출해줘" })
@@ -372,10 +318,9 @@ WebFetch({ url: "[URL]", prompt: "전체 내용을 추출해줘" })
 ### 웹 크롤링 완료 검증 (필수!)
 
 ```
-□ 자동 탐색 브라우저(ego lite → Aside)로 먼저 열었나? (실패하면 이유를 남겼나? · Scrapling 을 따로 설치했다면 그보다 먼저 시도했나?)
-□ 자동 탐색 브라우저 또는 playwright-cli snapshot 호출 완료? (Scrapling 을 쓴 경우 scrapling-crawl.py 포함)
+□ 자동 탐색 브라우저(Aside → ego lite)로 먼저 열었나? (실패하면 이유를 남겼나?)
 □ 출력에서 실제 콘텐츠 확인 가능?
-□ 실패 시 다음 순위 Fallback 시도 완료?
+□ 실패 시 다음 순위 시도 완료?
 
 ⚠️ 모든 순위에서 실패한 경우에만 사용자에게 수동 확인 요청!
 ```
@@ -384,17 +329,10 @@ WebFetch({ url: "[URL]", prompt: "전체 내용을 추출해줘" })
 
 | 에러 | 대응 |
 |------|------|
-| scrapling 미설치 | 선택 기능 — 쓰려면 `pip install "scrapling[fetchers]"` + 별도 `scripts/scrapling-crawl.py` 준비, 아니면 자동 탐색 브라우저로 |
-| 봇 감지/차단 | 자동 탐색 브라우저 → playwright-cli 폴백 (Scrapling 설치했다면 **--mode stealth** 를 먼저) |
-| 콘텐츠 미로드 | stealth 모드 재시도, Playwright 폴백 |
+| 봇 감지/차단 | 다음 칸으로(Aside → ego lite) — 우회 도구는 쓰지 않는다. 막힌 이유를 남긴다 |
+| 콘텐츠 미로드 | 같은 브라우저로 한 번 더 → 다음 칸 |
 | 네트워크 오류 | 지수 백오프로 재시도 |
-| 스크린샷 필요 | **Playwright 사용** (Scrapling은 스크린샷 미지원) |
-
-### 레거시 스텔스 스크립트 폴백 (Scrapling stealth 모드로 대체)
-
-예전 문서가 가리키던 TS 스텔스 스크립트는 이 플러그인에 포함되어 있지 않습니다. 브라우저 자동 탐색이 실패하면 `playwright-cli` 폴백으로 넘어갑니다(Scrapling stealth 는 따로 설치한 경우의 선택).
-
-상세 참조: → stealth-browsing.md 스킬
+| 스크린샷 필요 | 자동 탐색 브라우저에 캡처를 시킨다(Aside `exec` 지시문 · ego lite 는 `skill` 안내의 API) |
 
 ---
 
@@ -599,7 +537,7 @@ Step 4: 중간 형식으로 변환
 
 ```
 Step 1: 접근성 스냅샷 파싱
-  browser_snapshot 결과에서 이미지 요소 식별:
+  브라우저가 돌려준 페이지 내용에서 이미지 요소 식별:
   - <img> 태그: src, alt, width, height 수집
   - <figure> + <figcaption>: 캡션 텍스트 수집
   - 주변 heading (가장 가까운 h1-h6) 기록
@@ -905,6 +843,7 @@ Read(file_path="{{VAULT_PATH}}/{path}")
 
 ## 스킬 참조
 
+- **km-browser-abstraction.md**: 웹 페이지 여는 차례(Aside → ego lite → 내장 computer-use → WebFetch)
 - **km-youtube-transcript.md**: YouTube 트랜스크립트 추출 + 분석
 - **km-social-media.md**: 소셜 미디어 전용 추출
 - **pdf.md**: PDF 상세 처리

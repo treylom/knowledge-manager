@@ -8,11 +8,10 @@
 
 다음 Phase에서는 반드시 도구를 실제로 호출해야 합니다:
 
-> `scripts/scrapling-crawl.py` 는 이 플러그인에 포함되지 않음 — 별도 준비, 없으면 브라우저 자동 탐색(ego lite → Aside), 그다음 playwright-cli.
 
 | Phase | 필수 행동 | 절대 금지 |
 |-------|----------|----------|
-| **Phase 2: 콘텐츠 추출** | 브라우저 자동 탐색 · `playwright-cli` · `WebFetch` 중 해당 도구를 호출하여 실제 크롤링 (`scrapling-crawl.py` 는 따로 설치한 경우만 선택) | 도구 없이 추측 |
+| **Phase 2: 콘텐츠 추출** | 브라우저 자동 탐색(Aside → ego lite) · 내장 computer-use · `WebFetch` 중 해당 도구를 호출하여 실제 크롤링 | 도구 없이 추측 |
 | **Phase 5: 내보내기** | `create_note` 또는 `Write` 도구 호출 | JSON만 출력 |
 
 ⚠️ **Phase 2/5에서 도구 호출 없이 다음 단계 진행 금지!**
@@ -95,7 +94,7 @@ User input analysis:
 │   ├─ instagram.com/p/* → 소셜 미디어 (→ km-social-media.md) ⭐
 │   ├─ instagram.com/reel/* → 소셜 미디어 (→ km-social-media.md) ⭐
 │   ├─ notion.so/* → Notion Import
-│   └─ 기타 URL → Web Crawling (브라우저 자동 탐색 ego lite → Aside → playwright-cli → WebFetch · km-content-extraction)
+│   └─ 기타 URL → Web Crawling (브라우저 자동 탐색 Aside → ego lite → 내장 computer-use → WebFetch · km-content-extraction)
 │
 ├─ File path
 │   ├─ .hwp, .hwp3, .hwpx, .hwpml → 한글 문서 (`npx -y kordoc@latest` 자동 변환 · km-content-extraction)
@@ -118,7 +117,7 @@ User input analysis:
 
 ### 소셜 미디어 URL 자동 감지 규칙
 
-**CRITICAL**: 다음 패턴 감지 시 자동으로 브라우저 자동 탐색(ego lite → Aside) 사용 · 없으면 `playwright-cli` (SNS 에서 playwright MCP 사용 금지)
+**CRITICAL**: 다음 패턴 감지 시 자동으로 브라우저 자동 탐색(Aside → ego lite) 사용 (SNS 는 WebFetch 로 본문이 안 나온다 — 둘 다 없으면 지어내지 않고 알린다)
 
 ```python
 social_media_patterns = [
@@ -219,8 +218,8 @@ else:
 
 | 소스 유형 | 🚨 필수 도구 호출 |
 |----------|------------------|
-| **소셜 미디어 (Threads/Instagram)** | 브라우저 자동 탐색(ego lite → Aside) ⭐ 1순위 → 없으면 `playwright-cli open → snapshot` (MCP 사용 금지) |
-| **일반 웹 페이지** | 브라우저 자동 탐색(ego lite → Aside) → `playwright-cli` → (Playwright MCP) → `WebFetch` · Scrapling = 선택(플러그인 미포함) |
+| **소셜 미디어 (Threads/Instagram)** | 브라우저 자동 탐색(Aside → ego lite) ⭐ — 둘 다 없으면 «실제 브라우저가 필요하다»고 알림 |
+| **일반 웹 페이지** | 브라우저 자동 탐색(Aside → ego lite) → 내장 computer-use(켜져 있을 때) → `WebFetch` |
 | **한글 (HWP/HWPX)** | `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` (자동 — 사용자에게 수동 변환을 요구하지 않는다 · 실패하면 km-content-extraction 에 적힌 확인된 판으로 한 번 더) |
 | PDF | `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않는다 · 실패하면 km-content-extraction 의 «실패했을 때» 순서) |
 | DOCX | `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → 실패 시 `Read` · 표가 깨지면 kordoc |
@@ -519,7 +518,7 @@ Write 도구
 ```
 1. STEP 2에서 수집한 이미지 URL/경로 리스트 사용
 2. Resources/images/{topic-folder}/ 디렉토리 생성
-3. curl/cp로 다운로드 (실패 시 Playwright 스크린샷 폴백)
+3. curl/cp로 다운로드 (실패 시 그 그림은 건너뛰고 원본 주소를 남김)
 4. 본문 흐름에 맞춰 ![[Resources/images/{topic-folder}/{filename}]] 삽입
    - 개념 설명 → (빈 줄) → 이미지 → (빈 줄) → 상세 설명
    - 연속 배치 금지 (텍스트로 분리)

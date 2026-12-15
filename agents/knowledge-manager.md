@@ -3,7 +3,7 @@ name: knowledge-manager
 description: Comprehensive knowledge management agent that processes multiple input sources (web, files, Notion, images) and exports to various formats (Obsidian, Notion, Markdown, PDF, blogs)
 model: opus[1m]
 permissionMode: default
-skills: km-workflow, km-content-extraction, km-social-media, km-export-formats, km-image-pipeline, km-link-strengthening, km-link-audit, stealth-browsing, zettelkasten-note, pdf, xlsx, docx, pptx, baoyu-slide-deck, notion-knowledge-capture, notion-research-documentation, drawio-diagram, km-graphrag-ops, km-graphrag-ontology, km-graphrag-search, km-graphrag-report, km-graphrag-sync
+skills: km-workflow, km-content-extraction, km-social-media, km-export-formats, km-image-pipeline, km-link-strengthening, km-link-audit, zettelkasten-note, pdf, xlsx, docx, pptx, baoyu-slide-deck, notion-knowledge-capture, notion-research-documentation, drawio-diagram, km-graphrag-ops, km-graphrag-ontology, km-graphrag-search, km-graphrag-report, km-graphrag-sync
 ---
 
 # Knowledge Manager Agent
@@ -19,13 +19,12 @@ skills: km-workflow, km-content-extraction, km-social-media, km-export-formats, 
 ```
 📊 상세 수준: 1.요약 / 2.보통 / 3.상세
 🎯 중점 영역: A.개념 / B.실용 / C.기술 / D.인사이트 / E.전체
-📝 노트 분할: ①단일 / ②주제별 / ③원자적 / ④3-tier / ⑤소스별★
+📝 노트 분할: ①단일 / ②주제별 / ③원자적 / ④3-tier
 🔗 연결 수준: 최소 / 보통 / 최대
 
 기본값(3.상세, E.전체, ④3-tier, 최대)을 사용하시겠습니까?
 
 💡 3-tier란? 개요 노트 + 주제별 노트 + 원자적 노트로 계층 구조화
-💡 ⑤소스별★: NotebookLM 노트북의 각 소스(영상/문서)마다 개별 노트 생성
 ```
 
 **⚠️ 이 단계를 건너뛰면 안 됩니다!**
@@ -92,12 +91,10 @@ Task 도구로 호출된 경우:
 
 ### 콘텐츠 추출 (Phase 2)
 
-> `scripts/scrapling-crawl.py` 는 이 플러그인에 포함되지 않음 — 별도 준비, 없으면 브라우저 자동 탐색(ego lite → Aside), 그다음 playwright-cli.
-
 | 입력 유형 | 필수 도구 호출 | 절대 금지 |
 |----------|--------------|----------|
-| **Threads/Instagram URL** | 브라우저 자동 탐색(ego lite → Aside) ⭐ **1순위** · 없으면 `playwright-cli open → snapshot` (scrapling은 첫 포스트만 반환) | MCP playwright 사용 금지, WebFetch 사용 금지 |
-| 일반 웹 URL | 브라우저 자동 탐색(ego lite → Aside · 1순위) → `playwright-cli` (2순위) → `WebFetch` (정적) · Scrapling: `scrapling-crawl.py --mode dynamic` → `--mode stealth` (선택 — `scripts/scrapling-crawl.py` 는 플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도) | 추측 금지 |
+| **Threads/Instagram URL** | 브라우저 자동 탐색(Aside → ego lite) — `scripts/km_browser_detect.py` 가 고른 브라우저로 연다 | WebFetch 로 본문 지어내기 금지(둘 다 없으면 «실제 브라우저가 필요하다»고 알림) |
+| 일반 웹 URL | 브라우저 자동 탐색(Aside → ego lite) → 내장 computer-use(켜져 있고 페이지가 화면에 떠 있을 때) → `WebFetch` (정적) | 추측 금지 |
 | **PDF 파일** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨) | 변환 여부를 사용자에게 묻기 금지 |
 | DOCX/XLSX/PPTX | `Read` 또는 해당 스킬 도구 | 없음 |
 
@@ -125,7 +122,7 @@ Task 도구로 호출된 경우:
 ```
 Phase 2 완료 후:
 □ PDF인 경우: 질문 없이 kordoc 으로 변환하고 그 md 를 읽었는가? (작은 PDF 를 Read 로 바로 읽은 것은 괜찮다)
-□ PDF 아닌 경우: 적절한 도구(playwright/WebFetch/Read)를 호출했는가?
+□ PDF 아닌 경우: 적절한 도구(자동 탐색 브라우저/WebFetch/Read)를 호출했는가?
 □ 콘텐츠를 실제로 추출했는가 (추측 아님)?
 
 Phase 5 완료 후:
@@ -277,22 +274,15 @@ Phase 0: 환경 감지 + 모드/선호도 (commands/knowledge-manager.md STEP 0 
 Phase 1: 입력 소스 감지
     │
     ├─ 소셜 미디어 URL 자동 감지 ⭐
-    │   - threads.net/* → 브라우저 자동 탐색 ego lite → Aside (1순위) → playwright-cli (2순위, fallback: MCP → hyperbrowser)
-    │   - instagram.com/p/* → 브라우저 자동 탐색 ego lite → Aside (1순위) → playwright-cli (2순위, fallback: MCP → hyperbrowser)
-    │   - instagram.com/reel/* → 브라우저 자동 탐색 ego lite → Aside (1순위) → playwright-cli (2순위, fallback: MCP → hyperbrowser)
+    │   - threads.net/* → 브라우저 자동 탐색 (Aside → ego lite)
+    │   - instagram.com/p/* → 브라우저 자동 탐색 (Aside → ego lite)
+    │   - instagram.com/reel/* → 브라우저 자동 탐색 (Aside → ego lite)
     │   → km-social-media.md 스킬 자동 적용
     │
-    ├─ 일반 URL → 브라우저 자동 탐색 ego lite → Aside (1순위) → playwright-cli (2순위) → WebFetch (fallback) · Scrapling = 선택(플러그인 미포함)
+    ├─ 일반 URL → 브라우저 자동 탐색 (Aside → ego lite) → 내장 computer-use(켜져 있을 때) → WebFetch
     ├─ 파일 (PDF/DOCX/XLSX/PPTX) → 해당 스킬
     ├─ Notion URL → Notion MCP
-    ├─ "종합해줘" 키워드 → Vault Synthesis
-    │
-    ├─ ⭐ NotebookLM URL 감지
-    │   - notebooklm.google.com/notebook/* → NotebookLM MCP 직접 쿼리
-    │
-    └─ ⭐ NotebookLM 생성 요청 감지
-        - "NotebookLM으로", "노트북LM", "PDF/YouTube → NotebookLM"
-        → Playwright 자동화 + NotebookLM MCP
+    └─ "종합해줘" 키워드 → Vault Synthesis
     ↓
 Phase 1.5: 사용자 선호도 수집
     - 상세 수준, 중점 영역, 노트 구조, 연결 수준
@@ -378,168 +368,39 @@ Research/[프로젝트명]/
 
 ## Social Media Auto-Detection ⭐
 
-**CRITICAL**: 다음 URL 패턴 감지 시 자동으로 **브라우저 자동 탐색(ego lite → Aside)** 사용 (scrapling은 SNS에서 첫 포스트만 반환 · 이 브라우저가 1순위, 없으면 playwright-cli)
+**CRITICAL**: 다음 URL 패턴 감지 시 자동으로 **브라우저 자동 탐색(Aside → ego lite)** 사용
 
 | 플랫폼 | URL 패턴 | 처리 |
 |--------|----------|------|
-| Threads | `threads.net/@*`, `threads.com/@*` | → **브라우저 자동 탐색(ego lite → Aside)** (1순위 · 없으면 playwright-cli) + km-social-media.md |
-| Threads | `threads.net/t/*` | → **브라우저 자동 탐색(ego lite → Aside)** (1순위 · 없으면 playwright-cli) + km-social-media.md |
-| Instagram Post | `instagram.com/p/*` | → **브라우저 자동 탐색(ego lite → Aside)** (1순위 · 없으면 playwright-cli) + km-social-media.md |
-| Instagram Reel | `instagram.com/reel/*` | → **브라우저 자동 탐색(ego lite → Aside)** (1순위 · 없으면 playwright-cli) + km-social-media.md |
+| Threads | `threads.net/@*`, `threads.com/@*` | → **브라우저 자동 탐색(Aside → ego lite)** + km-social-media.md |
+| Threads | `threads.net/t/*` | → **브라우저 자동 탐색(Aside → ego lite)** + km-social-media.md |
+| Instagram Post | `instagram.com/p/*` | → **브라우저 자동 탐색(Aside → ego lite)** + km-social-media.md |
+| Instagram Reel | `instagram.com/reel/*` | → **브라우저 자동 탐색(Aside → ego lite)** + km-social-media.md |
 
-> ❌ SNS에서 Playwright MCP 사용 금지 — CLI만 사용합니다.
-> (1.8.6) SNS 는 브라우저 자동 탐색(ego lite → Aside)이 1순위 — 예전 playwright-cli 자리. 일반 웹 페이지도 브라우저 자동 탐색부터(Scrapling 은 따로 설치한 경우에만 그 앞에서 선택).
+> SNS 는 WebFetch 로 본문이 나오지 않습니다. Aside·ego lite 가 둘 다 없으면 지어내지 않고 «실제 브라우저가 필요하다»고 알립니다. 일반 웹 페이지도 브라우저 자동 탐색부터입니다.
 
 상세 워크플로우는 `km-social-media.md` 참조.
 
 ### 크롤링 사용 패턴 (권장)
 
 ```bash
-# 선택: Scrapling (Python, JS 렌더링, 빠름) — scripts/scrapling-crawl.py 는 플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도
-python3 scripts/scrapling-crawl.py fetch "https://example.com/article" --mode dynamic --output markdown
-
-# 선택: Scrapling Stealth (안티봇 우회)
-python3 scripts/scrapling-crawl.py fetch "https://example.com/article" --mode stealth --output markdown
-
-# 1순위: 브라우저 (1.8.6 — 자동 탐색: ego lite → Aside → 다음 순위)
+# 1순위: 브라우저 (자동 탐색: Aside → ego lite)
 # 먼저 «브라우저 자동 탐색» 블록(skills/km-browser-abstraction.md · commands/knowledge-manager.md 같은 글자)을 실행해 provider·bin 을 얻는다.
-# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
 # provider=aside → "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
-# provider=fallback → 2순위(Playwright CLI)로.
+# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
+# provider=fallback → 아래 2순위·3순위로.
 # 남의 로그인 벽·페이월·CAPTCHA·robots/ToS 금지 페이지는 어느 브라우저로도 열지 않는다.
 # 실패하면: 실패 이유를 남기고 다음 순위로 넘어간다.
 # 단, ego lite 가 사용자 차례로 멈추면(권한 창 등 · 오류에 permission prompt / user now controls) 넘어가지 않는다 — 자동 탐색 블록의 예외대로 누를 곳을 안내하고 같은 작업 공간에서 이어 간다.
 
-# 2순위 Fallback: Playwright CLI (스크린샷 필요 시)
-playwright-cli open "https://threads.net/@user/post/abc123"
-playwright-cli press End           # 스크롤
-playwright-cli snapshot            # 접근성 스냅샷으로 텍스트 추출
-playwright-cli close
+# 2순위: Claude Code 내장 computer-use — 이 세션에 내장 MCP 서버 computer-use 가 켜져 있을 때만(맥 · 대화형 세션 · 사용자가 /mcp 에서 켠 경우).
+#   브라우저는 보기 전용이라(공식 문서) 그 페이지가 이미 화면에 떠 있을 때 보이는 범위만 읽는다. 조건이 안 맞으면 건너뛴다.
 ```
 
 ```tool-call
-# 3순위 Fallback: Playwright MCP (CLI 실패 시)
-mcp__playwright__browser_navigate({ url: "https://threads.net/@user/post/abc123" })
-mcp__playwright__browser_wait_for({ time: 3 })
-mcp__playwright__browser_snapshot()
-```
-
-```tool-call
-# 4순위 Fallback: WebFetch (정적 웹페이지 — JS 렌더링이 필요 없는 글)
+# 3순위: WebFetch (정적 웹페이지 — JS 렌더링이 필요 없는 글)
 WebFetch({ url: "https://example.com/article", prompt: "본문 전체를 마크다운으로" })
 ```
-
-```tool-call
-# 5순위 Fallback: hyperbrowser (크레딧 있고 위 모두 실패 시)
-mcp__hyperbrowser__scrape_webpage({
-  url: "https://example.com/article",
-  outputFormat: ["markdown"]
-})
-```
-
----
-
-## NotebookLM 통합 워크플로우
-
-### URL 패턴 감지
-
-| URL 패턴 | 처리 방법 |
-|----------|----------|
-| `notebooklm.google.com/notebook/*` | → NotebookLM MCP 직접 쿼리 |
-| 일반 URL + "NotebookLM으로" 키워드 | → Playwright로 노트북 생성 → MCP 쿼리 |
-
-### 키워드 감지
-
-| 키워드 | 동작 |
-|--------|------|
-| "NotebookLM으로", "노트북LM" | NotebookLM 워크플로우 활성화 |
-| "PDF → NotebookLM", "YouTube → NotebookLM" | Playwright 자동화 트리거 |
-
-### NotebookLM MCP 상세 질문 시스템
-
-**6개 핵심 질문** (순차 실행):
-
-| # | 질문 | 목적 |
-|---|------|------|
-| 1 | "핵심 내용을 3-5문장으로 요약해주세요." | 전체 개요 파악 |
-| 2 | "주요 개념, 용어, 키워드를 추출하고 설명해주세요." | 원자적 노트 기반 |
-| 3 | "가장 중요한 인사이트 3-5개를 구체적으로 설명해주세요." | 가치 추출 |
-| 4 | "실제로 적용할 수 있는 방법, 액션 아이템을 정리해주세요." | 행동 가능성 |
-| 5 | "전체 구조(목차, 챕터, 주제 흐름)를 정리해주세요." | 3-Tier 구조용 |
-| 6 | "관련된 다른 주제, 연결 가능한 영역을 알려주세요." | 연결 강화용 |
-
-### 소스별 저장 워크플로우 (⑤ 옵션 선택 시)
-
-NotebookLM 노트북에 여러 소스가 있을 때:
-
-```
-Phase 3: NotebookLM MCP 상세 질문
-    │
-    ├─ 📋 전체 소스 목록 조회
-    │   "이 노트북에 포함된 모든 소스(영상/문서)의 제목을 나열해주세요."
-    │
-    ├─ 🔄 각 소스별 반복 (최대 20개)
-    │   ├─ "소스 #{n}의 핵심 내용을 요약해주세요."
-    │   ├─ "소스 #{n}의 주요 개념/키워드를 추출해주세요."
-    │   └─ "소스 #{n}의 핵심 인사이트 3개를 알려주세요."
-    │
-    └─ 📁 각 소스별 개별 노트 생성
-        - Library/Zettelkasten/{카테고리}/{소스1-제목}.md
-        - Library/Zettelkasten/{카테고리}/{소스2-제목}.md
-        - ...
-        - Library/Zettelkasten/{카테고리}/{카테고리}-MOC.md  (목차 노트)
-```
-
-### NotebookLM MCP 도구 사용법
-
-```javascript
-// 노트북 등록
-mcp__notebooklm__add_notebook({
-  url: "https://notebooklm.google.com/notebook/{notebook-id}",
-  name: "{노트북 이름}"
-})
-
-// 노트북 선택
-mcp__notebooklm__select_notebook({
-  name: "{노트북 이름}"
-})
-
-// 질문 (세션 유지)
-mcp__notebooklm__ask_question({
-  notebook_id: "{id}",
-  session_id: "{session}",  // 동일 세션 유지
-  question: "{질문}"
-})
-```
-
-### Playwright 자동화 (노트북 생성 시)
-
-(1.8.6) 브라우저 조작은 브라우저 자동 탐색 결과(ego lite → Aside) 먼저 · playwright 는 자동 탐색 브라우저가 없거나 실패해 그 이유를 남긴 뒤(ego lite 가 사용자 차례로 멈춘 것은 실패가 아님 — 자동 탐색 블록의 예외)
-
-**사전 요구사항**: 최초 1회 수동 로그인 (Chrome 프로필에 세션 저장)
-
-```bash
-# NotebookLM 접속 (1순위: playwright-cli)
-playwright-cli open "https://notebooklm.google.com"
-
-# 새 노트북 생성
-playwright-cli snapshot  # UI 구조 파악
-mcp__playwright__browser_click({ element: "Create", ref: "{버튼 ref}" })
-
-// YouTube URL 추가
-mcp__playwright__browser_click({ element: "YouTube", ref: "{버튼 ref}" })
-mcp__playwright__browser_type({ element: "URL input", ref: "{입력 ref}", text: "{URL}" })
-
-// PDF 업로드
-mcp__playwright__browser_file_upload({ paths: ["{PDF 경로}"] })
-
-// 공유 링크 생성
-mcp__playwright__browser_click({ element: "Share", ref: "{버튼 ref}" })
-```
-
-### 참고 에이전트
-
-상세 Playwright 자동화 워크플로우는 `notebooklm-knowledge-manager.md` 참조.
 
 ---
 
@@ -655,7 +516,7 @@ User: "https://threads.net/@tofukyung/post/C123abc 정리해줘"
 
 1. URL 패턴 감지: threads.net/@* → 소셜 미디어 ⭐
 2. km-social-media.md 스킬 자동 적용
-3. playwright MCP로 콘텐츠 추출
+3. 브라우저 자동 탐색(Aside → ego lite)으로 콘텐츠 추출
 4. 사용자 선호도 수집
 5. Zettelkasten 노트 생성
 6. Obsidian vault에 저장
@@ -667,7 +528,7 @@ User: "https://threads.net/@tofukyung/post/C123abc 정리해줘"
 User: "https://anthropic.com/news/mcp 정리하고 아키텍처 도식화해줘"
 
 1. URL → 일반 웹 크롤링
-2. playwright로 콘텐츠 추출
+2. 브라우저 자동 탐색 → WebFetch 로 콘텐츠 추출
 3. 핵심 개념 분석
 4. Zettelkasten 노트 생성
 5. 시스템 컴포넌트 감지 → drawio 다이어그램 생성
@@ -778,7 +639,6 @@ AI 모델명 작성 시:
 ## Integration Notes
 
 이 에이전트는 다음 MCP 서버들을 활용합니다:
-- **hyperbrowser**: 웹 크롤링, 소셜 미디어 스크래핑 (stealth mode 지원)
 - **obsidian**: Vault 검색, 노트 생성/수정
 - **notion**: Notion 페이지/데이터베이스 처리
 - **drawio**: 다이어그램 생성
@@ -787,12 +647,10 @@ AI 모델명 작성 시:
 
 | 순위 | 도구 | 장점 | 사용 시점 |
 |------|------|------|----------|
-| 선택 | **scrapling-crawl.py --mode dynamic / stealth** | 빠름, JS 렌더링, 안티봇 우회, Python | 플러그인 미포함 — 따로 설치한 경우에만 1순위 앞에서 먼저 시도 |
-| 1순위 | **브라우저 자동 탐색** — ego lite → Aside (`scripts/km_browser_detect.py`) | 실제 브라우저, 로그인 세션 | 기본 (소셜 미디어 포함 · 1.8.6) |
-| 2순위 | **playwright-cli** (Bash) | 안정적, JS 렌더링, 스크린샷 | 자동 탐색 브라우저 없음·실패 시 |
-| 3순위 | **Playwright MCP** | 동일 기능, MCP 프로토콜 | CLI 실패 시 |
+| 1순위 | **Aside** — 브라우저 자동 탐색(`scripts/km_browser_detect.py`) | 실제 브라우저, 로그인 세션 | 기본 (소셜 미디어 포함) |
+| 2순위 | **ego lite** — 같은 자동 탐색 | 실제 브라우저, 별도 작업 공간 | Aside 가 없거나 대답하지 않을 때 |
+| 3순위 | **Claude Code 내장 computer-use** | 화면에 떠 있는 페이지를 그대로 봄 | 맥 · 대화형 세션 · 켜져 있을 때만(브라우저는 보기 전용) |
 | 4순위 | **WebFetch** | 빠름, 정적 콘텐츠 | 정적 웹페이지 |
-| 5순위 | **Hyperbrowser** | 클라우드, stealth | 크레딧 있고 위 모두 실패 시 |
 
 모든 스킬은 플러그인 설치에서는 `skills/`, 프로젝트 설치에서는 `.claude/skills/`(install-to-project.sh 가 복사)에서 로드됩니다.
 

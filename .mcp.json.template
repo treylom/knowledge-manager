@@ -1,16 +1,9 @@
 {
   "_readme": "이 파일을 .mcp.json으로 복사하고 {{플레이스홀더}}를 실제 값으로 교체하세요",
   "_tip": "셋업 위저드가 자동으로 설정해줍니다: /knowledge-manager-setup",
+  "_browser": "웹 페이지용 MCP 서버는 없습니다 — km 이 깔려 있는 브라우저(Aside → ego lite)를 알아서 찾고, 없으면 WebFetch 로 읽습니다",
 
   "mcpServers": {
-    "_comment": "=== 필수 서버 ===",
-
-    "playwright": {
-      "_description": "[필수] 웹 콘텐츠 추출용 브라우저",
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-playwright"]
-    },
-
     "_comment_optional": "=== 선택 서버 (필요시 활성화) ===",
 
     "obsidian": {
@@ -34,38 +27,10 @@
     }
   },
 
-  "_advanced_servers": {
-    "_description": "고급 옵션 - 소셜 미디어 스크래핑 차단 시에만 사용",
-
-    "hyperbrowser": {
-      "_description": "[고급] 클라우드 브라우저 - 스텔스 모드 지원",
-      "_setup": "https://hyperbrowser.ai 에서 API 키 발급",
-      "command": "npx",
-      "args": ["-y", "hyperbrowser-mcp"],
-      "env": {
-        "HYPERBROWSER_API_KEY": "{{YOUR_HYPERBROWSER_API_KEY}}"
-      }
-    }
-  },
-
   "_examples": {
-    "_minimal": {
-      "_description": "최소 설정 (Playwright만)",
-      "mcpServers": {
-        "playwright": {
-          "command": "npx",
-          "args": ["-y", "@modelcontextprotocol/server-playwright"]
-        }
-      }
-    },
-
     "_with_obsidian": {
-      "_description": "Playwright + Obsidian",
+      "_description": "Obsidian 만",
       "mcpServers": {
-        "playwright": {
-          "command": "npx",
-          "args": ["-y", "@modelcontextprotocol/server-playwright"]
-        },
         "obsidian": {
           "command": "npx",
           "args": ["-y", "@huangyihe/obsidian-mcp"],

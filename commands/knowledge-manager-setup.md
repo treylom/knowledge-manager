@@ -35,7 +35,7 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion, Agent, Task
 
 ---
 
-> **질문 창 규칙(판마다 같게)**: 이 문서의 `AskUserQuestion` 은 질문 글 · 선택지 글자 · 선택지 순서 · «(권장)» 표시를 적힌 그대로 쓴다. 환경 점검 일꾼 값(`mcp=` · `obsidian_cli=` 등) · 볼트 상태 · 앞 답을 보고 «(권장)» 을 옮기거나 선택지를 더하거나 빼지 않는다 — 다르게 띄우는 것은 이 문서가 조건을 적어 둔 갈래(예: 브라우저가 있으면 Playwright 질문을 건너뜀)뿐이다.
+> **질문 창 규칙(판마다 같게)**: 이 문서의 `AskUserQuestion` 은 질문 글 · 선택지 글자 · 선택지 순서 · «(권장)» 표시를 적힌 그대로 쓴다. 환경 점검 일꾼 값(`mcp=` · `obsidian_cli=` 등) · 볼트 상태 · 앞 답을 보고 «(권장)» 을 옮기거나 선택지를 더하거나 빼지 않는다 — 다르게 띄우는 것은 이 문서가 조건을 적어 둔 갈래(예: vault 가 있을 때만 Obsidian 연결을 물음)뿐이다.
 > **진행 글 규칙**: 진행 글과 답에 Phase · § 번호 · 훅 · 대본 · 발주 · 영수증 · 일꾼 같은 안쪽 말을 쓰지 않는다 — 사용자에게는 지금 무엇을 하는지만 평문 한 줄로 적는다(예: «노트 폴더와 이 컴퓨터 환경을 살펴보고 있어요»). 선택지 설명에도 절 번호를 넣지 않는다.
 > **`/km:setup` 으로 읽혀 들어왔으면** 이 문서의 `${CLAUDE_PLUGIN_ROOT}` 글자는 바뀌어 있지 않다 — `/km:setup` 명령 글이 알려 준 플러그인 폴더 경로로 바꿔 넣고 친다.
 
@@ -343,7 +343,7 @@ README.md의 "Antigravity 설정" 섹션을 참고해주세요.
 }
 ```
 
-### 웹 브라우저 확인 (1.8.6 — Playwright 질문 전에)
+### 웹 브라우저 확인 (질문 없음)
 
 먼저 이 컴퓨터에 쓸 수 있는 브라우저가 있는지 본다. 사용자에게 묻지 않는다.
 
@@ -355,85 +355,10 @@ KM_BD="${CLAUDE_PLUGIN_ROOT}/scripts/km_browser_detect.py"
 if [ -f "$KM_BD" ]; then python3 "$KM_BD" --get provider; else echo fallback; fi
 ```
 
-- 출력 `ego` → 아래 «Playwright 설치» 질문을 **건너뛴다**(`browserReady = "ego lite"`). 사용자에게 한 줄만: «웹페이지는 ego lite 브라우저로 읽어요 — Playwright 는 설치하지 않아도 돼요.»
-- 출력 `aside` → 같은 꼴로 건너뛴다(`browserReady = "Aside"`). «웹페이지는 Aside 브라우저로 읽어요 — Playwright 는 설치하지 않아도 돼요.»
-- 출력 `fallback`(또는 감지기 없음) → `browserReady = null` · 아래 «Playwright 설치» 질문을 그대로 진행.
-
-### Playwright 설치 (브라우저가 없을 때만)
-
-```
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-🔌 필요한 도구 설치
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Knowledge Manager가 웹페이지를 읽으려면
-Playwright라는 도구가 필요해요.
-
-이건 웹 브라우저를 자동으로 제어하는 도구예요.
-(크롬이나 파이어폭스 같은 브라우저를 코드로 조종!)
-
-설치해드릴까요?
-```
-
-```
-AskUserQuestion:
-  question: "Playwright MCP 서버를 설치할까요?"
-  header: "Playwright"
-  options:
-    - label: "네, 설치해주세요 (권장)"
-      description: "claude mcp add 명령어로 자동 설치"
-    - label: "나중에 할게요"
-      description: "웹 스크래핑 기능은 나중에 사용"
-```
-
-설치 승인 시:
-```javascript
-console.log(`
-⏳ Playwright MCP 서버를 설치하고 있어요...
-(처음이라 1-2분 정도 걸릴 수 있어요)
-`)
-
-// claude mcp add 명령어로 MCP 서버 등록
-Bash(`claude mcp add playwright -s user -- npx -y @modelcontextprotocol/server-playwright`)
-
-// 브라우저 바이너리 설치 (Playwright가 실제로 브라우저를 제어하려면 필요)
-console.log(`
-⏳ 브라우저 엔진을 설치하고 있어요...
-(Chromium 다운로드, 1-3분 정도 걸릴 수 있어요)
-`)
-
-const browserInstall = Bash(`npx playwright install chromium 2>&1`)
-const browserOk = !browserInstall.includes("ERROR")
-
-// 설치 확인
-const mcpList = Bash(`claude mcp list`)
-if (mcpList.includes("playwright")) {
-  if (browserOk) {
-    console.log(`
-✅ Playwright MCP 서버 + 브라우저 엔진 설치 완료!
-
-이제 웹페이지에서 콘텐츠를 가져올 수 있어요.
-    `)
-  } else {
-    console.log(`
-✅ Playwright MCP 서버 설치 완료!
-⚠️ 브라우저 엔진 설치에 문제가 있었어요.
-
-수동으로 설치해주세요:
-  npx playwright install chromium
-    `)
-  }
-  playwrightInstalled = true
-} else {
-  console.log(`
-⚠️ 설치에 문제가 있었어요. 수동으로 설치해주세요:
-
-터미널에서 실행:
-  claude mcp add playwright -s user -- npx -y @modelcontextprotocol/server-playwright
-  npx playwright install chromium
-  `)
-}
-```
+- 출력 `aside` → `browserReady = "Aside"`. 사용자에게 한 줄만: «웹페이지는 Aside 브라우저로 읽어요.»
+- 출력 `ego` → `browserReady = "ego lite"`. 같은 꼴로 한 줄만: «웹페이지는 ego lite 브라우저로 읽어요.»
+- 출력 `fallback`(또는 감지기 없음) → `browserReady = null`. 설치를 묻지 않고 한 줄만: «웹페이지는 기본 읽기(WebFetch)로 읽어요. Aside 나 ego lite 를 깔면 SNS·막히는 페이지도 읽을 수 있어요 — 깔기만 하면 km 이 알아서 찾아요.»
+- 어느 경우에도 브라우저 도구를 따로 설치하지 않는다(이 단계에 `AskUserQuestion` 없음).
 
 ### Obsidian MCP 설치 (vault 있는 경우)
 
@@ -656,7 +581,7 @@ const config = {
   },
 
   browser: {
-    provider: "auto"  // 기본값: 자동 탐색(ego lite → Aside → Playwright)
+    provider: "auto"  // 기본값: 자동 탐색(Aside → ego lite → 내장 computer-use → WebFetch)
   },
 
   defaults: {
@@ -865,7 +790,7 @@ python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
      ${hasObsidianMcp ? "Obsidian vault: " + vaultPath : "로컬 폴더: " + localPath}
 
   🔌 설치된 도구
-     ${browserReady ? "✅ 웹 읽기 = " + browserReady + " (자동 탐색)" : (playwrightInstalled ? "✅ Playwright (웹 콘텐츠 추출)" : "⬜ 웹 읽기 브라우저 (ego lite 를 깔거나 Playwright 설치)")}
+     ${browserReady ? "✅ 웹 읽기 = " + browserReady + " (자동 탐색)" : "⬜ 웹 읽기 = 기본 읽기(WebFetch) — Aside 나 ego lite 를 깔면 자동으로 써요"}
      ${hasObsidianMcp ? "✅ Obsidian 연결" : "⬜ Obsidian (나중에 연결 가능)"}
 
 ═══════════════════════════════════════════════════════════
@@ -891,15 +816,11 @@ python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 
 ═══════════════════════════════════════════════════════════
 
-🔧 고급 옵션 (선택사항)
+🔧 소셜 미디어(Threads, Instagram)
 
-  소셜 미디어(Threads, Instagram) 스크래핑이 필요하다면
-  Hyperbrowser를 별도로 설치할 수 있어요.
-
-  설치 방법:
-    1. https://hyperbrowser.ai 에서 API 키 발급
-    2. km-config.json에서 browser.provider를 "hyperbrowser"로 변경
-    3. .mcp.json에 hyperbrowser 서버 추가
+  SNS 글은 실제 브라우저로 열어야 읽을 수 있어요.
+  Aside 나 ego lite 중 하나를 깔아 두면 km 이 알아서 그 브라우저로 엽니다.
+  (따로 설정할 것은 없어요)
 
 ═══════════════════════════════════════════════════════════
 ```
@@ -944,10 +865,6 @@ MCP 도구를 설치하려면 Node.js가 필요해요.
 
 괜찮아요! 일단 기본 설정으로 진행하고,
 나중에 다시 시도할 수 있어요.
-
-수동 설치 방법:
-  터미널에서 실행:
-  npx -y @modelcontextprotocol/server-playwright
 
 계속 진행할까요?
 ```

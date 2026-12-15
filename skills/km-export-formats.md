@@ -702,8 +702,7 @@ Step 3.5: 이미지 저장 및 임베딩 (이미지 추출 활성 시)
     Bash: curl -sLo "{{VAULT_PATH}}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}" "{url}"
   - PDF 이미지 복사:
     Bash: cp "<kordoc -d 폴더>/images/{name}/{file}" "{{VAULT_PATH}}/Resources/images/{topic-folder}/{NN}-{descriptive-name}.{ext}"
-  - 다운로드 실패(403/404) 시 Playwright 스크린샷 폴백:
-    mcp__playwright__browser_take_screenshot({ ref: "{element-ref}", filename: "{path}" })
+  - 다운로드 실패(403/404) 시: 그 그림은 건너뛰고 원본 주소를 노트에 남긴다
   - 노트 콘텐츠에 임베드 구문 삽입 (본문 흐름 배치):
     개념 설명 → (빈 줄) → ![[Resources/images/{topic-folder}/{filename}]] → (빈 줄) → 상세 설명
   - 검증: Glob("{{VAULT_NAME}}/Resources/images/{topic-folder}/*") → 파일 존재 확인
@@ -1019,7 +1018,7 @@ Write(file_path="{{VAULT_PATH}}\\{{RESEARCH_ROOT}}\\note.md", content="...")
 ### 예시 2: 웹 콘텐츠 → 노트 + 다이어그램
 
 ```
-1. playwright로 웹 콘텐츠 추출
+1. 브라우저 자동 탐색(Aside → ego lite) → WebFetch 로 웹 콘텐츠 추출
 2. 시스템 컴포넌트/프로세스 감지
 3. zettelkasten-note로 노트 생성
 4. drawio-diagram으로 아키텍처/플로우차트 생성

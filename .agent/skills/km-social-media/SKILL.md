@@ -80,10 +80,10 @@ function normalize_social_url(url) {
 
 ## 지원 플랫폼
 
-| Platform | URL Pattern | Stealth Required |
-|----------|-------------|------------------|
-| Threads | `threads.net/@*/post/*` | Yes |
-| Instagram | `instagram.com/p/*` | Yes |
+| Platform | URL Pattern | 여는 길 |
+|----------|-------------|---------|
+| Threads | `threads.net/@*/post/*` | 브라우저 자동 탐색(Aside → ego lite) |
+| Instagram | `instagram.com/p/*` | 브라우저 자동 탐색(Aside → ego lite) |
 
 ---
 
@@ -91,36 +91,19 @@ function normalize_social_url(url) {
 
 ### Step 1: 메인 포스트 접근
 
-```javascript
-// Hyperbrowser 사용 (스텔스 모드)
-mcp_hyperbrowser_scrape_webpage({
-  url: "https://threads.net/@user/post/ABC",
-  outputFormat: ["markdown"],
-  sessionOptions: {
-    useStealth: true  // 소셜 미디어는 스텔스 필수
-  }
-})
+`$km:km-browser-abstraction` 의 «Browser auto-detect» 블록을 한 번 돌려 `provider`·`bin` 을 얻는다.
+
+```bash
+# provider=aside
+"<bin>" exec "Open [URL], scroll until no more replies load, and return the post and every reply verbatim, without summarizing. Include author, date, and image descriptions."
+# provider=ego → the taskSpace("km read") block; for scrolling read `"<bin>" skill` first and use only the APIs it lists
+# provider=fallback → do not invent the post: tell the user a real browser is needed (Aside or ego lite) and offer to work from pasted text
 ```
 
 ### Step 2: Depth에 따른 답글 수집
 
-**depth=1 (직접 답글만):**
-```javascript
-// 메인 포스트 페이지의 답글만 파싱
-// 추가 크롤링 불필요
-```
-
-**depth=2 (답글의 답글까지):**
-```javascript
-// 각 답글 URL을 수집하여 병렬 크롤링
-reply_urls.forEach(url => {
-  mcp_hyperbrowser_scrape_webpage({
-    url: url,
-    outputFormat: ["markdown"],
-    sessionOptions: { useStealth: true }
-  })
-})
-```
+- **depth=1 (직접 답글만)**: 메인 포스트 페이지의 답글만 파싱 — 추가 열기 없음.
+- **depth=2 (답글의 답글까지)**: 답글 URL 을 모아 같은 브라우저로 하나씩 차례로 연다(Aside·ego lite 는 동시에 여러 개를 돌리지 않는다).
 
 ---
 
@@ -166,7 +149,6 @@ depth: {1 or 2}
 
 | 작업 | 도구 |
 |------|------|
-| 웹 스크래핑 | `mcp_hyperbrowser_scrape_webpage` |
 | Vault 검색 | `mcp_obsidian_search_vault` |
 | 노트 저장 | `mcp_obsidian_create_note` |
 

@@ -1,6 +1,6 @@
 ---
 description: 폴더째 원본 자료 일괄 저장 — 계획 표 먼저 보여 주고, 확인하면 파일마다 서브에이전트(일꾼) 하나가 노트 하나를 씀(한 번에 여럿) · 본 세션은 목차 노트·링크 검사·구조 문서 갱신·위임 확인·요약
-allowedTools: Read, Write, Bash, Glob, Grep, Agent, Task, Skill, AskUserQuestion, mcp__obsidian__*, mcp__notion__*, mcp__playwright__*, mcp__hyperbrowser__*, WebFetch
+allowedTools: Read, Write, Bash, Glob, Grep, Agent, Task, Skill, AskUserQuestion, mcp__obsidian__*, mcp__notion__*, WebFetch
 ---
 
 # /km:bulk — 폴더째 일괄 저장 (계획 표 → 확인 → 파일마다 일꾼 하나)

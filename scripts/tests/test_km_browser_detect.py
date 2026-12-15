@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract: km browser auto-detect picks ego lite → Aside → fallback with no user setup.
+"""Contract: km browser auto-detect picks Aside → ego lite → fallback with no user setup.
 
 Each case builds a throw-away home folder and PATH with fake `ego-browser` / `aside`
 programs (shell scripts), then runs the real script as a subprocess.
@@ -80,18 +80,18 @@ class Detect(unittest.TestCase):
         self.assertEqual(d["provider"], "aside")
         self.assertFalse(d["detected"]["ego"]["found"])
 
-    def test_3_both_ego_first(self):
+    def test_3_both_aside_first(self):
         self.e.put_path("ego-browser", EGO_OK)
         self.e.put_path("aside", ASIDE_OK)
         d = self.e.run()
-        self.assertEqual(d["provider"], "ego")
-        self.assertTrue(d["detected"]["aside"]["ready"])
+        self.assertEqual(d["provider"], "aside")
+        self.assertTrue(d["detected"]["ego"]["ready"])
 
     def test_4_none_fallback(self):
         d = self.e.run()
         self.assertEqual(d["provider"], "fallback")
         self.assertIsNone(d["bin"])
-        self.assertEqual(d["order"], ["ego", "aside", "fallback"])
+        self.assertEqual(d["order"], ["aside", "ego", "fallback"])
 
     # --- not on PATH: fixed install folders, absolute path printed --------
     def test_ego_fixed_folder_not_on_path(self):
@@ -107,7 +107,15 @@ class Detect(unittest.TestCase):
         self.assertIn("Aside CLI.app", d["bin"])
 
     # --- installed but not answering → next in order (negative pair) ------
-    def test_ego_broken_falls_to_aside(self):
+    def test_aside_broken_falls_to_ego(self):
+        self.e.put_path("aside", EGO_BROKEN)
+        self.e.put_path("ego-browser", EGO_OK)
+        d = self.e.run()
+        self.assertEqual(d["provider"], "ego")
+        self.assertTrue(d["detected"]["aside"]["found"])
+        self.assertFalse(d["detected"]["aside"]["ready"])
+
+    def test_ego_broken_does_not_block_aside(self):
         self.e.put_path("ego-browser", EGO_BROKEN)
         self.e.put_path("aside", ASIDE_OK)
         d = self.e.run()
@@ -129,23 +137,35 @@ class Detect(unittest.TestCase):
         self.assertEqual(d["provider"], "fallback")
 
     # --- km-config.json browser.provider -----------------------------------
-    def test_prefer_aside_when_both(self):
+    def test_prefer_ego_when_both(self):
         self.e.put_path("ego-browser", EGO_OK)
         self.e.put_path("aside", ASIDE_OK)
-        self.assertEqual(self.e.run("--prefer", "aside")["provider"], "aside")
+        self.assertEqual(self.e.run("--prefer", "ego")["provider"], "ego")
+
+    def test_prefer_ego_missing_goes_aside(self):
+        self.e.put_path("aside", ASIDE_OK)
+        self.assertEqual(self.e.run("--prefer", "ego")["provider"], "aside")
 
     def test_prefer_aside_missing_goes_ego(self):
         # 1.8.4/1.8.5 template default was "aside": with no Aside, ego lite must still be used
         self.e.put_path("ego-browser", EGO_OK)
         self.assertEqual(self.e.run("--prefer", "aside")["provider"], "ego")
 
-    def test_prefer_playwright_legacy_default_still_auto(self):
+    def test_prefer_values_of_older_versions_are_auto(self):
+        # "playwright" (old wizard default) and "hyperbrowser"/"antigravity" (old opt-ins) are no
+        # longer browser choices: an old config must keep working and follow the auto order
         self.e.put_path("ego-browser", EGO_OK)
-        self.assertEqual(self.e.run("--prefer", "playwright")["provider"], "ego")
+        self.e.put_path("aside", ASIDE_OK)
+        for old in ("playwright", "hyperbrowser", "antigravity"):
+            d = self.e.run("--prefer", old)
+            self.assertEqual(d["provider"], "aside", old)
+            self.assertIn("older version", d["reason"], old)
+        # negative pair: a plain auto run carries no such note
+        self.assertNotIn("older version", self.e.run()["reason"])
 
-    def test_prefer_hyperbrowser_explicit(self):
-        self.e.put_path("ego-browser", EGO_OK)
-        self.assertEqual(self.e.run("--prefer", "hyperbrowser")["provider"], "hyperbrowser")
+    def test_prefer_value_of_older_version_with_no_browser_is_fallback(self):
+        d = self.e.run("--prefer", "hyperbrowser")
+        self.assertEqual((d["provider"], d["bin"]), ("fallback", None))
 
     def test_aside_broken_falls_to_fallback(self):
         self.e.put_path("aside", EGO_BROKEN)
@@ -183,24 +203,24 @@ class Detect(unittest.TestCase):
             f.write(body)
         return p
 
-    def test_config_aside_used_when_both(self):
+    def test_config_ego_used_when_both(self):
         self.e.put_path("ego-browser", EGO_OK)
         self.e.put_path("aside", ASIDE_OK)
-        cfg = self._cfg('{"browser": {"provider": "aside"}}')
-        self.assertEqual(self.e.run("--config", cfg)["provider"], "aside")
+        cfg = self._cfg('{"browser": {"provider": "ego"}}')
+        self.assertEqual(self.e.run("--config", cfg)["provider"], "ego")
 
     def test_config_missing_or_broken_is_auto(self):
         self.e.put_path("ego-browser", EGO_OK)
         self.e.put_path("aside", ASIDE_OK)
         bad = self._cfg("{not json")
         d = self.e.run("--config", os.path.join(self.e.tmp.name, "nope.json"), "--config", bad)
-        self.assertEqual((d["provider"], d["prefer"]), ("ego", "auto"))
+        self.assertEqual((d["provider"], d["prefer"]), ("aside", "auto"))
 
     def test_prefer_flag_beats_config(self):
         self.e.put_path("ego-browser", EGO_OK)
         self.e.put_path("aside", ASIDE_OK)
-        cfg = self._cfg('{"browser": {"provider": "aside"}}')
-        self.assertEqual(self.e.run("--config", cfg, "--prefer", "ego")["provider"], "ego")
+        cfg = self._cfg('{"browser": {"provider": "ego"}}')
+        self.assertEqual(self.e.run("--config", cfg, "--prefer", "aside")["provider"], "aside")
 
     def test_get_field(self):
         self.e.put_path("aside", ASIDE_OK)
@@ -223,36 +243,54 @@ class DocsWiring(unittest.TestCase):
                     ".agent/skills/km-browser-abstraction/SKILL.md"):
             s = self.read(rel)
             self.assertIn("scripts/km_browser_detect.py", s, rel)
+            self.assertIn("provider=aside", s, rel)
             self.assertIn("provider=ego", s, rel)
             self.assertIn("provider=fallback", s, rel)
+            # the block names the order: Aside first, then ego lite
+            self.assertTrue(0 < s.find("provider=aside") < s.find("provider=ego"), rel)
             self.assertIn('--config "./km-config.json"', s, rel)
             self.assertNotIn('--prefer "auto"', s, rel)
 
-    def test_no_scrapling_missing_skips_browser_slot(self):
-        # every doc in the plugin: «no Scrapling → straight to playwright-cli» must not skip the browser slot
-        bad = ("별도 준비, 없으면 playwright-cli", "별도 준비, 없으면 `playwright-cli`",
-               "없으면 `playwright-cli` 로 갑니다")
-        hits = []
+    REMOVED = ("playwright-cli", "mcp__playwright", "Playwright MCP", "scrapling", "hyperbrowser",
+               "stealth-browsing", "km-glm-ocr", "km-paddleocr-vl", "notebooklm")
+
+    def _shipped_docs(self):
         for top in ("commands", "skills", "agents", ".agent"):
             for dirpath, _, files in os.walk(os.path.join(self.ROOT, top)):
                 for fn in files:
                     if fn.endswith(".md"):
                         p = os.path.join(dirpath, fn)
                         with open(p, encoding="utf-8") as f:
-                            s = f.read()
-                        hits += [f"{os.path.relpath(p, self.ROOT)}: {b}" for b in bad if b in s]
+                            yield os.path.relpath(p, self.ROOT), f.read()
+
+    def test_removed_web_and_ocr_tools_are_gone_from_shipped_docs(self):
+        # 2.0: web pages = Aside → ego lite → built-in computer-use → WebFetch; OCR = kordoc.
+        # The old tools must not be named in any command, skill, agent or Codex copy.
+        hits = [f"{rel}: {w}" for rel, s in self._shipped_docs() for w in self.REMOVED if w.lower() in s.lower()]
         self.assertEqual(hits, [])
-        # positive pair: the replacement wording is really there
-        self.assertIn("없으면 브라우저 자동 탐색(ego lite → Aside), 그다음 playwright-cli",
+        for rel in ("skills/km-glm-ocr.md", "skills/km-paddleocr-vl.md", "skills/stealth-browsing.md"):
+            self.assertFalse(os.path.exists(os.path.join(self.ROOT, rel)), rel)
+        # positive pair: the scan really sees a word that is there, and the new order is written down
+        self.assertTrue(any("km_browser_detect.py" in s for _, s in self._shipped_docs()))
+        self.assertIn("브라우저 자동 탐색(Aside → ego lite) → 내장 computer-use(켜져 있고 페이지가 화면에 떠 있을 때) → `WebFetch`",
                       self.read("agents/knowledge-manager.md"))
 
-    def test_setup_detects_before_playwright_question(self):
+    def test_computer_use_slot_states_its_limits(self):
+        # the built-in computer-use slot is conditional (macOS · interactive · turned on) and view-only for browsers
+        for rel, words in (("skills/km-browser-abstraction.md", ("`computer-use`", "macOS 14", "`/mcp`", "View only", "WebFetch")),
+                           (".agent/skills/km-browser-abstraction/SKILL.md", ("`computer-use`", "macOS 14", "`/mcp`", "View only", "WebFetch")),
+                           ("commands/knowledge-manager.md", ("`computer-use`", "`/mcp`", "보기 전용", "`WebFetch`"))):
+            s = self.read(rel)
+            for w in words:
+                self.assertIn(w, s, f"{rel}: {w}")
+
+    def test_setup_detects_browser_and_installs_none(self):
         s = self.read("commands/knowledge-manager-setup.md")
-        a = s.find("km_browser_detect.py")
-        b = s.find("### Playwright 설치 (브라우저가 없을 때만)")
-        self.assertTrue(0 < a < b, "setup must run the detector before the Playwright question")
-        self.assertNotIn("### Playwright 설치 (필수)", s)
-        self.assertIn("Playwright 는 설치하지 않아도 돼요", s)
+        self.assertTrue(0 < s.find("km_browser_detect.py"))
+        self.assertIn("### 웹 브라우저 확인 (질문 없음)", s)
+        self.assertIn("브라우저 도구를 따로 설치하지 않는다", s)
+        self.assertNotIn("claude mcp add playwright", s)
+        self.assertNotIn("Playwright", s)
 
     def test_ego_user_control_is_not_a_failover(self):
         # a permission prompt hands the ego space to the user: say what to click, resume the same space
@@ -282,10 +320,10 @@ class DocsWiring(unittest.TestCase):
                             if "사용자 차례" not in nxt:
                                 bad.append(f"{os.path.relpath(p, self.ROOT)}:{i + 1}")
         self.assertEqual(bad, [])
-        # positive pair: the lines really exist (4 in this plugin)
+        # positive pair: the lines really exist (3 in this plugin)
         n = sum(open(os.path.join(self.ROOT, r), encoding="utf-8").read().count("실패 이유를 남기고 다음 순위로 넘어간다")
-                for r in ("agents/knowledge-manager.md", "skills/km-content-extraction.md", "skills/stealth-browsing.md"))
-        self.assertEqual(n, 4)
+                for r in ("agents/knowledge-manager.md", "skills/km-content-extraction.md"))
+        self.assertEqual(n, 3)
 
     def test_never_allow_on_users_behalf(self):
         for rel, word in (("commands/knowledge-manager.md", "‘허용’하지 않는다"),

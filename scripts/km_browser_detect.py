@@ -2,19 +2,20 @@
 """km browser auto-detect — pick the browser km uses when a page needs a real browser.
 
 Order (first one that is installed AND answers wins):
-  1. ego lite   — `ego-browser` CLI (`ego-browser skill` prints a guide ending in "end of guide")
-  2. Aside      — `aside` CLI (`aside --version` exits 0)
-  3. fallback   — the existing chain (playwright-cli → Playwright MCP → WebFetch)
+  1. Aside      — `aside` CLI (`aside --version` exits 0)
+  2. ego lite   — `ego-browser` CLI (`ego-browser skill` prints a guide ending in "end of guide")
+  3. fallback   — no browser CLI to launch: the docs then use Claude Code's built-in
+                  `computer-use` (only where the session has it turned on) → WebFetch.
+                  This script cannot see the session's tools, so it only says "fallback".
 
 The user does not configure anything: km runs this once per task and uses the printed
 absolute path, so it works even when the CLI's folder (~/.local/bin) is not on PATH.
 
 `--config <km-config.json>` (repeatable) reads `browser.provider`; `--prefer` overrides it:
-  - "ego" / "aside"            → used first when it is detected; otherwise the auto order.
-  - "hyperbrowser"/"antigravity" → explicit opt-in (needs its own key/app) → returned as-is.
-  - "auto" / "playwright" / ""  → auto order. ("playwright" and "aside" were the template
-    defaults of older versions, so they are not treated as a deliberate choice that blocks
-    ego lite; an installed, answering preferred CLI still wins.)
+  - "aside" / "ego" → used first when it is detected; otherwise the auto order.
+  - anything else   → auto order. That covers "auto", "" and the values older versions
+    accepted ("playwright", "hyperbrowser", "antigravity"): those tools are no longer
+    part of km, so an old config keeps working and simply follows the auto order.
 
 Output: one JSON line on stdout. `--get provider|bin` prints one field instead.
 Exit code: 0 (a decision is always printed) · 2 = bad arguments.
@@ -30,8 +31,9 @@ import shutil
 import subprocess
 import sys
 
-ORDER = ("ego", "aside")
-EXPLICIT_PASSTHROUGH = ("hyperbrowser", "antigravity")
+ORDER = ("aside", "ego")
+# browser.provider values of older versions — no longer browser choices, treated as "auto"
+LEGACY_PREFER = ("playwright", "hyperbrowser", "antigravity")
 
 # names searched on PATH, then fixed install folders (relative to the home folder)
 CANDIDATES = {
@@ -102,26 +104,25 @@ def detect(prefer: str = "auto", do_probe: bool = True, home: str | None = None,
             ready, why = probe(kind, b) if do_probe else (True, "not probed")
         found[kind] = {"found": bool(b), "bin": b, "ready": ready, "why": why}
 
-    if prefer in EXPLICIT_PASSTHROUGH:
-        provider, reason = prefer, f"browser.provider={prefer} (explicit)"
-    else:
-        order = list(ORDER)
-        if prefer in ORDER:
-            order.remove(prefer)
-            order.insert(0, prefer)
-        provider, reason = "fallback", "no ego lite / Aside answered"
-        for kind in order:
-            if found[kind]["ready"]:
-                provider = kind
-                reason = ("preferred " if kind == prefer else "auto: ") + kind
-                break
+    order = list(ORDER)
+    if prefer in ORDER:
+        order.remove(prefer)
+        order.insert(0, prefer)
+    provider, reason = "fallback", "no Aside / ego lite answered"
+    for kind in order:
+        if found[kind]["ready"]:
+            provider = kind
+            reason = ("preferred " if kind == prefer else "auto: ") + kind
+            break
+    if prefer in LEGACY_PREFER:
+        reason += f" (browser.provider={prefer} is from an older version — auto order)"
 
     return {
         "provider": provider,
         "bin": found.get(provider, {}).get("bin"),
         "reason": reason,
         "prefer": prefer,
-        "order": ["ego", "aside", "fallback"],
+        "order": [*ORDER, "fallback"],
         "detected": found,
     }
 

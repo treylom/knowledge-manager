@@ -173,8 +173,7 @@ storage = {
 // 4. Load browser settings
 browser_config = config.browser || {}
 browser = {
-  provider: browser_config.provider,
-  hyperbrowser: browser_config.hyperbrowser
+  provider: browser_config.provider   // "auto" (default) | "aside" | "ego"
 }
 ```
 
@@ -186,8 +185,8 @@ browser = {
 
 | Input Pattern | Type | Processing |
 |--------------|------|------------|
-| `https://threads.net/*` | Social Media | → km-browser-abstraction (stealth recommended) |
-| `https://instagram.com/*` | Social Media | → km-browser-abstraction (stealth recommended) |
+| `https://threads.net/*` | Social Media | → km-browser-abstraction (browser auto-detect: Aside → ego lite) |
+| `https://instagram.com/*` | Social Media | → km-browser-abstraction (browser auto-detect: Aside → ego lite) |
 | `https://*` | Web URL | → km-browser-abstraction |
 | `*.hwp` `*.hwp3` `*.hwpx` `*.hwpml` | 한글 File | → km-content-extraction (`npx -y kordoc@latest` 자동 변환) |
 | `*.pdf` | PDF File | → km-content-extraction (`npx -y kordoc@latest` 자동 변환이 기본 — 작은 PDF 는 `Read` 로 바로 읽어도 됨) |
@@ -219,10 +218,8 @@ browser = {
 → See `km-browser-abstraction` skill
 
 ```javascript
-// Auto-select based on configured provider
-content = scrape_url(url, {
-  stealth: inputType.requiresStealth
-})
+// browser auto-detect (Aside → ego lite) → built-in computer-use where available → WebFetch
+content = scrape_url(url)
 ```
 
 ---
