@@ -152,7 +152,7 @@ Notion API는 파일 업로드를 지원하지 않으므로, 로컬 전용 이�
    - 주변 heading/caption 컨텍스트
    - 이미지 유형 판별 (photo, chart, diagram, icon)
 4. canvas/SVG 차트 감지:
-   - <canvas>, <svg> 요소 → browser_take_screenshot (요소 지정)
+   - <canvas>, <svg> 요소 → 자동 탐색 브라우저(Aside·ego lite)에 그 요소 캡처를 시킴(브라우저가 없으면 건너뜀)
    - data-viz 클래스 (chart, graph, plot 등) 감지
 5. Image Catalog 생성 → Lead에게 보고
 ```

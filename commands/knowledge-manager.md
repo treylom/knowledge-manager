@@ -364,10 +364,10 @@ if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "
 콘텐츠 추출과 **동시에** 이미지 정보도 수집합니다:
 
 ```
-1. 웹 URL: browser_snapshot에서 img/figure 요소의 src, alt, 주변 heading 수집
+1. 웹 URL: 브라우저가 돌려준 페이지 내용에서 img/figure 요소의 src, alt, 주변 heading 수집
    - 필터링: km-image-pipeline.md 기준 (< 100x100px 제외, 광고 도메인 제외)
    - auto 모드: 차트/다이어그램만 (우선순위 1-2), 최대 10개
-   - 차트/그래프 감지: canvas/SVG → browser_take_screenshot
+   - 차트/그래프 감지: canvas/SVG → 자동 탐색 브라우저(Aside·ego lite)에 그 요소 캡처를 시킴(브라우저가 없으면 건너뜀)
 2. PDF: kordoc 이 `-d` 폴더에 함께 낸 `images/<문서 이름>/` 폴더 스캔
 3. 수집 결과를 메모리에 보관 (별도 파일 불필요):
    collected_images = [

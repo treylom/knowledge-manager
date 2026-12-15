@@ -549,7 +549,7 @@ Step 2: URL 수집 및 필터링
     ❌ 제외: < 100x100px, 광고 도메인(ads.*, doubleclick.*), data:image/ < 5KB
 
 Step 3: 차트/그래프 감지
-  - <canvas> 요소 → browser_take_screenshot으로 캡처
+  - <canvas> 요소 → 자동 탐색 브라우저(Aside·ego lite)에 그 요소 캡처를 시킴(브라우저가 없으면 건너뜀)
   - <svg> 요소 (data-viz 관련) → 스크린샷 캡처
   - class/id 패턴 감지: chart, graph, plot, d3, echarts, highcharts, recharts
 
