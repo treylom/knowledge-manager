@@ -191,6 +191,7 @@ Your-Vault/
 
 km 은 한글(HWP·HWPX) 문서와 PDF 를 Markdown 으로 바꿀 때(PDF 는 쪽수·크기와 상관없이 늘), 그리고 표가 복잡한 Excel/Word 문서가 기본 방법으로 잘 안 읽힐 때 **[kordoc](https://github.com/chrisryugj/kordoc)** 을 써요. km 저장소에는 kordoc 코드를 복사하거나 고쳐 넣지 않았어요. 변환할 때마다 원본 패키지([npm `kordoc`](https://www.npmjs.com/package/kordoc))의 최신판을 확인해 그대로 실행해요(`npx -y kordoc@latest` · 새 판이 나왔을 때만 내려받아요).
 
+- 글자 인식(OCR)도 kordoc 이 맡아요 — 이미지 파일은 OCR 이 자동으로 적용되고, 글자가 안 뽑히는 스캔 PDF 는 km 이 `--ocr-mode on` 을 붙여 한 번 더 돌려요(수식은 `--formula-ocr`). 따로 깔아야 하는 OCR 도구는 없어요.
 - 만든 사람: 딴짓하는 류주임 — Threads [@chris_gomdori](https://www.threads.com/@chris_gomdori) · GitHub [@chrisryugj](https://github.com/chrisryugj)
 - 원본 저장소: [github.com/chrisryugj/kordoc](https://github.com/chrisryugj/kordoc) · 라이선스 MIT
 - kordoc 은 km 없이 따로 쓸 수도 있어요(CLI · MCP 서버 · Claude Code 플러그인 — 자세한 건 [원본 README](https://github.com/chrisryugj/kordoc#readme)).
@@ -403,6 +404,7 @@ Your-Vault/
 
 km uses **[kordoc](https://github.com/chrisryugj/kordoc)** to turn Korean word-processor files (HWP, HWPX) and PDFs into Markdown (PDFs always, whatever the page count or file size), and also for Excel/Word files with complex tables when the default reader can't handle them well. The km repository does not copy or modify kordoc's code. Each conversion runs the latest version of the original package ([npm `kordoc`](https://www.npmjs.com/package/kordoc)) as-is (`npx -y kordoc@latest` — npx downloads it only when a newer version is out).
 
+- kordoc also does the text recognition (OCR): image files get OCR automatically, and for a scanned PDF with no extractable text km runs it once more with `--ocr-mode on` (`--formula-ocr` for formulas). There is no separate OCR tool to install.
 - Author: 딴짓하는 류주임 — Threads [@chris_gomdori](https://www.threads.com/@chris_gomdori) · GitHub [@chrisryugj](https://github.com/chrisryugj)
 - Original repository: [github.com/chrisryugj/kordoc](https://github.com/chrisryugj/kordoc) · MIT License
 - You can also use kordoc on its own, without km (CLI · MCP server · Claude Code plugin — see [its README](https://github.com/chrisryugj/kordoc#readme)).

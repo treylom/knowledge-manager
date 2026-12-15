@@ -8,7 +8,7 @@ license: Proprietary. LICENSE.txt has complete terms
 
 ## 🛑 CRITICAL: PDF 내용을 읽을 때 = kordoc
 
-PDF 의 내용을 읽어야 하면(저장·요약·분석) **쪽수·크기·경로 언어와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 `Read` 로 읽는다. 변환할지 사용자에게 묻지 않는다. PDF 를 `Read` 로 바로 읽지 않는다.
+PDF 의 내용을 읽어야 하면(저장·요약·분석) **쪽수·크기·경로 언어와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 `Read` 로 읽는다. 변환할지 사용자에게 묻지 않는다. kordoc 이 기본이고, 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 된다.
 
 ```bash
 npx -y kordoc@latest "문서.pdf" -d <outdir>   # → <outdir>/문서.md (그림이 있으면 <outdir>/images/문서/)

@@ -251,7 +251,7 @@ AskUserQuestion({
 
 ## STEP 1.5: PDF → kordoc 변환 (PDF인 경우만 · 질문 없음)
 
-PDF 파일이 입력되면 **쪽수·크기와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 처리한다. 변환할지·어떤 방식으로 할지 사용자에게 묻지 않는다(이 단계에 AskUserQuestion 없음). PDF 를 `Read` 로 바로 읽지 않는다.
+PDF 파일이 입력되면 **쪽수·크기와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 처리한다. 변환할지·어떤 방식으로 할지 사용자에게 묻지 않는다(이 단계에 AskUserQuestion 없음). kordoc 이 기본이고, 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 된다.
 
 ```bash
 npx -y kordoc@latest "파일.pdf" -d "${TMPDIR:-/tmp}/km-pdf"   # → <-d 폴더>/파일.md (그림이 있으면 <-d 폴더>/images/파일/)
@@ -304,7 +304,7 @@ if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "
 | **YouTube** | `youtube-transcript-api` → `yt-dlp` 폴백 → 스킬: `km-youtube-transcript.md` |
 | **소셜 미디어 (Threads/Instagram)** | 브라우저 자동 탐색(ego lite → Aside) ⭐ **1순위** · 없으면 `playwright-cli open → snapshot` (scrapling은 첫 포스트만 반환, SNS에서 MCP 사용 금지) |
 | **일반 웹 URL** | 브라우저 자동 탐색(ego lite → Aside · 1순위 · 위 블록) → `playwright-cli` (2순위) → `WebFetch` (정적) · Scrapling: `scrapling-crawl.py --mode dynamic` → `--mode stealth` (선택 — `scripts/scrapling-crawl.py` 는 플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도) |
-| **PDF** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (쪽수·크기 무관 · 질문 없음 — STEP 1.5) |
+| **PDF** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 질문 없음 — STEP 1.5) |
 | **DOCX/XLSX/PPTX** | Read 또는 해당 스킬 도구 |
 | **Notion URL** | mcp__notion__API-get-block-children |
 | **Vault 종합 ("종합해줘")** | CLI: `"$OBSIDIAN_CLI" search` + 순차 `read` / MCP 폴백: search_vault + read_multiple_notes |

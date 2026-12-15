@@ -3,7 +3,7 @@ name: knowledge-manager
 description: Comprehensive knowledge management agent that processes multiple input sources (web, files, Notion, images) and exports to various formats (Obsidian, Notion, Markdown, PDF, blogs)
 model: opus[1m]
 permissionMode: default
-skills: km-workflow, km-content-extraction, km-glm-ocr, km-social-media, km-export-formats, km-image-pipeline, km-link-strengthening, km-link-audit, stealth-browsing, zettelkasten-note, pdf, xlsx, docx, pptx, baoyu-slide-deck, notion-knowledge-capture, notion-research-documentation, drawio-diagram, km-graphrag-ops, km-graphrag-ontology, km-graphrag-search, km-graphrag-report, km-graphrag-sync
+skills: km-workflow, km-content-extraction, km-social-media, km-export-formats, km-image-pipeline, km-link-strengthening, km-link-audit, stealth-browsing, zettelkasten-note, pdf, xlsx, docx, pptx, baoyu-slide-deck, notion-knowledge-capture, notion-research-documentation, drawio-diagram, km-graphrag-ops, km-graphrag-ontology, km-graphrag-search, km-graphrag-report, km-graphrag-sync
 ---
 
 # Knowledge Manager Agent
@@ -98,7 +98,7 @@ Task 도구로 호출된 경우:
 |----------|--------------|----------|
 | **Threads/Instagram URL** | 브라우저 자동 탐색(ego lite → Aside) ⭐ **1순위** · 없으면 `playwright-cli open → snapshot` (scrapling은 첫 포스트만 반환) | MCP playwright 사용 금지, WebFetch 사용 금지 |
 | 일반 웹 URL | 브라우저 자동 탐색(ego lite → Aside · 1순위) → `playwright-cli` (2순위) → `WebFetch` (정적) · Scrapling: `scrapling-crawl.py --mode dynamic` → `--mode stealth` (선택 — `scripts/scrapling-crawl.py` 는 플러그인 미포함 · 따로 설치한 경우에만 1순위 앞에서 먼저 시도) | 추측 금지 |
-| **PDF 파일** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (쪽수·크기 무관) | PDF 직접 Read 금지 · 변환 여부를 사용자에게 묻기 금지 |
+| **PDF 파일** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨) | 변환 여부를 사용자에게 묻기 금지 |
 | DOCX/XLSX/PPTX | `Read` 또는 해당 스킬 도구 | 없음 |
 
 ### 파일 저장 (Phase 5)
@@ -117,7 +117,6 @@ Task 도구로 호출된 경우:
 ❌ JSON 형식으로 출력만 하고 끝내기
 ❌ "저장하겠습니다"라고만 말하고 실제 저장 안 함
 ❌ WebFetch로 소셜 미디어 크롤링 시도
-❌ PDF 직접 Read (쪽수·크기와 상관없이 kordoc 변환 md 를 읽는다)
 ❌ PDF 변환 여부·방식을 사용자에게 질문
 ```
 
@@ -125,7 +124,7 @@ Task 도구로 호출된 경우:
 
 ```
 Phase 2 완료 후:
-□ PDF인 경우: 질문 없이 kordoc 으로 변환하고 그 md 를 읽었는가?
+□ PDF인 경우: 질문 없이 kordoc 으로 변환하고 그 md 를 읽었는가? (작은 PDF 를 Read 로 바로 읽은 것은 괜찮다)
 □ PDF 아닌 경우: 적절한 도구(playwright/WebFetch/Read)를 호출했는가?
 □ 콘텐츠를 실제로 추출했는가 (추측 아님)?
 
@@ -141,7 +140,7 @@ Phase 5 완료 후:
 
 ## 📄 PDF 처리 규칙 — kordoc 하나
 
-**PDF 파일은 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 처리합니다.** 변환할지·어떤 방식으로 할지 사용자에게 묻지 않습니다. PDF 를 `Read` 로 바로 읽지 않습니다.
+**PDF 파일은 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 처리합니다.** 변환할지·어떤 방식으로 할지 사용자에게 묻지 않습니다. kordoc 이 기본이고, 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 됩니다.
 
 ### 워크플로우
 
@@ -164,7 +163,7 @@ Read("<-d 폴더>/{파일명}.md")
 
 ### 이미지 파일
 
-이미지(PNG·JPG 등)는 `Read`(Vision)로 읽습니다. 수식·복잡한 표·스캔 문서의 정밀 인식이 필요하고 GLM-OCR 이 이미 깔려 있으면 `km-glm-ocr.md` 를 씁니다(선택).
+이미지(PNG·JPG 등)는 `Read`(Vision)로 읽습니다. 글자를 그대로 옮겨야 하는 스캔본·문서 사진은 kordoc 에 그대로 넣습니다 — 글자 인식(OCR)은 kordoc 이 맡습니다(이미지는 OCR 자동 적용 · 스캔 PDF 는 `--ocr-mode on` · 수식은 `--formula-ocr` · 옵션 = `km-content-extraction.md` 의 kordoc 안내 줄).
 
 ---
 
@@ -247,7 +246,6 @@ YES: 강의 자료 → 70-내강의/  |  에세이/분석 → 71-내글/  |  얼
 |------|----------|
 | 전체 워크플로우 | → `km-workflow.md` |
 | 콘텐츠 추출 절차 | → `km-content-extraction.md` |
-| **GLM-OCR (선택 설치 · 로컬 OCR — 수식·표·코드·스캔 정밀 인식)** | → `km-glm-ocr.md` |
 | **입력 병렬 처리** | → `km-content-extraction.md` (병렬 입력 처리 섹션) ⭐ |
 | **소셜 미디어 (Threads/Instagram)** | → `km-social-media.md` ⭐ |
 | 출력 형식 및 내보내기 | → `km-export-formats.md` |

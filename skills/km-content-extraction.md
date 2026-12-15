@@ -69,25 +69,26 @@ mcp__hyperbrowser__scrape_webpage({ url: "[URL]", outputFormat: ["markdown"] })
 | **YouTube** | `youtube-transcript-api` → `yt-dlp` 폴백 | 썸네일만 | → km-youtube-transcript.md |
 | **소셜 미디어** | 브라우저 자동 탐색(ego lite → Aside) ⭐ (fallback: playwright-cli → MCP → WebFetch · 실패 이유 기록) | 미디어 URL 수집 | → km-social-media.md |
 | **일반 웹 페이지** | 브라우저 자동 탐색(ego lite → Aside) ⭐ → playwright-cli → MCP → WebFetch (Scrapling 은 선택 — 플러그인 미포함 · 따로 설치한 경우에만 맨 앞에서 먼저 시도) | img/figure 파싱 + 차트 스크린샷 | 이 문서 |
-| PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → md 변환 후 `Read` (쪽수·크기 무관 · 사용자에게 묻지 않음) | kordoc `-d` 폴더의 `images/<문서 이름>/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
+| PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → md 변환 후 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않음) | kordoc `-d` 폴더의 `images/<문서 이름>/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
 | Word (DOCX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → **2순위**: `Read` | 임베디드 이미지 설명 추출 | → 아래 "Word 문서" · docx 스킬은 **편집 전용** |
 | Excel (XLSX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` (수식 없는 표 한정) → **2순위**: `xlsx` 스킬 (수식·분석·편집) | 차트 없음 (데이터만) | → 아래 "Excel" — 🔴 수식 셀 소실·헤더 밀림 주의 |
 | CSV | `Read` 도구 (anydoc 편입 보류 — 헤더 밀림) | 해당 없음 | → 아래 "CSV" |
 | PowerPoint | `Read` 도구 | 슬라이드 이미지 설명 추출 | → pptx 스킬 (anydoc 은 슬라이드 경계 소실로 미편입) |
 | 한글 (HWP/HWPX) | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → md 변환 후 `Read` | 변환 md 표·수치 원문 대조 | → 아래 "한국어 로컬 문서 fallback" |
-| 이미지 | `Read` 도구 (Vision) | 원본 그대로 활용 | 이 문서 |
+| 이미지 | `Read` 도구 (Vision) · 글자를 그대로 옮겨야 하는 스캔본·문서 사진은 kordoc(이미지는 OCR 자동 적용) | 원본 그대로 활용 | 이 문서 |
 | Notion | `mcp__notion__API-get-block-children` | image 블록 URL 수집 | 이 문서 |
 | Vault 종합 | Obsidian CLI search (fallback: MCP search) | 기존 attachments/ 참조 | 이 문서 |
 
-> **한국어 로컬 문서 변환 fallback = kordoc**: 입력이 로컬 문서인데 기본 경로(`Read`·기존 어댑터)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX** — 은 [kordoc](https://github.com/chrisryugj/kordoc)으로 마크다운 변환 후 진행한다. **PDF 는 fallback 이 아니라 처음부터 kordoc 이다**(쪽수·크기·언어 무관 — 아래 "PDF 파일 — kordoc 하나").
+> **한국어 로컬 문서 변환 fallback = kordoc**: 입력이 로컬 문서인데 기본 경로(`Read`·기존 어댑터)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX** — 은 [kordoc](https://github.com/chrisryugj/kordoc)으로 마크다운 변환 후 진행한다. **PDF 는 fallback 이 아니라 처음부터 kordoc 이 기본이다**(언어 무관 · 쪽수가 적은 작은 PDF 는 Read 로 바로 읽어도 됨 — 아래 "PDF 파일 — kordoc 하나").
 >
 > ```bash
-> npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR — 기본은 Read) → Markdown
+> npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR 자동 적용) → Markdown
 > ```
 >
 > - 변환된 md 는 **원문 보존 검증**(표 행수·수치 표본 대조) 후 사용한다.
 > - kordoc = 늘 최신판(`@latest`) — npx 캐시에 옛 판이 있어도 실행할 때 npm 에서 최신판을 확인해 받는다(2026-11-17 확인: 캐시의 4.24.45 가 4.24.83 으로 바뀜). 최신판 변환이 실패하면(오류로 끝나거나 산출 md 가 없거나 비면) 마지막으로 확인한 판으로 한 번 더 돌린다: `npx -y kordoc@4.24.83 <files> -d <outdir>`(2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 각 1건 변환 확인). anydoc 은 0.2.4 고정 그대로 — 올릴 때는 `npm view <패키지> version` 으로 새 판을 확인하고 한 번 돌려 본 뒤 이 줄과 호출을 함께 바꾼다.
-> - PDF 는 따로 설치할 것이 없다 — kordoc 4.24.82 부터 패키지 안에 든 엔진으로 PDF 를 읽는다(`pdfjs-dist` 빠짐 · kordoc 변경 기록). OCR 런타임은 kordoc 의 선택 의존성으로 함께 설치된다(4.15.7 실측 · 4.24.83 패키지 정보에서도 선택 의존성). 4.24.83 은 2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 변환을 다시 확인 · OCR 은 다시 확인하지 않음. OCR 모델은 첫 사용 때 자동으로 받는다 — 스캔 PDF `--ocr`(~18MB) · 수식 `--formula-ocr`(~155MB).
+> - PDF 는 따로 설치할 것이 없다 — kordoc 4.24.82 부터 패키지 안에 든 엔진으로 PDF 를 읽는다(`pdfjs-dist` 빠짐 · kordoc 변경 기록). OCR 런타임은 kordoc 의 선택 의존성으로 함께 설치된다(4.15.7 실측 · 4.24.83 패키지 정보에서도 선택 의존성). 4.24.83 은 2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 변환을 다시 확인 · OCR 은 다시 확인하지 않음. OCR 모델은 첫 사용 때 자동으로 받는다 — 스캔 PDF `--ocr-mode on`(~18MB) · 수식 `--formula-ocr`(~155MB).
+> - **글자 인식(OCR)은 kordoc 이 맡는다**(kordoc 4.25.88 `--help` · 2026-12-15 확인). 이미지 파일(PNG/JPG/WebP/TIFF/GIF/BMP/AVIF/HEIC/PCX)은 OCR 이 자동으로 적용된다. PDF 는 `--ocr-mode <auto|on|off|force>` — `auto`(기본)는 모델 캐시가 있을 때 자동 인식 · `on` 은 필요한 쪽·그림 인식 · `force` 는 전 쪽 재인식. 글자가 안 뽑히는 스캔 PDF 는 `--ocr-mode on` 을 붙여 한 번 더 돌린다. 손글씨 서류는 `--ocr-rec handwriting`, 기울거나 흐린 스캔은 `--ocr-det medium`. 따로 까는 OCR 도구는 쓰지 않는다.
 > - RAG 용 구조 청크가 필요하면 `--format chunks`(헤딩 위계·표 독립 청크 JSON).
 > - MCP 로도 쓸 수 있다(`kordoc-mcp` 바이너리). 다만 KM ingest 는 CLI 일괄 변환이 기본 핏이라 CLI 를 우선한다.
 
@@ -404,9 +405,9 @@ WebFetch({ url: "[URL]", prompt: "전체 내용을 추출해줘" })
 ```
 📋 PDF 처리 (CRITICAL!)
 
-PDF 는 쪽수·크기와 상관없이 kordoc 으로 Markdown 으로 바꾼 뒤 그 md 를 읽는다.
+PDF 는 kordoc 으로 Markdown 으로 바꾼 뒤 그 md 를 읽는 것이 기본이다.
 - 변환할지·어떤 방식으로 할지 사용자에게 묻지 않는다 (AskUserQuestion ❌)
-- PDF 를 Read 로 바로 읽지 않는다
+- kordoc 이 기본이다 · 쪽수가 적은 작은 PDF 는 Read 로 바로 읽어도 된다
 ```
 
 #### 변환
@@ -427,7 +428,7 @@ Read("<-d 폴더>/{파일명}.md")
 1. 오류로 끝나거나 md 가 없거나 비면 → 위 "한국어 로컬 문서 변환 fallback" 의 버전 안내 줄에 적힌 확인된 판으로 한 번 더 돌린다.
 2. 그래도 안 되면 → 오류 한 줄을 사용자에게 알리고 `Read`(쪽 범위를 나눠)로 읽어 이어 간다. 끝 보고에 «kordoc 변환 실패 — Read 로 읽음»을 적는다. 이때도 질문하지 않는다.
 
-> 스캔 PDF·수식의 OCR 옵션은 위 kordoc 안내 줄(`--ocr` · `--formula-ocr`)을 본다. 수식·복잡한 표의 정밀 인식이 따로 필요하고 GLM-OCR 이 이미 깔려 있으면 `km-glm-ocr.md` 를 쓸 수 있다(선택).
+> 스캔 PDF·수식의 OCR 옵션은 위 kordoc 안내 줄(`--ocr-mode on` · `--formula-ocr`)을 본다. 글자 인식은 kordoc 이 맡는다 — 따로 까는 OCR 도구는 쓰지 않는다.
 
 ### Word 문서 (DOCX)
 
@@ -904,7 +905,6 @@ Read(file_path="{{VAULT_PATH}}/{path}")
 
 ## 스킬 참조
 
-- **km-glm-ocr.md**: GLM-OCR 로컬 OCR (선택 설치 — 테이블/수식/코드 정밀 인식)
 - **km-youtube-transcript.md**: YouTube 트랜스크립트 추출 + 분석
 - **km-social-media.md**: 소셜 미디어 전용 추출
 - **pdf.md**: PDF 상세 처리

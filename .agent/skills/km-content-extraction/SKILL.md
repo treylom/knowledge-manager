@@ -13,13 +13,13 @@ description: Content extraction routing for KM - local documents (HWP/HWPX/PDF/D
 | 소스 유형 | 🚨 필수 도구 호출 |
 |----------|------------------|
 | **한글 (HWP/HWP3/HWPX/HWPML)** | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` — anydoc 은 HWP 미지원, 한글 문서는 처음부터 kordoc |
-| PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` — 쪽수·크기와 상관없이 kordoc 하나 · 사용자에게 묻지 않는다 · PDF 를 `Read` 로 바로 읽지 않는다 · 🔴 anydoc 으로 보내지 않는다(다단 레이아웃 순서 붕괴) |
+| PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` — kordoc 이 기본 · 사용자에게 묻지 않는다 · 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 된다 · 🔴 anydoc 으로 보내지 않는다(다단 레이아웃 순서 붕괴) |
 | Word (DOCX) | 1순위 `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → 2순위 `Read` — 표가 복잡해 깨지면 kordoc |
 | Excel (XLSX) | 1순위 `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` (수식 없는 표 한정) — 수식·분석·편집은 xlsx 계열 도구 |
 | CSV | `Read` (anydoc 편입 보류 — 헤더 밀림) |
 | PowerPoint | `Read` (anydoc 미편입 — 슬라이드 경계 소실) |
 | TXT/MD | `Read` |
-| 이미지 | `Read` (Vision) |
+| 이미지 | `Read` (Vision) — 글자를 그대로 옮겨야 하는 스캔본·문서 사진은 kordoc(이미지는 OCR 자동 적용) |
 | 일반 웹/소셜 | → `$km:km-browser-abstraction` / `$km:km-social-media` |
 | Vault 종합 | → `$km:km-search` |
 
@@ -28,13 +28,14 @@ description: Content extraction routing for KM - local documents (HWP/HWPX/PDF/D
 입력이 로컬 문서인데 기본 경로(`Read`·anydoc)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX** — 은 kordoc 으로 마크다운 변환 후 진행한다(PDF 는 fallback 이 아니라 처음부터 kordoc — 위 표):
 
 ```bash
-npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR — 기본은 Read) → Markdown
+npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR 자동 적용) → Markdown
 ```
 
 - `<files>` 복수 일괄 지원. 산출 = `<outdir>/<파일명>.md`.
 - 변환 md 는 **원문 보존 검증**(표 행수·수치 표본 대조) 후 사용한다.
 - kordoc = always the latest (`@latest`) — npx checks npm for the newest version and downloads it, even when an older copy is cached (checked 2026-11-17: the cached 4.24.45 became 4.24.83). If the latest fails (error exit, or the output md is missing or empty), run once more with the last verified version: `npx -y kordoc@4.24.83 <files> -d <outdir>` (verified 2026-11-17 on one HWP, HWPX, PDF, DOCX and XLSX file each). anydoc stays pinned at 0.2.4 — to upgrade it, check the new version with `npm view <package> version`, run it once, then change this line and the calls together.
-- PDF needs nothing extra — since kordoc 4.24.82 it reads PDFs with an engine bundled in the package (`pdfjs-dist` dropped · kordoc changelog). The OCR runtime installs automatically as an optional dependency (measured on 4.15.7; still optional in the 4.24.83 package metadata). 4.24.83 re-checked 2026-11-17 on HWP, HWPX, PDF, DOCX and XLSX — OCR not re-checked / PDF 는 따로 설치할 것 없음 — kordoc 4.24.82 부터 패키지 안 엔진으로 읽음(`pdfjs-dist` 빠짐 · kordoc 변경 기록) · OCR 런타임은 선택 의존성으로 자동 설치(4.15.7 실측 · 4.24.83 패키지 정보에서도 선택 의존성) · 4.24.83 은 2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 변환을 다시 확인 · OCR 은 다시 확인하지 않음, OCR 모델은 첫 사용 시 다운로드 — 스캔 PDF `--ocr`(~18MB) · 수식 `--formula-ocr`(~155MB) · RAG 청크 `--format chunks`.
+- PDF needs nothing extra — since kordoc 4.24.82 it reads PDFs with an engine bundled in the package (`pdfjs-dist` dropped · kordoc changelog). The OCR runtime installs automatically as an optional dependency (measured on 4.15.7; still optional in the 4.24.83 package metadata). 4.24.83 re-checked 2026-11-17 on HWP, HWPX, PDF, DOCX and XLSX — OCR not re-checked / PDF 는 따로 설치할 것 없음 — kordoc 4.24.82 부터 패키지 안 엔진으로 읽음(`pdfjs-dist` 빠짐 · kordoc 변경 기록) · OCR 런타임은 선택 의존성으로 자동 설치(4.15.7 실측 · 4.24.83 패키지 정보에서도 선택 의존성) · 4.24.83 은 2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 변환을 다시 확인 · OCR 은 다시 확인하지 않음, OCR 모델은 첫 사용 시 다운로드 — 스캔 PDF `--ocr-mode on`(~18MB) · 수식 `--formula-ocr`(~155MB) · RAG 청크 `--format chunks`.
+- 글자 인식(OCR)은 kordoc 이 맡는다(kordoc 4.25.88 `--help` · 2026-12-15 확인): 이미지 파일은 OCR 자동 적용 · PDF 는 `--ocr-mode <auto|on|off|force>`(`auto` 기본 = 모델 캐시가 있을 때 자동 인식 · 글자가 안 뽑히는 스캔 PDF 는 `on` 으로 한 번 더) · 손글씨 `--ocr-rec handwriting` · 기울거나 흐린 스캔 `--ocr-det medium`. 따로 까는 OCR 도구는 쓰지 않는다.
 
 ## anydoc ↔ kordoc 역할 분리
 
