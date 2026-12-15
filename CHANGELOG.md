@@ -12,7 +12,7 @@
 - 설정 마법사(`/km:setup`): «Playwright MCP 서버를 설치할까요?» 질문과 설치 단계를 없앴습니다. 감지 결과에 따라 한 줄만 보여 줍니다 — «웹페이지는 Aside 브라우저로 읽어요.» / «웹페이지는 ego lite 브라우저로 읽어요.» / «웹페이지는 기본 읽기(WebFetch)로 읽어요. Aside 나 ego lite 를 깔면 SNS·막히는 페이지도 읽을 수 있어요 — 깔기만 하면 km 이 알아서 찾아요.» 끝 화면의 «고급 옵션 — Hyperbrowser» 안내는 SNS 안내 세 줄로 바꿨습니다.
 - 뺀 OCR 스킬: `km-glm-ocr` · `km-paddleocr-vl`(파일째 · 에이전트 `skills:` 줄 · 스킬 표 · 참조 줄). **글자 인식은 kordoc 이 맡습니다.** kordoc 4.25.88 `--help`(2026-12-15)에서 확인한 것만 적었습니다: 이미지 파일은 OCR 자동 적용 · PDF 는 `--ocr-mode <auto|on|off|force>`(`auto` 기본 = 모델 캐시가 있을 때 자동 인식) · 수식 `--formula-ocr` · 손글씨 `--ocr-rec handwriting` · 기울거나 흐린 스캔 `--ocr-det medium`. 문서에 있던 `--ocr` 표기는 도움말에 없는 글자라 `--ocr-mode on` 으로 바꿨습니다.
 - NotebookLM 통합 절(에이전트 정의)을 뺐습니다 — Playwright 자동화와 플러그인에 없는 에이전트 문서(`notebooklm-knowledge-manager.md`)를 가리키던 절입니다. 노트 분할 보기의 «⑤소스별»(NotebookLM 전용)도 함께 뺐습니다.
-- PDF: kordoc 이 기본인 것은 그대로이고, «PDF 를 `Read` 로 바로 읽지 않는다»·«PDF 직접 Read 금지» 문장을 «kordoc 이 기본 · 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 된다»로 누그러뜨렸습니다(명령 · 에이전트 · 스킬 4 · Codex 사본 2).
+- PDF: kordoc 이 기본인 것은 그대로이고, «PDF 를 `Read` 로 바로 읽지 않는다»·«PDF 직접 Read 금지» 문장을 «kordoc 이 기본 · 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 된다»로 누그러뜨렸습니다(명령 · 에이전트 · 스킬 3 · Codex 사본 2).
 - 이미지를 못 내려받았을 때: 예전에는 Playwright 로 화면을 찍었는데, 이제 그 그림은 건너뛰고 원본 주소를 노트에 남깁니다.
 - 낡은 표지 정리: 2026-03 이전부터 붙어 있던 «⭐ NEW»·«(NEW!)» 28줄 · `km-environment-detection` 의 «0.0 Team OS 인프라 확인»(팀 명령 전용 — `.team-os/registry.yaml`·`spawn-prompts` 와 플러그인에 없는 대시보드 확인) · 이미지 안내의 «AT 모드» 문장 2곳.
 - 그대로 둔 것: `skills/pptx.md` 의 `playwright`(html2pptx 가 HTML 을 그릴 때 쓰는 라이브러리 — 웹 열기가 아님) · 실행 환경으로서의 Antigravity 안내(README · AGENTS.md · Codex 사본의 MCP 설정 자리) · `.team-os/graphrag` 경로(GraphRAG 엔진 기본 경로) · `km-rules-engine`·`km-archive-reorganization`·`km-batch-python`·`km-graphrag-search` 의 팀 작업 설명(이 플러그인의 팀 명령을 가리키지 않음) · 검색 문서의 «(1.8.x)» 표시(봉인 시험이 그 글자를 봄) · 지난 변경 기록과 `docs/plans/`.
@@ -28,7 +28,7 @@
 
 ### PDF 는 쪽수·크기와 상관없이 kordoc 하나로
 - 무엇이 바뀌었나: `/km:knowledge-manager` 에 PDF 를 넣으면 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc)(`npx -y kordoc@latest <파일> -d <폴더>`)으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 정리합니다. «대용량 PDF입니까? marker_single 로 변환해서 처리하시겠습니까?» 질문(STEP 1.5 · -at 은 STEP 1.5B)을 없앴습니다. kordoc 이 기본이고, 쪽수가 적은 작은 PDF 를 `Read` 로 바로 읽는 것은 막지 않습니다(위 묶음). `/km:bulk` 일꾼도 PDF 를 같은 방법으로 읽습니다.
-- 뺀 것: PDF 차례(Read → opendataloader-pdf → marker_single → GLM-OCR → Gemini OCR)와 `marker_single` 설치·사용 안내 전부(명령 2 · 에이전트 2 · 스킬 8 · Codex 스킬 사본 2 · README 한·영). 1.8.5 기록의 `marker_single` 문장은 지난 기록이라 그대로 둡니다.
+- 뺀 것: PDF 차례(Read → opendataloader-pdf → marker_single → GLM-OCR → Gemini OCR)와 `marker_single` 설치·사용 안내 전부(명령 2 · 에이전트 2 · 스킬 7 · Codex 스킬 사본 1 · README 한·영). 1.8.5 기록의 `marker_single` 문장은 지난 기록이라 그대로 둡니다.
 - 실패했을 때: 최신판 변환이 실패하면(오류로 끝나거나 md 가 없거나 비면) `km-content-extraction` 에 적힌 확인된 판으로 한 번 더 돌리고, 그래도 안 되면 오류 한 줄을 알린 뒤 `Read`(쪽 범위를 나눠)로 읽어 이어 갑니다(끝 보고에 «kordoc 변환 실패 — Read 로 읽음»). 어느 경우에도 묻지 않습니다. kordoc 은 `npx` 로 실행하므로 Node.js 가 있어야 합니다(README 에 적음).
 - 그림: PDF 에 그림이 있으면 kordoc 이 `-d` 폴더의 `images/<문서 이름>/` 에 그림 파일과 `manifest.json` 을 함께 냅니다. 이미지 수집 안내(`km-image-pipeline` · `km-content-extraction` · `km-export-formats` · 명령 두 개)의 폴더 경로를 그 꼴로 고쳤습니다.
 - GLM-OCR · PaddleOCR-VL 스킬은 위 «옛 스킬·옛 웹 도구» 묶음에서 파일째 뺐습니다(글자 인식 = kordoc).
