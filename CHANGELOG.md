@@ -1,5 +1,22 @@
 # Changelog
 
+## 다음 판 (초안 · 아래 두 초안과 같은 판 · 번호와 날짜는 릴리스 때 정함) — 옛 스킬·옛 웹 도구를 빼고, 웹 열기 차례를 Aside → ego lite → 내장 computer-use → WebFetch 로
+- 웹 페이지 여는 차례가 바뀌었습니다: **Aside → ego lite → Claude Code 내장 computer-use → WebFetch**. 앞의 둘은 `scripts/km_browser_detect.py` 가 «깔려 있고 대답하는» 첫 번째를 고릅니다(1.8.6 의 ego lite → Aside 에서 순서가 뒤집혔습니다 — 감지·부르는 방법은 그대로). 둘 다 없으면 `fallback` 이고, 그때는 내장 computer-use → WebFetch 입니다.
+- 내장 computer-use 칸의 조건(Claude Code 공식 문서 «Let Claude use your computer from the CLI» · 2026-12-15 확인): CLI 에서는 macOS 14 이상 · 대화형 세션(`-p` 불가) · 기본은 꺼져 있고 사용자가 `/mcp` 에서 내장 서버 `computer-use` 를 켠 경우만. 윈도우·WSL 의 Claude Code CLI 에는 없습니다. 같은 문서의 앱 권한 표에서 브라우저는 «View only»(화면 캡처로 보기만 · 누르기·입력 불가)라서, km 은 이 칸을 «그 페이지가 이미 화면의 브라우저에 떠 있을 때 보이는 범위를 읽는» 데만 씁니다. 꺼져 있으면 건너뛰고 WebFetch 로 갑니다.
+- 뺀 웹 도구: Playwright(`playwright-cli` · Playwright MCP) · Scrapling(`scripts/scrapling-crawl.py` 안내) · Hyperbrowser · 브라우저 공급자로서의 Antigravity · `stealth-browsing` 스킬(파일째). 명령·에이전트·스킬·Codex 사본·README 한·영·`.mcp.json.template`·`km-config.example.json` 에서 그 이름과 설치 안내를 모두 지웠습니다. `/km:knowledge-manager`·`/km:bulk` 의 허용 도구 줄에서도 `mcp__playwright__*`·`mcp__hyperbrowser__*` 를 뺐습니다.
+- 예전 설정은 그대로 돕니다: `km-config.json` 의 `browser.provider` 에 `playwright`·`hyperbrowser`·`antigravity` 가 적혀 있어도 감지 대본이 `auto` 와 같게 다룹니다(고칠 필요 없음 · 출력 `reason` 에 그 사실을 한 줄 적음).
+- SNS(Threads·Instagram 등): Aside·ego lite 로 엽니다. 둘 다 없으면 WebFetch 로는 본문이 나오지 않으므로 지어내지 않고 «실제 브라우저가 필요하다»고 알립니다.
+- 설정 마법사(`/km:setup`): «Playwright MCP 서버를 설치할까요?» 질문과 설치 단계를 없앴습니다. 감지 결과에 따라 한 줄만 보여 줍니다 — «웹페이지는 Aside 브라우저로 읽어요.» / «웹페이지는 ego lite 브라우저로 읽어요.» / «웹페이지는 기본 읽기(WebFetch)로 읽어요. Aside 나 ego lite 를 깔면 SNS·막히는 페이지도 읽을 수 있어요 — 깔기만 하면 km 이 알아서 찾아요.» 끝 화면의 «고급 옵션 — Hyperbrowser» 안내는 SNS 안내 세 줄로 바꿨습니다.
+- 뺀 OCR 스킬: `km-glm-ocr` · `km-paddleocr-vl`(파일째 · 에이전트 `skills:` 줄 · 스킬 표 · 참조 줄). **글자 인식은 kordoc 이 맡습니다.** kordoc 4.25.88 `--help`(2026-12-15)에서 확인한 것만 적었습니다: 이미지 파일은 OCR 자동 적용 · PDF 는 `--ocr-mode <auto|on|off|force>`(`auto` 기본 = 모델 캐시가 있을 때 자동 인식) · 수식 `--formula-ocr` · 손글씨 `--ocr-rec handwriting` · 기울거나 흐린 스캔 `--ocr-det medium`. 문서에 있던 `--ocr` 표기는 도움말에 없는 글자라 `--ocr-mode on` 으로 바꿨습니다.
+- NotebookLM 통합 절(에이전트 정의)을 뺐습니다 — Playwright 자동화와 플러그인에 없는 에이전트 문서(`notebooklm-knowledge-manager.md`)를 가리키던 절입니다. 노트 분할 보기의 «⑤소스별»(NotebookLM 전용)도 함께 뺐습니다.
+- PDF: kordoc 이 기본인 것은 그대로이고, «PDF 를 `Read` 로 바로 읽지 않는다»·«PDF 직접 Read 금지» 문장을 «kordoc 이 기본 · 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 된다»로 누그러뜨렸습니다(명령 · 에이전트 · 스킬 4 · Codex 사본 2).
+- 이미지를 못 내려받았을 때: 예전에는 Playwright 로 화면을 찍었는데, 이제 그 그림은 건너뛰고 원본 주소를 노트에 남깁니다.
+- 낡은 표지 정리: 2026-03 이전부터 붙어 있던 «⭐ NEW»·«(NEW!)» 28줄 · `km-environment-detection` 의 «0.0 Team OS 인프라 확인»(팀 명령 전용 — `.team-os/registry.yaml`·`spawn-prompts` 와 플러그인에 없는 대시보드 확인) · 이미지 안내의 «AT 모드» 문장 2곳.
+- 그대로 둔 것: `skills/pptx.md` 의 `playwright`(html2pptx 가 HTML 을 그릴 때 쓰는 라이브러리 — 웹 열기가 아님) · 실행 환경으로서의 Antigravity 안내(README · AGENTS.md · Codex 사본의 MCP 설정 자리) · `.team-os/graphrag` 경로(GraphRAG 엔진 기본 경로) · `km-rules-engine`·`km-archive-reorganization`·`km-batch-python`·`km-graphrag-search` 의 팀 작업 설명(이 플러그인의 팀 명령을 가리키지 않음) · 검색 문서의 «(1.8.x)» 표시(봉인 시험이 그 글자를 봄) · 지난 변경 기록과 `docs/plans/`.
+- 시험: `scripts/tests/test_km_browser_detect.py` 를 새 순서로 고쳤습니다(둘 다 있으면 Aside · 예전 설정값 셋은 자동 순서 · 문서에 뺀 도구 이름이 남지 않았는지 · 내장 computer-use 칸에 조건이 적혔는지 · 설정 마법사가 브라우저 도구를 설치하지 않는지).
+- 재지 않은 것: 내장 computer-use 로 실제 페이지를 읽는 판 · 스캔 PDF 의 `--ocr-mode on` · WSL·윈도우. 맥 실측은 작업 브랜치 결과 기록에 적습니다.
+- 매니페스트 판 번호는 올리지 않았습니다(릴리스 때 함께).
+
 ## 다음 판 (초안 · 위 PDF 초안과 같은 판 · 번호와 날짜는 릴리스 때 정함) — 팀 명령 `/km:knowledge-manager-at` 을 뺌
 - 뺀 것: 명령 `commands/knowledge-manager-at.md`(1.8.24 기준 1,221줄)와 에이전트 `agents/knowledge-manager-at.md`(157줄). 노트 정리는 `/km:knowledge-manager`(단일 에이전트 · 순차) 하나로 합니다. 폴더째 넣기는 `/km:bulk` 그대로입니다.
 - 함께 고친 안내: README 한·영(명령 표의 줄 · «에이전트 팀으로 정리» 절 — «에이전트 도구» 문단은 `/km:knowledge-manager` 절로 옮김) · `CLAUDE.md` 명령 표 · `/km:knowledge-manager`(설명 줄의 «Agent Teams 미지원 환경용» · -at 안내 3줄) · `/km:reform`·`/km:interview` 각 1줄 · 에이전트 `knowledge-manager`(«-at 전용» 절과 -at 를 가리키는 3줄) · `km-workflow`(«병렬 검색 오케스트레이션» 절 · «워크플로우 (Agent Teams)» 절) · `km-environment-detection`(0.05 «병렬 모드 결정» · Phase 5 «병렬 검색 활성화») · `km-star-prompt`(별 묻는 자리 한 곳) · `km-image-pipeline`(참조 1줄).
@@ -8,11 +25,11 @@
 - 화면 글이 바뀌는 곳: 명령 목록에 보이는 `/km:knowledge-manager` 설명이 «지식 관리 에이전트 - 단일 에이전트 순차 처리»가 됩니다(끝의 «(Agent Teams 미지원 환경용)» 빠짐). 명령 목록에서 `/km:knowledge-manager-at` 줄이 사라집니다.
 
 ## 다음 판 (초안 · 번호와 날짜는 릴리스 때 정함) — PDF 는 쪽수·크기와 상관없이 kordoc 하나로
-- 무엇이 바뀌었나: `/km:knowledge-manager` 에 PDF 를 넣으면 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc)(`npx -y kordoc@latest <파일> -d <폴더>`)으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 정리합니다. «대용량 PDF입니까? marker_single 로 변환해서 처리하시겠습니까?» 질문(STEP 1.5 · -at 은 STEP 1.5B)을 없앴고, PDF 를 `Read` 로 바로 읽던 길(«작은 PDF = Read»)도 뺐습니다. `/km:bulk` 일꾼도 PDF 를 같은 방법으로 읽습니다.
+- 무엇이 바뀌었나: `/km:knowledge-manager` 에 PDF 를 넣으면 쪽수·크기와 상관없이 [kordoc](https://github.com/chrisryugj/kordoc)(`npx -y kordoc@latest <파일> -d <폴더>`)으로 Markdown 으로 바꾼 뒤 그 md 를 읽어 정리합니다. «대용량 PDF입니까? marker_single 로 변환해서 처리하시겠습니까?» 질문(STEP 1.5 · -at 은 STEP 1.5B)을 없앴습니다. kordoc 이 기본이고, 쪽수가 적은 작은 PDF 를 `Read` 로 바로 읽는 것은 막지 않습니다(위 초안). `/km:bulk` 일꾼도 PDF 를 같은 방법으로 읽습니다.
 - 뺀 것: PDF 차례(Read → opendataloader-pdf → marker_single → GLM-OCR → Gemini OCR)와 `marker_single` 설치·사용 안내 전부(명령 2 · 에이전트 2 · 스킬 8 · Codex 스킬 사본 2 · README 한·영). 1.8.5 기록의 `marker_single` 문장은 지난 기록이라 그대로 둡니다.
 - 실패했을 때: 최신판 변환이 실패하면(오류로 끝나거나 md 가 없거나 비면) `km-content-extraction` 에 적힌 확인된 판으로 한 번 더 돌리고, 그래도 안 되면 오류 한 줄을 알린 뒤 `Read`(쪽 범위를 나눠)로 읽어 이어 갑니다(끝 보고에 «kordoc 변환 실패 — Read 로 읽음»). 어느 경우에도 묻지 않습니다. kordoc 은 `npx` 로 실행하므로 Node.js 가 있어야 합니다(README 에 적음).
 - 그림: PDF 에 그림이 있으면 kordoc 이 `-d` 폴더의 `images/<문서 이름>/` 에 그림 파일과 `manifest.json` 을 함께 냅니다. 이미지 수집 안내(`km-image-pipeline` · `km-content-extraction` · `km-export-formats` · 명령 두 개)의 폴더 경로를 그 꼴로 고쳤습니다.
-- GLM-OCR · PaddleOCR-VL 스킬은 남겼습니다(선택 설치). 두 스킬 안의 차례 그림은 «기본 = kordoc, 이 스킬 = 깔려 있고 kordoc 결과가 비거나 특수 인식이 필요할 때만»으로 고쳤습니다.
+- GLM-OCR · PaddleOCR-VL 스킬은 위 «옛 스킬·옛 웹 도구» 초안에서 파일째 뺐습니다(글자 인식 = kordoc).
 - 확인: 맥(Claude Code · kordoc 4.25.87)에서 1쪽 PDF 와 40쪽 PDF(그림 1장)를 kordoc 으로 직접 변환 — md 각 1개 · 40쪽은 5초 · 그림 폴더 꼴 확인. `/km:knowledge-manager` 저장 실측은 작업 브랜치 결과 기록에 적습니다. WSL·윈도우는 재지 않았습니다.
 - 매니페스트 판 번호는 올리지 않았습니다(릴리스 때 함께).
 
