@@ -7,7 +7,7 @@ allowedTools: Read, Write, Bash, Glob, Grep
 
 $ARGUMENTS
 
-> **근거 문서 계약**: 답하기 전에 `skills/km-vault-design-principles.md`(지식원 D3, 절 `## A`~`## G`)를 **반드시 Read** 한다. D3 에 없는 처방은 반드시 "일반 권장" 라벨을 붙여 D3 원칙과 구분한다 — 라벨 없이 섞어 말하지 않는다.
+> **근거 문서 계약**: 답하기 전에 `${CLAUDE_PLUGIN_ROOT}/skills/km-vault-design-principles.md`(지식원 D3, 절 `## A`~`## G`)를 **반드시 Read** 한다. D3 에 없는 처방은 반드시 "일반 권장" 라벨을 붙여 D3 원칙과 구분한다 — 라벨 없이 섞어 말하지 않는다.
 
 > **대화 방식**(`knowledge-manager-setup.md` Phase 4 인터뷰와 동일): AskUserQuestion 옵션 클릭 ❌ — 평문 질문 + 답변마다 후속 되묻기 1개. 한 번에 앵커 하나만 묻는다. 전체 15분 상한, 중간에 끊겨도 `_meta/KM-DESIGN.md` 에 `completeness: partial` 로 저장한다.
 
@@ -57,7 +57,7 @@ fi
 
 ## 2. 지식원 Read
 
-1. `skills/km-vault-design-principles.md` 전문을 Read 한다(스킵 ❌) — 절 `## A`~`## G` 전부.
+1. `${CLAUDE_PLUGIN_ROOT}/skills/km-vault-design-principles.md` 전문을 Read 한다(스킵 ❌) — 절 `## A`~`## G` 전부.
 2. 앵커 ①~⑤ 답변을 아래 표로 D3 절과 대조해 관련 절만 추린다.
 3. D3 절에 원칙이 있으면 그 절 번호(A~G)를 인용해 §3 산출에 반영한다.
 4. D3 에 없는 처방(예: 특정 도구·서비스 추천)은 반드시 "일반 권장" 라벨을 붙인다.

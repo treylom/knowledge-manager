@@ -5,6 +5,8 @@ description: Use when needing Archive Reorganization Mode (Mode R) - 대규모 v
 
 # Archive Reorganization Skill (Mode R)
 
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+
 대규모 vault 폴더(50+ 파일)를 체계적으로 재편하는 워크플로우.
 얼룩소 아카이브 재편 프로젝트(587편, 8카테고리, 34시리즈)에서 검증된 패턴.
 
@@ -14,7 +16,7 @@ description: Use when needing Archive Reorganization Mode (Mode R) - 대규모 v
 OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
 ```
 
-| 작업 | Tier 1: Obsidian CLI | Tier 2: Obsidian MCP | Tier 3: Raw |
+| 작업 | Tier 1: Obsidian CLI(KM_OBSIDIAN_CLI=on 일 때만) | Tier 2: Obsidian MCP | Tier 3: Raw |
 |------|---------------------|---------------------|-------------|
 | 노트 읽기 | `"$OBSIDIAN_CLI" read path="{path}"` | `mcp__obsidian__read_note` | `Read(file_path)` |
 | 노트 검색 | `"$OBSIDIAN_CLI" search query="{q}" format=json` | `mcp__obsidian__search_vault` | `Grep(pattern)` |

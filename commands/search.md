@@ -7,17 +7,19 @@ allowedTools: Bash, Read, Glob, Grep, mcp__obsidian__*
 
 $ARGUMENTS
 
-> **핵심 설계**: 검색 창구는 이 명령 하나. **① GraphRAG → ② Tier 2 대본 한 줄(`km_cli_stage.py` — 볼트 확인·구조 문서·VS·추천 태그·CLI 검색·1단 확장 · ①의 성공과 무관하게 항상 · 같은/다른 볼트는 대본이 다시 확인 6.2판) → ③ Obsidian MCP → ④ 텍스트 검색**(③④ = 폴백). GraphRAG 미설치도 ②~④로 동작(5판 · 6판 대본화 2026-11-11).
+> **핵심 설계**: 검색 창구는 이 명령 하나. **① GraphRAG → ② Tier 2 대본 한 줄(`km_cli_stage.py` — 볼트 확인·구조 문서·VS·추천 태그·CLI 검색·1단 확장 · ①의 성공과 무관하게 항상 · 같은/다른 볼트는 대본이 다시 확인) → ③ Obsidian MCP → ④ 텍스트 검색**(③④ = 폴백). GraphRAG 미설치도 ②~④로 동작.
 
 > **찾는 범위**: vault 문서·개념·관계. 과거 대화·결정 경위는 메모리뱅크(Tier 0). 충돌은 `현재 기준`과 `과거 경위`로 나눠 표시. 한쪽 부재 ≠ 다른쪽 부재.
 
-> 🚨 **실행 순서 계약 (고정)**: ① Phase -1 로 `VAULT_PATH`·`SEARCH_ENDPOINT` 읽기 → ② **곧바로 Tier 1 curl**(스위치 꺼짐이면 건너뜀) → ③ **Tier 2 대본 한 줄(`km_cli_stage.py` — 볼트 확인·구조 문서·VS·추천 태그·CLI 검색·1단 확장)을 «항상» 1회 «글자 그대로»** — Tier 1 이 `ok` 여도, QUICK 이어도 돈다(6판 2026-11-11). `VAULT_MODE=other` 로 판정했어도 친다 — 같은/다른 볼트는 대본이 Tier 1 결과 경로 상위 3건(`TIER1_PATHS`)으로 다시 확인해 덮는다(6.2판). **③ 대본을 치기 «전»에는 vault 를 Glob·Grep 도구나 rg/grep/find/ls/cat 으로 찾거나 Read 하지 않는다(6.3판).** 로컬 파일 읽기는 ③ 뒤이고 `VAULT_PATH` 폴더가 있을 때만 — `VAULT_MODE=other` 여도 이 볼트는 로컬로 찾는다(6.4판 · 서버가 준 `source_note` 경로를 이 볼트에서 여는 것만 금지). **vault 를 `rg`·`grep`·`find`·Grep 도구로 뒤지는 것은 Tier 2 대본이 `CLI_STATE` 를 찍은 «뒤»에만(CLI 단계 수리 2026-11-11).** (이 본문이 붙여 둔 블록이 스스로 도는 것 — Tier 0-R `↳ $` 줄의 `rg --files` · Tier 1-S · Phase 2.5-B 역링크 grep — 은 예외로 그대로 돈다. 금지 대상은 모델이 직접 지어 치는 vault 글자 검색이다.) 예외 1 = Tier 0 블록의 규칙 원본 대본 1줄(`km_rules_route.py --auto`) — 같은/다른 vault 판정을 대본이 먼저 하고 `other` 확정이면 로컬 읽기 0.
+사용자에게 하는 말은 한국어로 한다(사용자가 다른 언어로 말하면 그 언어로). 대본이 찍은 한글 줄을 다른 언어로 옮겨 읽어 주지 않는다.
 
-> 📎 **참조 로드**: `search-references/` (명령 파일 기준 같은 디렉터리; Codex 스킬 기준 `../../../commands/search-references/`). **정상 Tier 1 성공·QUICK 경로 참조 Read = 0.** 아래 성공 계약을 이 엔트리에서 실행한다. 참조는 Tier 2 «확장»(관계·속성·태그·파일명 축 — 첫 호출은 본문 대본 한 줄로 참조 없이)·Tier 3~4 폴백·DEEP·0건/빈약/lookup exact 0건/부재 단정 때만 조건부 1회 Read — 전부 선로드 ❌. 참조 Read = 규칙 로드(primary read 예산 **미포함**). **증거 노트 Read 기본 = 3** (QUICK 명시·얕은 질의 1-2 · DEEP·요구항목 미충족 ≤5 · 링크 추적 예산은 `phase-2.5-graph.txt`) · **WIDE(많이 읽어야 하는 질문) = 필요한 만큼 ≤20** — 아래 «모드·읽기 예산».
+> 🚨 **실행 순서 계약 (고정)**: ① Phase -1 로 `VAULT_PATH`·`SEARCH_ENDPOINT` 읽기 → ② **곧바로 Tier 1 curl**(스위치 꺼짐이면 건너뜀) → ③ **Tier 2 대본 한 줄(`km_cli_stage.py` — 볼트 확인·구조 문서·VS·추천 태그·CLI 검색·1단 확장)을 «항상» 1회 «글자 그대로»** — Tier 1 이 `ok` 여도, QUICK 이어도 돈다. `VAULT_MODE=other` 로 판정했어도 친다 — 같은/다른 볼트는 대본이 Tier 1 결과 경로 상위 3건(`TIER1_PATHS`)으로 다시 확인해 덮는다. **③ 대본을 치기 «전»에는 vault 를 Glob·Grep 도구나 rg/grep/find/ls/cat 으로 찾거나 Read 하지 않는다.** 로컬 파일 읽기는 ③ 뒤이고 `VAULT_PATH` 폴더가 있을 때만 — `VAULT_MODE=other` 여도 이 볼트는 로컬로 찾는다(서버가 준 `source_note` 경로를 이 볼트에서 여는 것만 금지). **vault 를 `rg`·`grep`·`find`·Grep 도구로 뒤지는 것은 Tier 2 대본이 `CLI_STATE` 를 찍은 «뒤»에만.** (이 본문이 붙여 둔 블록이 스스로 도는 것 — Tier 0-R `↳ $` 줄의 `rg --files` · Tier 1-S · Phase 2.5-B 역링크 grep — 은 예외로 그대로 돈다. 금지 대상은 모델이 직접 지어 치는 vault 글자 검색이다.) 예외 1 = Tier 0 블록의 규칙 원본 대본 1줄(`km_rules_route.py --auto`) — 같은/다른 vault 판정을 대본이 먼저 하고 `other` 확정이면 로컬 읽기 0.
+
+> 📎 **참조 로드**: `search-references/` (명령 파일 기준 같은 디렉터리; Codex 스킬 기준 `../../../commands/search-references/`). **정상 Tier 1 성공·QUICK 경로 참조 Read = 0.** 아래 성공 계약을 이 엔트리에서 실행한다. 참조는 Tier 2 «확장»(관계·속성·태그·파일명 축 — Obsidian CLI 를 켰을 때만 · 첫 호출은 본문 대본 한 줄로 참조 없이)·Tier 3~4 폴백·DEEP·0건/빈약/lookup exact 0건/부재 단정 때만 조건부 1회 Read — 전부 선로드 ❌. 참조 Read = 규칙 로드(primary read 예산 **미포함**). **증거 노트 Read 기본 = 3** (QUICK 명시·얕은 질의 1-2 · DEEP·요구항목 미충족 ≤5 · 링크 추적 예산은 `phase-2.5-graph.txt`) · **WIDE(많이 읽어야 하는 질문) = 필요한 만큼 ≤20** — 아래 «모드·읽기 예산».
 
 ## Phase -1: 설정 읽기
 
-1. `km-config.json` 은 **아래 한 줄(Bash)로 읽는다 — 이 명령의 첫 도구 호출이다.** Glob·Grep 도구나 find 로 설정 파일·볼트를 찾지 않는다(6.3판):
+1. `km-config.json` 은 **아래 한 줄(Bash)로 읽는다 — 이 명령의 첫 도구 호출이다.** Glob·Grep 도구나 find 로 설정 파일·볼트를 찾지 않는다:
 ```bash
 cat ./km-config.json 2>/dev/null || echo "KM_CONFIG=현재 폴더에 없음"
 ```
@@ -38,11 +40,11 @@ WSL 경로는 `wslpath -u`. 파일/열린 항목을 못 찾을 때만 사용자�
 SEARCH_ENDPOINT="${CONFIG_ENDPOINT:-${GRAPHRAG_API_URL:-http://127.0.0.1:8400}}"
 echo "SEARCH_ENDPOINT=${SEARCH_ENDPOINT}"
 ```
-5. **폴더별 검색 설정(6.4판 · 2026-12-13 · 키가 없으면 지금 동작 그대로)** — `km-config.json` 의 `search` 아래 세 키: `search.graphrag`(기본 켜짐 · JSON `false` 면 Tier 1 을 통째로 건너뛴다 — 서버 요청 0회 · 127.0.0.1:8400 되돌아가기 0회 · `GRAPHRAG_STATE=disabled(config)` · 끝 줄 «검색 서버 꺼짐(설정)» · 기계 전체 끔 파일 `~/.claude-state/km-search-graphrag-off` 과 같은 길이고 까닭 표기만 다르다) · `search.memoryBank`(기본 켜짐 · JSON `false` 면 Tier 0 메모리뱅크 조회 0회 · `MB_STATE=disabled(config) mb_hits=0` · 끝 줄 «메모리뱅크 꺼짐(설정)») · `search.showOtherVaultIndex`(기본 꺼짐 · 서버 색인이 이 볼트가 아닐 때(`VAULT_MODE=other`) 서버 결과의 노트 이름·본문 요약·연결은 기본으로 숨기고 한 줄만 낸다 — JSON `true` 일 때만 «다른 vault 인덱스 — 서버 본문 기반» 으로 보여 준다). 셋 다 JSON 참·거짓 값만 읽고(문자열 `"false"` 는 무시), 파일이 없거나 깨졌으면 기본값이다. 읽는 자리 = Tier 0 · Tier 1 블록 맨 앞의 python3 한 줄(`./km-config.json` → 없으면 `${VAULT_PATH}/km-config.json` · 셸 변수는 호출 사이에 안 남으니 블록마다 다시 읽는다). 덧: `linking.semantic_adapter.endpoint` 를 설정 파일에 적어 둔 경우에는 그 주소가 실패해도 127.0.0.1:8400 으로 되돌아가지 않는다(환경 변수 `GRAPHRAG_API_URL` 만 준 경우·미설정은 지금 그대로).
+5. **폴더별 검색 설정(키가 없으면 지금 동작 그대로)** — `km-config.json` 의 `search` 아래 세 키: `search.graphrag`(기본 켜짐 · JSON `false` 면 Tier 1 을 통째로 건너뛴다 — 서버 요청 0회 · `GRAPHRAG_STATE=disabled(config)` · 끝 줄 «검색 서버 꺼짐(설정)» · 기계 전체 끔 파일 `~/.claude-state/km-search-graphrag-off` 과 같은 길이고 까닭 표기만 다르다) · `search.memoryBank`(기본 켜짐 · JSON `false` 면 Tier 0 메모리뱅크 조회 0회 · `MB_STATE=disabled(config) mb_hits=0` · 끝 줄 «메모리뱅크 꺼짐(설정)») · `search.showOtherVaultIndex`(기본 꺼짐 · 서버 색인이 이 볼트가 아닐 때(`VAULT_MODE=other`) 서버 결과의 노트 이름·본문 요약·연결은 기본으로 숨기고 한 줄만 낸다 — JSON `true` 일 때만 «다른 vault 인덱스 — 서버 본문 기반» 으로 보여 준다). 셋 다 JSON 참·거짓 값만 읽고(문자열 `"false"` 는 무시), 파일이 없거나 깨졌으면 기본값이다. 읽는 자리 = Tier 0 · Tier 1 블록 맨 앞의 python3 한 줄(`./km-config.json` → 없으면 `${VAULT_PATH}/km-config.json` · 셸 변수는 호출 사이에 안 남으니 블록마다 다시 읽는다). 덧(2.0): 다른 주소로 다시 보내지 않음 — Tier 1 성공 계약 절.
 
 ## Phase 0 — 모드·구조·대상
 
-**Tier 1 curl 이전에는 모드·대상만 결정하고 vault 접근은 금지. Phase 0.4 구조 문서는 Tier 2 대본(`km_cli_stage.py`) 안에서 돈다 — Tier 1 뒤(성공·실패·꺼짐 무관) 항상(5판 2026-11-11 · 모델이 `other` 로 판정했어도 — 같은/다른 볼트는 대본이 다시 확인 6.2판). 대본 확인값이 `other` 여도 `VAULT_PATH` 폴더가 있으면 이 볼트의 구조 문서를 그대로 본다(6.4판) — `VAULT_PATH` 가 비었거나 폴더가 없을 때만 STRUCT_DOCS=0·ROUTE_HUB_COUNT=0 으로 구조 접근을 생략한다.**
+**Tier 1 curl 이전에는 모드·대상만 결정하고 vault 접근은 금지.** 구조 문서(Phase 0.4)는 Tier 2 대본 안에서 돈다.
 
 ## Phase 0: 모드 결정
 
@@ -88,7 +90,7 @@ Tier 1 블록 맨 앞에 이 `TOP_K` 를 다시 적는다(셸 변수는 호출 �
 
 > Why: 노트가 많아질수록 원자 나열은 찾기 어려움 — MOC(지도 노트)가 허브·진입점 역할.
 
-## Phase 0.6: 대상 고정(target binding) (1.8.1 · Tier 0/1 «앞»에서 1회)
+## Phase 0.6: 대상 고정(target binding) (Tier 0/1 «앞»에서 1회)
 
 Tier 2 의 0-β 분해 JSON 을 **여기서 먼저** 산출한다(스폰 ❌ · 이 스킬을 실행하는 모델 자신이 도구 호출 전에 JSON 1개). 스키마(참조 없이 생성):
 ```json
@@ -98,12 +100,12 @@ Tier 2 의 0-β 분해 JSON 을 **여기서 먼저** 산출한다(스폰 ❌ · 
 - `target_status`: `resolved`(대상 개체 ≥1 을 질문에서 «근거 있게» 뽑음) · `unspecified`(대상 없는 일반·개념·비교 질문 — 개체를 지어내지 않는다) · `ambiguous`(같은 이름이 2+ 노트·허브에 걸림 — 둘 다 유지하고 라벨).
 - `target_provenance`: {대상: `quote|wikilink|tag|proper_noun|alias:<출처 경로>`} — 별칭(한↔영 표기 등)은 **공개 입력에서만** 얻는다: 질문 본문 · 검색 결과 노트의 frontmatter `title`/`aliases` · MOC-Map 허브명. 정답표·문항별 사전 ❌.
 - 대상은 «선택 사항»이다: `unspecified` 면 아래 티어를 원문 질의 그대로 진행한다(중단 ❌).
-- 이 JSON 은 **답변에 내지 않는다**(강의 화면에 JSON ❌ · 재경님 12-13 «터미널의 json출력… 지저분» · 셸 변수 매핑용으로 속으로만 쓴다). 답변 앞머리에는 평문 한 줄만 1회: `찾는 대상: <targets 를 « · » 로 이음 · 비면 «정해진 대상 없음»> · 핵심어: <keywords ≤5> · 질문 종류: <intent 우리말>` (intent 우리말 = nav 노트 찾기 · content 내용 · relation 관계 · meta 속성 · tag 태그 · temporal 시기 · mixed 여러 갈래). `KM_SEARCH_RUN_DIR` 환경변수가 있으면 JSON 은 그대로 그 폴더의 `decomp.json` 에 기록한다(파일 꼴·키 그대로 — 벤치가 읽는다).
+- 이 JSON 은 **답변에 내지 않는다**(강의 화면에 JSON ❌ · 셸 변수 매핑용으로 속으로만 쓴다). 답변 앞머리에는 평문 한 줄만 1회: `찾는 대상: <targets 를 « · » 로 이음 · 비면 «정해진 대상 없음»> · 핵심어: <keywords ≤5> · 질문 종류: <intent 우리말>` (intent 우리말 = nav 노트 찾기 · content 내용 · relation 관계 · meta 속성 · tag 태그 · temporal 시기 · mixed 여러 갈래). `KM_SEARCH_RUN_DIR` 환경변수가 있으면 JSON 은 그대로 그 폴더의 `decomp.json` 에 기록한다(파일 꼴·키 그대로 — 벤치가 읽는다).
 - 셸 변수 매핑: TARGET_STATUS ← target_status · TARGETS ← targets 배열을 공백으로 결합 · KEYWORDS_TOP ← keywords 앞 3개를 공백으로 결합(Tier 1 의 T1_QUERY 가 이 세 값을 쓴다).
 
 
 
-## Tier 0 — 메모리뱅크 축 (v1.8.0 · 2026-09-14)
+## Tier 0 — 메모리뱅크 축
 
 Tier 1 «앞에» 같은 질의로 과거 대화·결정 경위를 1회 조회한다(memory.md 축⑥: 과거 경위 = 메모리뱅크 / 현재 정본 = vault). 결과는 vault 결과와 **합치지 않고** 별도 절 `🧠 메모리뱅크 (과거 대화)` 에 ≤3건 병기, 각 줄 라벨 `[mb:의미]` 또는 `[mb:글자]`. CLI 부재·오류·0건 = 1줄 표기 후 **그대로 계속**(멈춤 ❌ · Tier 1 결과 불변).
 
@@ -153,29 +155,26 @@ if [ -f "$KM_RULES" ]; then python3 "$KM_RULES" --auto --config "./km-config.jso
 - 마커: 답변 마지막 티어 줄에 `+ 메모리뱅크(<MB_STATE>·<MB_HITS>건)` 병기 — 단 `MB_STATE=disabled(config)`(km-config `search.memoryBank: false` · 6.4판)이면 `+ 메모리뱅크 꺼짐(설정)` 으로 쓰고 `🧠 메모리뱅크` 절을 내지 않는다. 부재 단정 발화 전엔 [mb] 0건도 함께 적는다(두 코퍼스는 서로 부재를 증명하지 않는다 · 꺼짐이면 «메모리뱅크 꺼짐»이라 적고 0건이라 하지 않는다).
 
 
-## 검색 엔진 — Tier 1 → Tier 2(항상 · other 여도 이 볼트 로컬로 6.4판) → Tier 3~4 폴백 (Tier 0 뒤 · 5판 2026-11-11)
+## 검색 엔진 — Tier 1 → Tier 2(항상 · other 여도 이 볼트 로컬로) → Tier 3~4 폴백 (Tier 0 뒤)
 
 ### Tier 1 — GraphRAG 서버 (설치된 경우, 의미 기반 하이브리드 검색)
 resolved는 대상+핵심어 ≤7단어, unspecified는 원문.
-> 끄는 길 둘 — 둘 다 서버 요청 0회로 Tier 2 로 간다: ① 이 폴더 `km-config.json` 의 `search.graphrag: false`(6.4판) → `GRAPHRAG_STATE=disabled(config)` · 되돌리기 = 그 키 삭제 ② 기계 전체 스위치 파일 `~/.claude-state/km-search-graphrag-off` → `GRAPHRAG_STATE=disabled` · 되돌리기 = 그 파일 삭제. 뒤 절이 `disabled` 를 보는 자리(영수증 · Tier 4 문구)는 `disabled(config)` 도 같은 길로 읽는다.
+> 끄는 길 둘 — 둘 다 서버 요청 0회로 Tier 2 로 간다: ① 이 폴더 `km-config.json` 의 `search.graphrag: false` → `GRAPHRAG_STATE=disabled(config)` · 되돌리기 = 그 키 삭제 ② 기계 전체 스위치 파일 `~/.claude-state/km-search-graphrag-off` → `GRAPHRAG_STATE=disabled` · 되돌리기 = 그 파일 삭제. 뒤 절이 `disabled` 를 보는 자리(영수증 · Tier 4 문구)는 `disabled(config)` 도 같은 길로 읽는다.
 ```bash
-# 6.4판: 이 폴더 설정 3칸을 다시 읽는다(셸 변수는 호출 사이에 안 남는다) — graphrag 끔(on|off) · 다른 볼트 결과 보이기(0|1) · endpoint 를 설정 파일에 적었는가(0|1)
+# 6.4판: 이 폴더 설정 3칸을 다시 읽는다(셸 변수는 호출 사이에 안 남는다) — graphrag 끔(on|off) · 다른 볼트 결과 보이기(0|1)
 KM_CFG_LINE="$(python3 -I -c 'import json,os,sys
-g,v,e="on","0","0"
+g,v="on","0"
 for p in sys.argv[1:]:
     if p and os.path.isfile(p):
         try: d=json.load(open(p,encoding="utf-8"))
         except Exception: d={}
         d=d if isinstance(d,dict) else {}
         s=d.get("search") if isinstance(d.get("search"),dict) else {}
-        l=d.get("linking") if isinstance(d.get("linking"),dict) else {}
-        a=l.get("semantic_adapter") if isinstance(l.get("semantic_adapter"),dict) else {}
         g="off" if s.get("graphrag") is False else "on"
         v="1" if s.get("showOtherVaultIndex") is True else "0"
-        e="1" if isinstance(a.get("endpoint"),str) and a.get("endpoint").strip() else "0"
         break
-print(g,v,e)' ./km-config.json "${VAULT_PATH:+${VAULT_PATH}/km-config.json}" 2>/dev/null)"
-KM_CFG_LINE="${KM_CFG_LINE:-on 0 0}"; KM_CFG_GRAPHRAG="${KM_CFG_LINE%% *}"; KM_CFG_ENDPOINT_SET="${KM_CFG_LINE##* }"
+print(g,v)' ./km-config.json "${VAULT_PATH:+${VAULT_PATH}/km-config.json}" 2>/dev/null)"
+KM_CFG_LINE="${KM_CFG_LINE:-on 0}"; KM_CFG_GRAPHRAG="${KM_CFG_LINE%% *}"
 SHOW_OTHER_VAULT="${KM_CFG_LINE#* }"; SHOW_OTHER_VAULT="${SHOW_OTHER_VAULT%% *}"
 if [ "${KM_CFG_GRAPHRAG:-on}" = off ]; then
 GRAPHRAG_STATE="disabled(config)"; TIER1_RC=skip; ENDPOINT_SWITCHED=none
@@ -191,15 +190,8 @@ gr_fetch() { curl -s -w '\n%{http_code}' --connect-timeout 3 --max-time 60 \
 _raw="$(gr_fetch "${SEARCH_ENDPOINT}")"; TIER1_RC=$?
 TIER1_CODE="${_raw##*$'\n'}"
 TIER1_JSON="${_raw%$'\n'*}"
-# 되돌아가기(→ 127.0.0.1:8400)는 endpoint 를 설정 파일에 안 적었을 때만(환경 변수만·미설정 = 그대로 · 6.4판)
-if { [ $TIER1_RC -ne 0 ] || [ -z "$TIER1_JSON" ]; } \
-&& [ "${SEARCH_ENDPOINT}" != "http://127.0.0.1:8400" ] && [ "${KM_CFG_ENDPOINT_SET:-0}" != 1 ]; then
-TIER1_JSON="$(gr_fetch http://127.0.0.1:8400)"; TIER1_RC=$?
-if [ $TIER1_RC -eq 0 ] && [ -n "$TIER1_JSON" ]; then
-ENDPOINT_SWITCHED="${SEARCH_ENDPOINT} → http://127.0.0.1:8400"
-SEARCH_ENDPOINT="http://127.0.0.1:8400"
-fi
-fi
+# 2.0: 되돌아가기 없음 — 정한 주소(설정 · 환경값 · 기본값 가운데 하나) 한 곳에만 1회. 실패하면 아래 상태 그대로 Tier 2 로
+ENDPOINT_SWITCHED=none
 if   [ $TIER1_RC -eq 0 ] && [ "$TIER1_CODE" = "200" ] && [ -n "$TIER1_JSON" ]; then
 GRAPHRAG_STATE=ok
 elif [ $TIER1_RC -eq 0 ] && [ -n "$TIER1_CODE" ] && [ "$TIER1_CODE" != "200" ]; then
@@ -216,7 +208,7 @@ echo "GRAPHRAG_STATE=${GRAPHRAG_STATE} endpoint=${SEARCH_ENDPOINT} rc=${TIER1_RC
 echo "ENDPOINT_SWITCHED=${ENDPOINT_SWITCHED:-none}"
 echo "SHOW_OTHER_VAULT=${SHOW_OTHER_VAULT:-0}"
 ```
-- `GRAPHRAG_STATE=ok` → 결과 사용. 그 외 Tier 2+ **`GRAPHRAG_STATE` 유지**. ok 여도 Tier 2 대본 한 줄은 돈다(5판 2026-11-11 · `other` 판정이어도 친다 — 대본이 다시 확인 6.2판).
+- `GRAPHRAG_STATE=ok` → 결과 사용. 그 외 Tier 2+ **`GRAPHRAG_STATE` 유지**. ok 여도 Tier 2 대본 한 줄은 돈다(`other` 판정이어도 친다 — 대본이 다시 확인).
 Tier 1 결과 파싱 직후 results 배열 길이를 출력한다. 오류/미파싱은 0건이 아니므로 마커를 내지 않는다:
 ```bash
 unset KM_HITS
@@ -250,20 +242,20 @@ fi
 ```
 
 #### Tier 1 성공 계약 — 참조 없이 실행
-- ok는 결과 사용, 그 외 Tier 2+로 상태 유지. ok 여도 Tier 2 대본 한 줄은 돈다(5판 2026-11-11 · `other` 판정이어도 — 대본이 다시 확인 6.2판). 결과별 `target_hit=title|path|body|none`은 별칭 일치 위치의 관측값이며 관련성 정답이 아니다. 이름 일치만으로 채택하지 않는다.
+- 결과별 `target_hit=title|path|body|none`은 별칭 일치 위치의 관측값이며 관련성 정답이 아니다. 이름 일치만으로 채택하지 않는다.
 - 표시명=`entity`; `source_note`는 있을 때만 vault 상대 경로. 빈 `description`은 근거가 아니다. 원문 전 검색당 1회 정합 판정: 첫 응답에서 source_note 하나의 `${VAULT_PATH}/{source_note}` **존재만** `[ -f ... ]`로 확인(Read 금지). 존재면 `VAULT_MODE=same`, 부재/경로 가진 결과 0건이면 `VAULT_MODE=other`. 판정 직후 실행:
 ```bash
 echo "VAULT_MODE=${VAULT_MODE}"
 ```
-- 이후 모든 절이 이 값을 따른다(단 Tier 2 대본이 `VAULT_MODE_CHECK=… → VAULT_MODE=<값>` 줄을 찍으면 그 값으로 바꿔 따른다 — 대본이 경로 상위 3건을 직접 본 값이 이긴다 · 6.2판). 다른 vault 탐색·Obsidian 설정 대조 금지(Phase -1의 vaultPath 미설정 판정만 별개). `same`+source_note면 로컬 Read 허용.
-- **`other` 의 뜻(6.4판 · 2026-12-13)** = «서버가 색인한 것이 이 볼트가 아니다»일 뿐이다. `VAULT_PATH` 는 이 사용자의 실제 로컬 볼트이므로: ① 서버 결과는 이 볼트 것이 아니니 **기본으로 화면에 내지 않는다** — 노트 이름·본문 요약·연결·`[target]` 보강 전부 빼고 답변에 한 줄만: «연결된 검색 서버는 다른 볼트를 색인하고 있어 결과를 숨겼습니다(보려면 km-config.json 의 `search.showOtherVaultIndex: true`)». ② **이 볼트는 로컬로 정상 검색한다** — Tier 2 대본(구조 문서·Obsidian CLI·로컬 본문 색인·1단 확장)·Tier 3~4 폴백·원문 Read·Phase 2.5 가 `VAULT_PATH` 를 대상으로 `same` 때와 똑같이 돈다. ③ 서버가 준 `source_note` 경로를 이 볼트에서 열거나 경로 변환하는 일만 계속 금지(다른 볼트 경로다). ④ `SHOW_OTHER_VAULT=1`(Tier 1 블록이 찍은 값) 일 때만 서버 결과를 «다른 vault 인덱스 — 서버 본문 기반» 으로 따로 보여 주고, 그 원문은 아래 caller 의 other 갈래(`/api/note`)로만 받는다. ⑤ `VAULT_PATH` 가 비었거나 그 폴더가 없을 때만 예전처럼 로컬 0회(찾을 로컬 볼트가 없다). Tier 2 대본이 `VAULT_MODE_CHECK … → VAULT_MODE=other` 로 다시 확인한 경우도 같다.
+- 이후 모든 절이 이 값을 따른다(단 Tier 2 대본이 `VAULT_MODE_CHECK=… → VAULT_MODE=<값>` 줄을 찍으면 그 값으로 바꿔 따른다 — 대본이 경로 상위 3건을 직접 본 값이 이긴다). 다른 vault 탐색·Obsidian 설정 대조 금지(Phase -1의 vaultPath 미설정 판정만 별개). `same`+source_note면 로컬 Read 허용.
+- **`other` 의 뜻** = «서버가 색인한 것이 이 볼트가 아니다»일 뿐이다. `VAULT_PATH` 는 이 사용자의 실제 로컬 볼트이므로: ① 서버 결과는 이 볼트 것이 아니니 **기본으로 화면에 내지 않는다** — 노트 이름·본문 요약·연결·`[target]` 보강 전부 빼고 답변에 한 줄만: «연결된 검색 서버는 다른 볼트를 색인하고 있어 결과를 숨겼습니다(보려면 km-config.json 의 `search.showOtherVaultIndex: true`)». ② **이 볼트는 로컬로 정상 검색한다** — Tier 2 대본(구조 문서·Obsidian CLI·로컬 본문 색인·1단 확장)·Tier 3~4 폴백·원문 Read·Phase 2.5 가 `VAULT_PATH` 를 대상으로 `same` 때와 똑같이 돈다. ③ 서버가 준 `source_note` 경로를 이 볼트에서 열거나 경로 변환하는 일만 계속 금지(다른 볼트 경로다). ④ `SHOW_OTHER_VAULT=1`(Tier 1 블록이 찍은 값) 일 때만 서버 결과를 «다른 vault 인덱스 — 서버 본문 기반» 으로 따로 보여 주고, 그 원문은 아래 caller 의 other 갈래(`/api/note`)로만 받는다. ⑤ `VAULT_PATH` 가 비었거나 그 폴더가 없을 때만 예전처럼 로컬 0회(찾을 로컬 볼트가 없다). Tier 2 대본이 `VAULT_MODE_CHECK … → VAULT_MODE=other` 로 다시 확인한 경우도 같다.
 - 원문 식별은 `entity`가 아닌 검색 결과의 `source_note`로 한다. 아래 caller에 실제 결과의 경로·표시명을 전달한다. same은 해당 vault 내부의 정확 경로만 읽고 API를 호출하지 않는다. other는 `SHOW_OTHER_VAULT=1` 일 때만 이 caller 를 부르고(기본 숨김이면 서버 결과 원문을 받지 않는다 · 이 볼트 로컬 노트 원문은 Tier 2~4 경로를 Read), 로컬 접근 없이 기존 이름 기반 API를 한 번 사용하되, 반환 `note_path`와 기대 `source_note`의 NFC 상대경로가 정확히 일치하기 전에는 본문을 출력·채택하지 않는다. basename 일치나 임의 접두어 제거는 금지한다.
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/scripts/km_note_caller.sh" \
   "$VAULT_MODE" "${VAULT_PATH:-}" "$SOURCE_NOTE" "$ENTITY" "$SEARCH_ENDPOINT"
 ```
 - caller는 경로 없음·절대경로·부모탈출·symlink·다른 경로·잘못된 JSON·HTTP 실패를 `unmeasured`/exit 3으로 돌려주며, 원문 확보 0건 성공으로 바꾸지 않는다. 해당 본문은 인용/확보 건수에 포함하지 않고 `원문 미확보 — 식별 불확실/서버 메타데이터 기반`으로 남긴다. 이름 변경 재시도 0, 다른 후보는 원래 읽기로 한 건수 안에서 계속한다. connect 3초/전체 15초·max_chars 2500은 유지한다.
-- other 답변 말미 = Tier 2 대본이 찍은 끝 줄 그대로 — 기본(숨김)은 `검색: 이 볼트 로컬 검색(<로컬 티어>) · 연결된 서버는 다른 볼트 색인이라 숨김 · CLI …`, `SHOW_OTHER_VAULT=1` 이면 `검색: 이 볼트 로컬 검색(<로컬 티어>) + GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반) · CLI …`(`VAULT_PATH` 가 없어 로컬을 못 돌렸으면 `검색: GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반)` 또는 숨김 한 줄). 이 볼트를 서버 색인에 넣는 법은 «이 볼트에서 `/tofugraph build` 를 실행하면 검색 서버가 이 볼트를 색인합니다» 안내 한 줄로만 적고, «구축할까요?» 같은 질문으로 띄우지 않는다. 이 caller가 빌드를 실행하지 않는다.
+- other 답변 말미 = Tier 2 대본이 찍은 끝 줄 그대로 — 기본(숨김)은 `검색: 이 볼트 로컬 검색(<로컬 티어>) · 연결된 서버는 다른 볼트 색인이라 숨김 · 로컬 …`(Obsidian CLI 를 켰으면 `· CLI …`), `SHOW_OTHER_VAULT=1` 이면 `검색: 이 볼트 로컬 검색(<로컬 티어>) + GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반) · 로컬 …`(`VAULT_PATH` 가 없어 로컬을 못 돌렸으면 `검색: GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반)` 또는 숨김 한 줄). 이 볼트를 서버 색인에 넣는 법은 «이 볼트에서 `/tofugraph build` 를 실행하면 검색 서버가 이 볼트를 색인합니다» 안내 한 줄로만 적고, «구축할까요?» 같은 질문으로 띄우지 않는다. 이 caller가 빌드를 실행하지 않는다.
 - 지도에 실제로 나온 링크를 따라 원문을 확보할 때만 위키링크 이름 풀기(`km_wikilink_resolver.py`)를 쓴다. LINK_TARGET_NAME은 검증된 지도 단편에서 읽은 위키링크 대상 이름이며 미리 알고 있는 경로를 대신 넣지 않는다. same에서만 vault 파일목록을 만들고 후보가 유일할 때 정규 경로를 위 원문 찾기 검사(`km_note_caller.sh`)로 넘긴다. 여러 후보는 같은 줄의 backtick으로 감싼 vault-root 상대 폴더 힌트로만 좁힌다. 뿌리 없는 부분 폴더 힌트는 추측하지 않는다. /가 든 링크는 vault 뿌리·지도 기준 경로가 안 맞을 때만 폴더 경계 기준 끝맞춤을 허용하며 여전히 후보 1개만 채택한다. 스캔 오류/정규화 충돌/모호함은 미확보, other는 로컬 탐색 0이다.
 ```bash
 python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_wikilink_resolver.py" \
@@ -271,18 +263,18 @@ python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_wikilink_resolver.py" \
   --map-source "$SOURCE_NOTE" --target-name "$LINK_TARGET_NAME"
 ```
 - 이름 풀기 결과는 단편 SHA·frontmatter 포함 여부·링크 위치·같은 줄 힌트·전체목록 SHA/오류·해소 전후 후보를 돌려준다. 유일성은 그 시점의 비원자적 정규 md 파일목록 관측에 한정하며, 새 파일이 이후 생기지 않는다는 보장은 하지 않는다. 본문 2500자 예산과 경로 일치 검사는 유지한다.
-- ENDPOINT_SWITCHED≠none이면 반드시 `⚠️ 원래 서버(<원주소>)가 응답하지 않아 <새주소> 로 검색했습니다 — 색인된 vault 가 다를 수 있습니다`와 source_note 한 건을 그대로 표시. 경로 접두어는 vault 식별자가 아니다.
+- 서버 주소(설정 → 환경값 `GRAPHRAG_API_URL` → 기본값 가운데 하나)에는 1회만 보낸다 — 답이 없어도 다른 주소(기본 127.0.0.1:8400 포함)로 다시 보내지 않는다(2.0). `ENDPOINT_SWITCHED` 는 늘 `none`(영수증 호환 줄). 경로 접두어는 vault 식별자가 아니다.
 - `--max-time 60`: 냉시작 지연 때문에 connect-timeout만으로 부족하다. 조정 시 관측 정상 시간보다 넉넉히 잡는다. `/health` 200으로 검색 정상을 판단하지 않는다.
-- 서버 미기동/미설치면 조용히 Tier 2; `/tofugraph`로 구축하면 자동 사용. 질의는 3~7단어 권장(문장도 허용); 빈손이어도 동일 질의 재시도 금지. 별칭·한/영 등 표현을 1회 바꾸고 다음 티어로 간다(Tier 2 대본 한 줄은 Tier 1 결과와 무관하게 돈다).
+- 서버 미기동/미설치면 조용히 Tier 2; `/tofugraph`로 구축하면 자동 사용. 질의는 3~7단어 권장(문장도 허용); 빈손이어도 동일 질의 재시도 금지. 별칭·한/영 등 표현을 1회 바꾸고 다음 티어로 간다.
 
 #### Phase 0.4: 구조 문서 축 (000-START-HERE)
 
-**6판 2026-11-11: 이 축은 Tier 2 대본(`km_cli_stage.py`) 안에서 돈다** — 그래프가 켜졌든(ok)·꺼졌든(disabled)·실패했든 Tier 1 다음에 항상 1회(6.2판: 모델이 `other` 로 판정했어도 — 대본이 다시 확인 · 그래프를 끈 실행이 이 축을 건너뛰던 문제 · 5b판 블록을 모델이 줄여 써서 구조 표지가 빠지던 문제). 대본이 `STRUCT_DOCS` + MOC-Map 경로 점수(`km_search_guard.py route` 함수 그대로)를 돌려 `ROUTE_SCAN`·`ROUTE_HUB_COUNT`·`ROUTE_AMBIGUOUS`·`ROUTE_HUBS`·`MAP_RESULT` 를 찍는다. `MOC-Map` 전체는 로컬 메타데이터로 스캔하되 선택 허브의 원문 근거만 합계 ≤130줄 읽는다. 6.4판: `other` 여도 `VAULT_PATH` 폴더가 있으면 이 볼트 구조 문서로 그대로 돈다 — `VAULT_PATH` 가 비었거나 폴더가 없을 때만 로컬 접근 0(대본이 `STRUCT_STATE=skip(other)` 만 찍는다).
+**이 축은 Tier 2 대본(`km_cli_stage.py`) 안에서 돈다** — 그래프가 켜졌든(ok)·꺼졌든(disabled)·실패했든 Tier 1 다음에 항상 1회(모델이 `other` 로 판정했어도 — 대본이 다시 확인). 대본이 `STRUCT_DOCS` + MOC-Map 경로 점수(`km_search_guard.py route` 함수 그대로)를 돌려 `ROUTE_SCAN`·`ROUTE_HUB_COUNT`·`ROUTE_AMBIGUOUS`·`ROUTE_HUBS`·`MAP_RESULT` 를 찍는다. `MOC-Map` 전체는 로컬 메타데이터로 스캔하되 선택 허브의 원문 근거만 합계 ≤130줄 읽는다. `other` 여도 `VAULT_PATH` 폴더가 있으면 이 볼트 구조 문서로 그대로 돈다 — `VAULT_PATH` 가 비었거나 폴더가 없을 때만 로컬 접근 0(대본이 `STRUCT_STATE=skip(other)` 만 찍는다).
 
 - `STRUCT_DOCS` 가 3 미만이면 답변에 「구조 문서 없음(<빠진 것>) — `/km:setup` 재실행으로 생성」 1줄을 적고 **그대로 계속 진행**한다(멈춤 ❌).
 
-##### Phase 0.4-D: 지도 하강 — 글자 점수가 애매할 때만 (1.8.10)
-Tier 2 대본이 찍은 `ROUTE_AMBIGUOUS=1`(= `MAP_RESULT` 의 `ambiguous` true 또는 Phase 0.6 `target_status=ambiguous`)이면, 글자 점수로 고른 `ROUTE_HUBS` 를 그대로 쓰지 않고 **이 스킬을 실행하는 모델이** 지도에 적힌 허브 한 줄 설명을 읽고 골라 내려간다. `ambiguity` 값 = `no_match`(키워드가 걸린 허브 0) · `partial_match`(모든 키워드를 가진 허브 없음) · `tie_at_cut`(3번째와 4번째 허브 점수가 같아 줄 순서로 잘림). 둘 다 아니면 이 절은 1줄 마커만 내고 건너뛴다(현행 그대로). 로컬 지도 접근 0회는 `VAULT_PATH` 가 비었거나 폴더가 없을 때뿐이다(6.4판 · `other` 여도 이 볼트 지도는 연다).
+##### Phase 0.4-D: 지도 하강 — 글자 점수가 애매할 때만
+Tier 2 대본이 찍은 `ROUTE_AMBIGUOUS=1`(= `MAP_RESULT` 의 `ambiguous` true 또는 Phase 0.6 `target_status=ambiguous`)이면, 글자 점수로 고른 `ROUTE_HUBS` 를 그대로 쓰지 않고 **이 스킬을 실행하는 모델이** 지도에 적힌 허브 한 줄 설명을 읽고 골라 내려간다. `ambiguity` 값 = `no_match`(키워드가 걸린 허브 0) · `partial_match`(모든 키워드를 가진 허브 없음) · `tie_at_cut`(3번째와 4번째 허브 점수가 같아 줄 순서로 잘림). 둘 다 아니면 이 절은 1줄 마커만 내고 건너뛴다(현행 그대로). 로컬 지도 접근 0회는 `VAULT_PATH` 가 비었거나 폴더가 없을 때뿐이다(`other` 여도 이 볼트 지도는 연다).
 ```bash
 # Tier 2 대본이 찍은 ROUTE_AMBIGUOUS·QUERY_KEYWORDS 를 다시 넣는다(셸 변수는 호출 사이에 안 남음)
 STRUCT_DIR="${VAULT_PATH}/000-START-HERE"; ROUTE_AMBIGUOUS="${ROUTE_AMBIGUOUS:-0}"; QUERY_KEYWORDS="${QUERY_KEYWORDS:-${KEYWORDS_TOP:-}}"
@@ -300,10 +292,10 @@ fi
 - **폴백**: 메뉴 `unmeasured`·고를 것 없음·단계 실패 = 글자 점수 `ROUTE_HUBS` 그대로(현행 경로).
 - 마커 1줄: `ROUTE_DESCENT=used(<단계 수>)` 또는 `ROUTE_DESCENT=skipped(clear|no-vault|fallback)`. 마지막 티어 줄의 `허브 <k>` = 최종 허브 수.
 
-#### Tier 1-S — 신선도 보강 (v1.5.1 · P2 · 서버 무변경 · Tier 1 결과 불변)
-Tier 1 이 `GRAPHRAG_STATE=ok` 로 끝난 «직후» 1회 실행한다. 색인 세대 밖(최근 생성·수정) 노트를 «부재»로 읽지 않기 위한 완충 — Tier 1 결과에 없는 최근 노트를 Tier 2 명령으로 «보강»한다(폴백 아님).
+#### Tier 1-S — 신선도 보강 (서버 무변경 · Tier 1 결과 불변)
+Tier 1 이 `GRAPHRAG_STATE=ok` 로 끝난 «직후» 1회. 색인 뒤에 생기거나 고친 노트를 «없다»로 읽지 않게 하는 보강이다(폴백 아님 · CLI 를 켰을 때만 CLI 로 찾고, 끔이면 색인 나이 경고와 `FRESH:` 1줄뿐).
 ```bash
-STALE_MIN="${KM_SEARCH_STALE_MIN:-40}"   # 증분 색인 주기(30분)+빌드 여유. 운영 우회 키와 공유 ❌
+STALE_MIN="${KM_SEARCH_STALE_MIN:-40}"   # 증분 색인 주기(30분)+빌드 여유
 FIN=$(curl -s --connect-timeout 3 --max-time 3 "${SEARCH_ENDPOINT}/health" | python3 -c 'import sys,json
 try: print(json.load(sys.stdin)["index_update"].get("finished_at") or "")
 except Exception: print("")')
@@ -313,16 +305,17 @@ if not f: print(99999); sys.exit()
 t=datetime.datetime.fromisoformat(f); print(int((datetime.datetime.now(t.tzinfo)-t).total_seconds()//60))' "$FIN")
 RECENT=0; printf '%s' "${QUERY}" | grep -qE "오늘|어제|최근|이번 주|방금|$(date +%Y-%m-%d)|$(date -v-1d +%Y-%m-%d 2>/dev/null || date -d yesterday +%Y-%m-%d)" && RECENT=1
 FRESH_CLI="${OBSIDIAN_CLI:-/Applications/Obsidian.app/Contents/MacOS/obsidian-cli}"
+case "${KM_OBSIDIAN_CLI:-off}" in [Oo][Nn]|1|[Tt]rue|[Yy]es) KM_OCLI=on ;; *) KM_OCLI=off ;; esac   # 7판(2.0): Obsidian CLI 는 켰을 때만
 if [ "$GRAPHRAG_STATE" = "ok" ] && [ "$AGE_MIN" -gt "$STALE_MIN" ]; then
   echo "⚠ 색인 나이 ${AGE_MIN}분(finished_at ${FIN:-없음}) — 그 이후 생성·수정된 노트는 Tier 1 결과에 없음"
 fi
-# CLI 질의 이스케이프: Obsidian 검색은 `낱말:`·`14:26`·`https:` 를 연산자로 읽어 `Error: Operator "X" not recognized`(rc 0)로 끝난다
+# CLI 질의 이스케이프 — Obsidian 검색은 `낱말:`·`14:26` 꼴을 연산자로 읽는다
 KM_CLI_Q="${CLAUDE_PLUGIN_ROOT}/scripts/km_cli_query.py"  # 맨 꼴만 치환됨(`:-` 꼴 ❌ · Tier 0 KM_RULES 줄과 같은 이유)
 [ -f "$KM_CLI_Q" ] || KM_CLI_Q="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -name km_cli_query.py 2>/dev/null | sort | tail -1)"
 cliq() { if [ -f "$KM_CLI_Q" ]; then python3 "$KM_CLI_Q" "${1}"; else printf '%s' "${1}" | sed -E 's/([^[:space:]"]):([[:space:])]|$)/\1\2/g'; fi; }
 FRESH_JSON=""
-if [ "$GRAPHRAG_STATE" = "ok" ] && { [ "$AGE_MIN" -gt "$STALE_MIN" ] || [ "$RECENT" = 1 ]; } && [ -x "$FRESH_CLI" ]; then
-  # 질의 = Phase 0.6 키워드 앞 2개(CLI 는 낱말 전부 일치라 문장형은 「No matches」가 정상 — 실측 25/26) · 키워드가 비면 원문
+if [ "$GRAPHRAG_STATE" = "ok" ] && { [ "$AGE_MIN" -gt "$STALE_MIN" ] || [ "$RECENT" = 1 ]; } && [ "$KM_OCLI" = on ] && [ -x "$FRESH_CLI" ]; then
+  # 질의 = Phase 0.6 키워드 앞 2개(CLI 는 낱말 전부 일치) · 비면 원문
   FRESH_Q="$(printf '%s' "${KEYWORDS_TOP:-}" | awk '{print $(1), $(2)}' | sed 's/ *$//')"; [ -n "$FRESH_Q" ] || FRESH_Q="${QUERY}"
   FRESH_RAW="$(perl -e 'alarm shift; exec @ARGV' "${KM_CLI_TIMEOUT:-20}" "$FRESH_CLI" ${OBSIDIAN_VAULT:+vault="${OBSIDIAN_VAULT}"} search query="$(cliq "${FRESH_Q}")" format=json limit=20 2>/dev/null)"
   # JSON 배열 1건+ 일 때만 보강으로 인정(오류 문자열·「No matches found.」 도 비어 있지 않아 예전엔 yes 로 찍혔다)
@@ -334,41 +327,56 @@ except Exception: print("")')"
 fi
 echo "FRESH: age=${AGE_MIN}m recent=${RECENT} supplement=$([ -n "${FRESH_JSON:-}" ] && echo yes || echo no)"
 ```
-- `FRESH_JSON` 이 있으면 Tier 1 결과에 «없는» 경로만 골라 상위 5개를 `[fresh:cli]` 라벨로 Tier 1 결과 **아래**에 덧붙인다(Tier 1 순위 재배열 ❌). 두 조건 다 거짓이면 출력은 `FRESH:` 1줄뿐 = 현행과 동일.
+- `FRESH_JSON` 이 있으면 Tier 1 결과에 없는 경로 상위 5개를 `[fresh:cli]` 라벨로 Tier 1 결과 **아래**에 덧붙인다(순위 재배열 ❌). 없으면 출력은 `FRESH:` 1줄뿐.
 - Tier 1 top5 중 `source_note` 결손 3+ → `⚠ source_note 결손 N/5` 1줄 병기.
-- 근거: vault `100-project/2026-09-01-graphrag-search-quality/25-p2-km-freshness-design-v0.md` §2 · 선례 `080-Bug-Reports/2026-09-01-graphrag-recent-doc-search-failure.md` §5 P2.
 
-#### Tier 1-T — 대상 보강 (1.8.1 · Tier 1 결과 불변 · 1회)
+#### Tier 1-T — 대상 보강 (Tier 1 결과 불변 · 1회)
   - 조건: `target_status=resolved` 이고 Tier 1 top10 의 target_hit 가 전부 `none` 이면 **보강 질의 1회**
   - 동작: `q = <targets> + <keywords 앞 3>`(Tier 1 질의와 같은 대상 고정 — 핵심어만 앞 3개로 축소) 로 같은 `/api/search` 를 다시 호출해 Tier 1 결과에 «없는» 경로만 `[target]` 라벨로 Tier 1 결과 **아래**에 덧붙인다(순위 재배열 ❌). 추가로 대상이 (a) MOC-Map `ROUTE_HUBS` 의 허브면 그 허브의 outlink ≤15 (b) vault 폴더명과 일치하면 그 폴더 하위 md ≤15 를 `[target:hub]`/`[target:folder]` 라벨로 덧붙인다. 보강으로 들어온 후보는 «후보» 일 뿐 채택은 본문 근거로 판단한다.
   - 기록: `KM_SEARCH_RUN_DIR` 가 있으면 그 폴더의 `target-boost.json` 에도 기록: {targets, tier1_target_hit_n, requery, added:[{path,label}]}.
 
 #### Tier 1-R — (옮김) 규칙 원본 축은 Tier 0 블록에서 이미 돈다
-규칙 원본 후보(`RULES:` 줄)는 Tier 0 블록의 `km_rules_route.py --auto` 가 Tier 1 성공·실패와 무관하게 1회 낸다 (돌릴지·같은/다른 vault 판정 = 대본 · 모델이 `VAULT_MODE` 를 넘기지 않는다). 여기서 다시 돌리지 않는다. 쓰는 법 = Tier 0 의 «원본 우선 원칙». 정답표·문항별 사전 ❌ — 코퍼스는 «원칙»(규칙·스킬·공용 레지스트리 정본 + 루트 AGENTS.md·CLAUDE.md)으로 정하고 봇 작업 폴더(`agent-*/out` 등)는 넣지 않는다.
+규칙 원본 후보(`RULES:` 줄)는 Tier 0 블록의 `km_rules_route.py --auto` 가 Tier 1 성공·실패와 무관하게 1회 낸다 — 여기서 다시 돌리지 않는다(쓰는 법 = Tier 0 «원본 우선 원칙» · 정답표·문항별 사전 ❌ · 후보는 규칙·스킬·공용 정본과 루트 AGENTS.md·CLAUDE.md 에서만).
 
-**other 보호:** Tier 1-S의 로컬 CLI 보강 및 Tier 1-T의 보강(재질의·로컬 hub/folder)은 «서버 결과를 보강하는» 절이라 `VAULT_MODE=same`일 때만 실행한다. `other`에서 이 볼트 로컬 검색은 Tier 2 대본이 한다(6.4판 · 서버 결과는 기본 숨김 · `SHOW_OTHER_VAULT=1` 이어도 서버 쪽은 서버 질의·서버 body만). 규칙 원본 축(Tier 0-R)의 로컬 읽기는 대본이 `other` 를 확정하면 0회다(`RULES: v3 skip(vault_mode=other …)` 1줄).
+**other 보호:** Tier 1-S의 로컬 CLI 보강 및 Tier 1-T의 보강(재질의·로컬 hub/folder)은 «서버 결과를 보강하는» 절이라 `VAULT_MODE=same`일 때만 실행한다. `other`에서 이 볼트 로컬 검색은 Tier 2 대본이 한다(서버 결과는 기본 숨김 · `SHOW_OTHER_VAULT=1` 이어도 서버 쪽은 서버 질의·서버 body만). 규칙 원본 축(Tier 0-R)의 로컬 읽기는 대본이 `other` 를 확정하면 0회다(`RULES: v3 skip(vault_mode=other …)` 1줄).
 
-### Tier 2 — Obsidian CLI 단계 대본 한 줄 (6판 2026-11-11 · 항상 1회 · 같은/다른 볼트는 대본이 다시 확인 6.2판)
-**도는 때(6판 · CLI 강제)**: `VAULT_MODE=` 를 찍은 «바로 다음» Bash 호출 = 아래 블록이다. Tier 1 이 `ok` 여도, QUICK 이어도, 그래프가 꺼졌거나(`disabled`)·실패해 `VAULT_MODE` 가 비었어도 같은 블록을 1회 친다(비면 빈 값 그대로 넘긴다). `VAULT_MODE=other` 여도 친다(6.2판) — 같은/다른 볼트는 대본이 `TIER1_PATHS`(Tier 1 결과 경로 상위 3건)를 볼트에서 직접 확인해 하나라도 있으면 `same` 으로 덮고 단계를 다 돈다 · 0건이면 `other` 로 확정하되 `VAULT_PATH` 폴더가 있으면 이 볼트를 로컬로 단계를 다 돈다(6.4판 · 서버가 준 `TIER1_TOP` 이름은 다른 볼트 것이라 1단 확장에 안 쓴다 — `EXT_DROP=… (다른 볼트 색인 결과 …)` 1줄). `VAULT_PATH` 가 비었거나 폴더가 없을 때만 `STRUCT_STATE=skip(other)` + `KM_STAGES` 만 찍는다(로컬 읽기·CLI 0).
-**그대로 친다**: 아래 3줄을 «글자 그대로» 한 Bash 호출로 친다 — 줄이기·다시 쓰기·단계를 손으로 나눠 치기 ❌. 볼트 확인 · 구조 문서 3개 + MOC-Map 경로 점수(Phase 0.4) · VAULT-STRUCTURE 폴더 줄 · 추천 태그 · CLI 검색 · 1단 확장(속성·역링크·링크·태그·type)은 전부 대본(`scripts/km_cli_stage.py`) 안에서 돈다(CLI 호출마다 시한 `KM_CLI_TIMEOUT` 20초 · 합계 ≤14 · 볼트 인자 맨 앞 · 앞머리 볼트 확인이 막혀도 계속). vault 를 `rg`·`grep`·`find`·Grep 도구로 뒤지기 «전에» 친다 — 참조 파일을 먼저 읽을 필요 없다.
+### Tier 2 — Obsidian CLI 단계 대본 한 줄 (항상 1회 · 같은/다른 볼트는 대본이 다시 확인)
+**도는 때**: `VAULT_MODE=` 를 찍은 «바로 다음» Bash 호출 = 아래 블록이다. Tier 1 이 `ok` 여도, QUICK 이어도, 그래프가 꺼졌거나(`disabled`)·실패해 `VAULT_MODE` 가 비었어도 같은 블록을 1회 친다(비면 빈 값 그대로 넘긴다). `VAULT_MODE=other` 여도 친다 — 같은/다른 볼트는 대본이 `TIER1_PATHS`(Tier 1 결과 경로 상위 3건)를 볼트에서 직접 확인해 하나라도 있으면 `same` 으로 덮고 단계를 다 돈다 · 0건이면 `other` 로 확정하되 `VAULT_PATH` 폴더가 있으면 이 볼트를 로컬로 단계를 다 돈다(서버가 준 `TIER1_TOP` 이름은 다른 볼트 것이라 1단 확장에 안 쓴다 — `EXT_DROP=… (다른 볼트 색인 결과 …)` 1줄). `VAULT_PATH` 가 비었거나 폴더가 없을 때만 `STRUCT_STATE=skip(other)` + `KM_STAGES` 만 찍는다(로컬 읽기·CLI 0).
+**그대로 친다**: 아래 3줄을 «글자 그대로» 한 Bash 호출로 친다 — 줄이기·다시 쓰기·단계를 손으로 나눠 치기 ❌. 볼트 확인 · 구조 문서 3개 + MOC-Map 경로 점수(Phase 0.4) · VAULT-STRUCTURE 폴더 줄 · 추천 태그 · 글자 검색 · 1단 확장(속성·역링크·링크·태그·type)은 전부 대본(`scripts/km_cli_stage.py`) 안에서 돈다. vault 를 `rg`·`grep`·`find`·Grep 도구로 뒤지기 «전에» 친다 — 참조 파일을 먼저 읽을 필요 없다.
 **넣을 값**: 셸 변수는 호출 사이에 안 남는다 — 블록 «맨 앞 줄»에 직전 출력에서 관측한 값을 다시 적는다(예: `VAULT_PATH="…"; OBSIDIAN_VAULT="…"; VAULT_MODE="same"; GRAPHRAG_STATE="…"; SHOW_OTHER_VAULT="…"; KEYWORDS_TOP="…"; QUERY="…"; TARGET_STATUS="…"; TIER1_TOP="…"; TIER1_PATHS="…"` — 관측 안 된 값은 빈 값 · `TIER1_TOP`·`TIER1_PATHS`·`SHOW_OTHER_VAULT` = Tier 1 블록이 찍은 줄 그대로 · `TAG_PICK`·`EXT_NOTES` 는 보통 비운다). 아래 3줄 자체는 고치지 않는다.
 ```bash
 KM_STAGE="${CLAUDE_PLUGIN_ROOT}/scripts/km_cli_stage.py"; [ -f "$KM_STAGE" ] || KM_STAGE="./.claude/scripts/km_cli_stage.py"
 [ -f "$KM_STAGE" ] || KM_STAGE="$(find "$HOME/.claude/plugins/cache" -name km_cli_stage.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
 if [ -f "$KM_STAGE" ]; then python3 -I -B "$KM_STAGE" --vault-path "${VAULT_PATH:-}" --vault-name "${OBSIDIAN_VAULT:-}" --cli "${OBSIDIAN_CLI:-}" --vault-mode "${VAULT_MODE:-}" --keywords "${KEYWORDS_TOP:-}" --query "${QUERY:-}" --target-status "${TARGET_STATUS:-}" --tier1-top "${TIER1_TOP:-}" --tier1-paths "${TIER1_PATHS:-}" --tag-map "${KM_TAG_MAP:-}" --graphrag-state "${GRAPHRAG_STATE:-}" --tag-pick "${TAG_PICK:-}" --ext-notes "${EXT_NOTES:-}" --show-other "${SHOW_OTHER_VAULT:-}"; else echo "KM_STAGE=대본 없음 — search-references/tier2-cli.txt 를 Read 해 그 블록으로 간다"; fi
 ```
+- **7판(2.0) · Obsidian CLI 기본 끔**: 대본은 기본으로 Obsidian CLI 를 부르지 않는다 — 볼트 확인은 폴더·`.obsidian`, 글자 검색은 로컬 본문 색인(없으면 디스크 글자 검색), 추천 태그 검색·1단 확장은 마크다운을 직접 읽는다(결과 줄 꼴은 같다 · CLI 수 칸 `calls`·`c_*`·`cli_try`·`retry`·`ext_calls` = 0 · `KM_STAGES … src=local`). Obsidian CLI 는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 쓴다(`src=cli` · 그때 CLI 호출마다 시한 `KM_CLI_TIMEOUT` 20초 · 합계 ≤14 · 볼트 인자 맨 앞 · 앞머리 볼트 확인이 막혀도 계속 · Tier 1-S 신선도 보강·Phase 2.5-B 역링크의 CLI 도 같은 값을 본다). `본문 색인 없음 — /km:index rebuild …` 줄이 찍히면 그 안내 1줄을 답에 옮긴다.
 - **읽는 법**: 대본이 찍은 결과 줄(`[vs]`·`[tag-rec:#t]`·`[fts]`·`[fts-snip]`·`[cli]`·`[prop]`·`[bl]`·`[ln]`·`[tag:#t]`·`[type:<v>]`·`[status:<v>]`)은 Tier 1 결과가 있으면 그 «아래»에 덧붙인다(Tier 1 순위 재배열 ❌ · 채택은 노트 본문 근거로 · 역링크 많은 노트 = 허브 후보). `[vs]` 줄의 폴더는 `[cli]` 경로 추리기·path_hint 에 쓴다. 마지막 줄은 늘 `KM_STAGES …`(어느 단계가 돌았고 무엇을 냈는지 · 실제 CLI 명령 종류별 수 `c_*` · 실행마다 새로 뽑는 `run=`) — 영수증 블록에 그 줄을 다시 넣는다. 표지 줄(`CLI_STATE=`·`FTS_STATE=`·`TAG_REC_STATE=`·`EXT_STATE=` 등) 끝의 `run=` 은 대본이 찍었다는 표지다 — 표지를 손으로 찍지 않는다(`echo "TAG_REC_STATE=…"` ❌ · 단계를 안 돌린 표지 = 형식 위반).
-- **로컬 본문 색인(선택 · FTS5)**: 사용자가 자기 볼트의 로컬 본문 DB를 미리 만들어 둔 경우(플러그인 설치본은 `~/.claude/plugins/cache` 안 `km_fts5_ws.py`, 프로젝트 설치본은 `.claude/scripts/km_fts5_ws.py` 로 `build --vault "$VAULT_PATH"` · 노트 추가·수정 뒤 다시 실행), 대본이 자동으로 `[fts]` 후보(상위 10건 조회·최대 8건 표시, 넘친 수는 `… 외 N건`)를 출력한다(발췌 `[fts-snip]` 은 기본 끔 · `KM_BODY_FTS_SNIPPET=on` 일 때 출력 · `VAULT_PATH` 가 없으면 로컬 0회 · `VAULT_MODE=other` 여도 이 볼트 DB 는 조회(6.4판) · `KM_BODY_FTS=off` 또는 DB 미생성·손상 시 `FTS_STATE=off|absent|error(…)` 로 조용히 기존 경로 폴백 · 안내 `docs/body-fts-search.md`).
-- `VAULT_MODE_CHECK=<same|other>(k/n) model=<값> → VAULT_MODE=<값>` = 대본이 `TIER1_PATHS` 앞 n건 가운데 k건이 볼트에 있는지 직접 본 값(6.2판) — 모델 판정과 달라도 이 값이 이긴다: 이후 절(원문 읽기·Phase 2.5·영수증·끝 줄)은 `VAULT_MODE` 를 그 값으로 다시 적어 따른다. 값이 `other` 면 Tier 1 성공 계약의 «`other` 의 뜻»(6.4판 — 서버 결과 기본 숨김 · 이 볼트 로컬 검색은 정상)을 따른다. 이 줄 없이 `KM_STAGES … vmode=model(<값>)` 이면 경로를 못 받아 모델 값을 그대로 썼다는 뜻이다.
-- `CLI_VAULT=<경로> (front|active)` = CLI 가 실제로 본 볼트 · `CLI_VAULT=active (not-found:<이름>)` = 그 이름의 볼트가 없어 이번 실행만 이름을 뺐다(다시 칠 때 `OBSIDIAN_VAULT=""`) · `CLI_VAULT=unknown (…)` = 확인 명령이 막혔다(중계 403·시한 등) — 대본은 이름 그대로 계속 간다. `⚠ CLI 볼트 ≠ VAULT_PATH` 가 찍히면 답에 그 1줄을 적는다.
+- **로컬 본문 색인(선택 · FTS5)**: 사용자가 자기 볼트의 로컬 본문 DB를 미리 만들어 둔 경우(플러그인 설치본은 `~/.claude/plugins/cache` 안 `km_fts5_ws.py`, 프로젝트 설치본은 `.claude/scripts/km_fts5_ws.py` 로 `build --vault "$VAULT_PATH"` · 노트 추가·수정 뒤 다시 실행), 대본이 자동으로 `[fts]` 후보(상위 10건 조회·최대 8건 표시, 넘친 수는 `… 외 N건`)를 출력한다(발췌 `[fts-snip]` 은 기본 끔 · `KM_BODY_FTS_SNIPPET=on` 일 때 출력 · `VAULT_PATH` 가 없으면 로컬 0회 · `VAULT_MODE=other` 여도 이 볼트 DB 는 조회 · `KM_BODY_FTS=off` 또는 DB 미생성·손상 시 `FTS_STATE=off|absent|error(…)` 로 조용히 기존 경로 폴백 · 안내 `docs/body-fts-search.md`).
+- `VAULT_MODE_CHECK=<same|other>(k/n) model=<값> → VAULT_MODE=<값>` = 대본이 `TIER1_PATHS` 앞 n건 가운데 k건이 볼트에 있는지 직접 본 값 — 모델 판정과 달라도 이 값이 이긴다: 이후 절(원문 읽기·Phase 2.5·영수증·끝 줄)은 `VAULT_MODE` 를 그 값으로 다시 적어 따른다. 값이 `other` 면 Tier 1 성공 계약의 «`other` 의 뜻»(서버 결과 기본 숨김 · 이 볼트 로컬 검색은 정상)을 따른다. 이 줄 없이 `KM_STAGES … vmode=model(<값>)` 이면 경로를 못 받아 모델 값을 그대로 썼다는 뜻이다.
+- `CLI_VAULT=<경로> (local)` = 기본(CLI 없이 폴더를 직접 본 값 · `(local:no-.obsidian)` = 그 폴더에 `.obsidian` 없음) · `CLI_VAULT=<경로> (front|active)` = CLI 가 실제로 본 볼트(`KM_OBSIDIAN_CLI=on`) · `CLI_VAULT=active (not-found:<이름>)` = 그 이름의 볼트가 없어 이번 실행만 이름을 뺐다(다시 칠 때 `OBSIDIAN_VAULT=""`) · `CLI_VAULT=unknown (…)` = 확인 명령이 막혔다(중계 403·시한 등) — 대본은 이름 그대로 계속 간다. `⚠ CLI 볼트 ≠ VAULT_PATH` 가 찍히면 답에 그 1줄을 적는다.
+- **최근 수정 노트 보강(2.0 · CLI 0)**: 대본이 로컬 본문 색인을 지은 «뒤»에 고친 노트(색인이 없으면 최근 24시간) 가운데 핵심어 앞 2개(비면 원문)가 모두 든 노트를 새것부터 ≤5줄 `[fresh:local] <경로> (수정 …)` 으로 찍는다 — 위 결과(Tier 1 경로·`[fts]`·`[cli]`)에 이미 있는 경로는 빠져 있다. Tier 1-S 의 CLI 보강과 같은 자리(결과 «아래» · 순위 재배열 ❌ · 후보일 뿐 채택은 본문 근거로). 표지 `FRESH_STATE=ok|empty|partial(<까닭>)|skip(other|no-vault|no-query|cli-on) … since=index|index-mtime|24h` — `skip(other)` = 서버가 다른 볼트 색인이라 이 보강은 안 돈다(로컬 읽기 0) · `partial` = 훑기 상한(건수·시간)에 걸려 일부만 봄. «최근에 쓴 …» 같은 물음에서 이 줄이 비면 «색인 뒤 고친 노트 중 걸린 것 없음»이지 «없다»의 근거가 아니다.
+- **한계 — 크기와 수정 시각이 그대로인 고침**: 1단 확장(역링크·링크·태그·머리말 속성)은 색인을 지을 때 적어 둔 노트별 값을 쓰고, 크기나 수정 시각이 달라진 노트만 다시 읽는다. 둘 다 그대로 둔 채 내용만 바뀐 노트(일부 동기화 도구·수정 시각을 되돌리는 편집)는 다음 색인 짓기(`/km:index rebuild`) 전까지 옛 값으로 보인다. 그런 고침이 의심되면 색인을 다시 짓는다.
 - `STRUCT_DOCS=<D>/3` 가 3 미만이면 「구조 문서 없음(<빠진 것>) — `/km:setup` 재실행으로 생성」 1줄 · `ROUTE_HUBS` = 📌 후보 · `ROUTE_AMBIGUOUS=1` → Phase 0.4-D(지도 하강 블록).
 - **`CLI_STATE=ok` 면 Tier 4 글자 검색(`rg`·`grep`·Grep 도구) ❌** — 근거가 모자라면 대본이 이미 낸 `[prop]`·`[bl]`·`[ln]`·`[tag:#t]`·`[type:…]`·`[tag-rec:#t]` 줄을 먼저 쓰고 → 그래도 모자라면 `GREP_REASON=<까닭 1줄>` 을 먼저 찍고 grep 한다. `[cli]` 경로에서 질문과 맞는 노트를 골라 원문을 읽는다(그 모드 읽기 예산 안 — 기본 3 · WIDE ≤20 · CLI 는 관련도 순위가 약하니 경로·제목으로 추린다).
 - `CLI_STATE=empty` → `KEYWORDS_TOP` 만 바꿔(동의어·영/한 표기) 같은 블록을 1회 더. 그래도 0건이면 Tier 3 → Tier 4. `CLI_STATE=absent|error` → Tier 3 → Tier 4(그 상태를 끝 줄에 적는다).
 - `→ 애매함(…)` 줄이 찍히면 첫 회는 1위 태그 1개만 찾은 것이다 — `[tag-menu:<갈래>]` 메뉴에서 물음에 맞는 태그 ≤2 를 골라(이미 찾은 태그 말고 · 목록 밖 이름 ❌) **맨 앞 값 줄에 `TAG_PICK="#a #b"` 만 더 적어** 같은 블록을 1회 더 친다(3줄은 그대로 · 대본이 추천 태그 단계만 돈다 · 볼트 확인 1 + 태그 검색 ≤2). `TAG_REC_STATE=absent` = TAG-Map 없음 — 지도 찾는 순서 = 환경값 `KM_TAG_MAP` → `--tag-map` → `VAULT_PATH/000-START-HERE/TAG-Map.md`(대본이 직접 본다 · 검색 중에 `tags counts` 를 부르지 않는다).
-- `EXT_STATE=done|partial(…)|skip(no-cli|no-notes)` · `EXT_SRC=tier1|cli|model` — 1단 확장 노트 = `TIER1_TOP` → 비면 `[cli]` 경로 상위 2(핵심어가 제목에 든 것 먼저). 같은 노트로 이 축 CLI 를 블록 밖에서 다시 부르지 않는다 — Phase 2.5-B 는 같은 노트면 `[bl] <노트> — 역링크 N건` 의 N 을 그대로 쓴다.
+- `EXT_STATE=done|partial(…)|skip(no-cli|no-vault|no-notes)` · `EXT_SRC=tier1|cli|model` — 1단 확장 노트 = `TIER1_TOP` → 비면 `[cli]` 경로 상위 2(핵심어가 제목에 든 것 먼저). 같은 노트로 이 축 CLI 를 블록 밖에서 다시 부르지 않는다 — Phase 2.5-B 는 같은 노트면 `[bl] <노트> — 역링크 N건` 의 N 을 그대로 쓴다.
 - **끝 줄**: 대본이 찍은 `끝 줄(그대로 베껴 쓰기): 검색: …` 줄의 `검색:` 부터 끝까지를 답변 마지막 줄로 그대로 쓴다(제약 §«사용 티어 명시»). 바꾸는 것은 둘뿐 — Tier 3 MCP 로 답했으면 티어명, Phase 2.5-B 를 다른 노트로 돌렸으면 `backlinks` 수(그 블록의 `BACKLINKS_N`). 대본이 `+ 그래프 확장(…)` 을 안 붙였는데 DEEP 이면 2.5-B 의 `BACKLINKS_N` 으로 붙인다. TAG_PICK 으로 다시 쳤으면 `태그 추천(…)` 칸은 그 회의 `TAG_REC_STATE`.
 - 대본이 `KM_STAGES` 줄을 못 찍었으면(`KM_STAGE=대본 없음`) `search-references/tier2-cli.txt` 를 Read 해 그 절차로 간다.
-- 관계(역링크·정방향 링크)·속성·태그·파일명을 «묻는» 질문(0-β intent = relation·meta·tag·nav)이거나 DEEP 이면, 위 1단 확장에 더해 `search-references/tier2-struct-prelude.txt` → `tier2-cli.txt` 를 Read 해 그 intent 의 축 명령(본문 언급 폴백 `[mention]`·파일명 축 `[name]`·`[k:v]` 속성 검색·`tags counts`)을 쓴다. 규칙 원본 후보는 Tier 0 에서 이미 나왔으니 다시 돌리지 않는다.
+- 관계(역링크·정방향 링크)·속성·태그·파일명을 «묻는» 질문(0-β intent = relation·meta·tag·nav)이거나 DEEP 이고 **`KM_OBSIDIAN_CLI=on` 일 때만**, 위 1단 확장에 더해 `search-references/tier2-struct-prelude.txt` → `tier2-cli.txt` 를 Read 해 그 intent 의 축 명령(본문 언급 폴백 `[mention]`·파일명 축 `[name]`·`[k:v]` 속성 검색·`tags counts`)을 쓴다. 끔(기본)이면 두 참조를 Read 하지 않는다 — 그 축 명령은 Obsidian CLI 라 치지 않고, 대본이 이미 낸 1단 확장 줄(속성·역링크·링크·태그·type)과 원문 Read 로 답한다. 규칙 원본 후보는 Tier 0 에서 이미 나왔으니 다시 돌리지 않는다.
+
+#### Tier 2-D — 깊은 검색 이음 (2.0 · DEEP·WIDE 만 · Tier 2 대본 뒤 1회)
+DEEP·WIDE 이면 Tier 2 대본을 칠 때 맨 앞 값 줄에 `export KM_LOCAL_RANK_JSON=on;` 을 더해 친다(3줄은 그대로) — 대본이 `KM_STAGES` 바로 앞에 `LOCAL_RANK_JSON=…`(로컬 순위 · 사람이 읽는 줄)과 `LOCAL_RANK_B64=…`(같은 순위를 base64 로 · 셸로 넘기는 줄) 두 줄을 더 찍는다. 그 «바로 다음» Bash 호출로 아래 블록을 1회 친다. 맨 앞 값 줄에 직전 출력에서 본 값을 다시 적는다: `LOCAL_RANK_B64` = 그 줄의 `=` 뒤 글자 그대로(영문자·숫자·`+`·`/`·`=` 뿐 · `LOCAL_RANK_JSON` 줄의 경로는 블록에 옮겨 적지 않는다 — 노트 이름의 따옴표·`$(…)` 가 명령으로 읽힐 수 있다) · `API` = Tier 1 이 `GRAPHRAG_STATE=ok` 로 끝났을 때만 `SEARCH_ENDPOINT` 값, 그 밖(꺼짐 `disabled`·`disabled(config)`·실패)은 빈 값. 아래 5줄은 고치지 않는다.
+```bash
+QUERY="…"; VAULT_PATH="…"; VAULT_MODE="…"; LOCAL_RANK_B64="…"; API=""
+KM_DEEP="${CLAUDE_PLUGIN_ROOT}/scripts/km_deep.py"
+[ -f "$KM_DEEP" ] || KM_DEEP=".claude/scripts/km_deep.py"
+[ -f "$KM_DEEP" ] || KM_DEEP="$(find "$HOME/.claude/plugins/cache" -name km_deep.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_DEEP" ]; then python3 -I -B "$KM_DEEP" --question "${QUERY:-}" --vault-path "${VAULT_PATH:-}" --vault-mode "${VAULT_MODE:-}" --local-rank-b64 "${LOCAL_RANK_B64:-}" --api "${API:-}" --config ./km-config.json --config "${VAULT_PATH:-.}/km-config.json"; else echo "KM_DEEP=대본 없음 — 건너뜀"; fi
+```
+- 대본이 로컬 순위와 그래프 서버 순위를 같은 가중(1 대 1)으로 합쳐 `DEEP_RANK_JSON=…`(합친 순위) 한 줄과 `KM_DEEP …` 표지 한 줄을 찍는다. 원문 읽기(모드 예산 그대로)는 `DEEP_RANK_JSON` 앞에서부터 고른다 — 이미 읽은 노트는 건너뛴다. `KM_DEEP` 줄은 영수증에 그대로 옮긴다. 끝 줄(`검색: …`) 형식은 바꾸지 않는다.
+- `KM_DEEP … fused=local-only` = 서버 주소가 없거나(`skip(no-api)`) 다른 볼트(`skip(other-vault)`)라 로컬 순위 그대로 · `s2=skip(consent:…)` = `/km:tofugraph` 4단계 동의 기록이 없거나 바뀌어 보충 질의(모델 호출)를 하지 않음 · `s2=skip(no-snapshot)` = 서버 응답에 사본 표지(`snapshot_id`·`note_id`)가 없어 보충 질의를 하지 않음(지금 서버) · `s2=ran(hops=N)` = 보충 검색 N번(한 라운드에 검색어 기본 1개 · 서로 다른 두 대상을 나란히 찾을 때만 2개 · 그래서 두 라운드면 최대 4) · `stopped(…)` = 중간에 멈추고 그때까지 순위로 합침. `calls=` 는 서버 검색·모델 호출·재순위 요청 수(실측).
+- 이 블록은 질문 글을 그래프 서버(설정한 주소)로 보낸다 — 동의가 있고 조건이 다 맞을 때만 노트 본문 앞부분이 보충 질의를 만들기 위해 `/km:tofugraph` 에서 고른 길로 Claude 에 간다(`/km:tofugraph` 고지문 그대로). 대본 안에 기본 서버 주소는 없다.
 
 ### Tier 3 — Obsidian MCP
 Tier 2 실패 시 `search-references/tier3-mcp.txt` Read 후 MCP 검색.
@@ -379,7 +387,7 @@ Tier 3 불가 시 `search-references/tier4-text.txt` Read. `GRAPHRAG_STATE`별 �
 ### 모드·읽기 예산
 - **primary evidence reads 기본 = 3** (명시 `--quick`/얕은 질의 1-2 · DEEP·requirements 미충족 ≤5 · 링크 포함 DEEP 총 ≤8 · **WIDE 총 ≤20**).
 - top_k: QUICK 5 / DEEP 10 / WIDE 20. QUICK 정상 성공은 아래 인라인 형식을 사용한다. DEEP·WIDE일 때만 `search-references/modes-output.txt` Read(요구항목 커버리지·읽기 중단 규칙 포함).
-- **WIDE(넓게 읽기 · 1.8.17)** — 노트 10~20개가 답에 따로 들어가야 하는 질문용. 기본값이 아니다: 얕은 질문은 QUICK·DEEP 그대로.
+- **WIDE(넓게 읽기)** — 노트 10~20개가 답에 따로 들어가야 하는 질문용. 기본값이 아니다: 얕은 질문은 QUICK·DEEP 그대로.
   - 들어오는 길 = `--wide`·`--notes N` 깃발 · AUTO 의 WIDE 조건 · **DEEP 에서 승격**: DEEP 총 8 을 다 읽었는데 근거 없는 요구 항목이 남았고, 안 읽은 후보(Tier 1 결과·`[cli]`·링크) 가운데 target_hit ≠ none 이거나 읽은 노트가 링크로 가리키는 것이 있으면 WIDE 로 올린다 — `READ_BUDGET=WIDE(cap 20) promoted:<까닭 1줄>` 을 찍는다.
   - WIDE 읽는 차례 = 후보를 Tier 1 순위 → 허브(📌) → `[cli]`·`[bl]`·`[ln]` 순으로 줄 세우고, **4개씩 묶어 한 응답에서 Read 를 동시에 부른다**(한 번에 하나씩 ❌ — 시간이 노트 수에 비례해 늘어난다). 묶음마다 요구 항목 커버리지를 다시 본다.
   - 멈춤 = ① 요구 항목이 다 근거를 얻고 남은 후보가 중복·비관련 ② 두 묶음 연속으로 새 근거 0(`notes_pending_skipped` 에 까닭) ③ `READ_CAP` 도달. **WIDE 총 20 초과 ❌**(링크 추적·규칙 원본 Read 포함 · 참조 파일 Read 는 셈 밖).
@@ -391,11 +399,11 @@ Tier 3 불가 시 `search-references/tier4-text.txt` Read. `GRAPHRAG_STATE`별 �
 노트를 Read 하면 본문 전에 frontmatter 를 먼저 해석한다:
 - `aliases:` → **재질의 사전**: 1차 검색이 0건·빈약하면 별칭(영/한 표기 변형)으로 1회 재검색.
 - `tags:` · `type:` → MOC/허브 판정(Phase 0.5 입력) + 답변의 분류 근거.
-- `related:` · `parent:` · 본문 `[[링크]]` → 추가 Read 후보. **MOC·허브로 «올라가는» 링크 우선**(주변 노트→정본 허브 도달이 목적 — 2026-07-13 벤치: 에이전트 검색은 주변 노트엔 도달하나 **허브에 못 가는 게 주 실패 모드**. Phase 0.5 입구 라우팅과는 다른 실패층: 0.5 = 처음부터 허브로, 여기 = 주변에 떨어졌을 때 위로 복귀 · v1.7.1). 개수는 아래 «링크 추적 예산» 안에서.
+- `related:` · `parent:` · 본문 `[[링크]]` → 추가 Read 후보. **MOC·허브로 «올라가는» 링크 우선**(주변 노트→정본 허브 도달이 목적 — 2026-07-13 벤치: 에이전트 검색은 주변 노트엔 도달하나 **허브에 못 가는 게 주 실패 모드**. Phase 0.5 입구 라우팅과는 다른 실패층: 0.5 = 처음부터 허브로, 여기 = 주변에 떨어졌을 때 위로 복귀). 개수는 아래 «링크 추적 예산» 안에서.
 
 ## QUICK 모드 — 즉답 (3-5줄)
 
-상위 노트 원문 확보(primary reads 기본 3, QUICK 예외 1-2) → frontmatter + 핵심 섹션 추출. 원문 = Tier 1 이면 원문 확보 계약을 따른다(`VAULT_MODE=same`=로컬 Read · `other`=서버 결과는 기본 숨김이라 원문을 받지 않고, `SHOW_OTHER_VAULT=1` 일 때만 `/api/note` 의 `body` · 서버 `source_note` 경로의 로컬 접근 ❌). Tier 2~4 로 검색한 경우 = 로컬 Read(`other` 여도 이 볼트 노트는 로컬 Read · 6.4판).
+상위 노트 원문 확보(primary reads 기본 3, QUICK 예외 1-2) → frontmatter + 핵심 섹션 추출. 원문 = Tier 1 이면 원문 확보 계약을 따른다(`VAULT_MODE=same`=로컬 Read · `other`=서버 결과는 기본 숨김이라 원문을 받지 않고, `SHOW_OTHER_VAULT=1` 일 때만 `/api/note` 의 `body` · 서버 `source_note` 경로의 로컬 접근 ❌). Tier 2~4 로 검색한 경우 = 로컬 Read(`other` 여도 이 볼트 노트는 로컬 Read).
 
 ```
 **답변:**
@@ -409,8 +417,8 @@ Tier 3 불가 시 `search-references/tier4-text.txt` Read. `GRAPHRAG_STATE`별 �
 ```
 
 ### Phase 2.5 — 조건부 로드
-- `VAULT_PATH` 가 비었거나 그 폴더가 없을 때만 전체 생략(로컬 접근 0회). `VAULT_MODE=other` 여도 이 볼트에서 고른 노트(Tier 2~4 결과)로는 그대로 돈다(6.4판) — 서버 결과 `source_note` 로는 돌리지 않는다.
-- DEEP·WIDE(그리고 QUICK top hit 빈약)은 아래 **B 블록을 본문에서 바로 실행**한다 — 참조 Read 없이(1.8.5). DEEP 이면 생략 ❌(6.4판: `other` 여도 이 볼트 노트로 · 예외 = `VAULT_PATH` 없음).
+- `VAULT_PATH` 가 비었거나 그 폴더가 없을 때만 전체 생략(로컬 접근 0회). `VAULT_MODE=other` 여도 이 볼트에서 고른 노트(Tier 2~4 결과)로는 그대로 돈다 — 서버 결과 `source_note` 로는 돌리지 않는다.
+- DEEP·WIDE(그리고 QUICK top hit 빈약)은 아래 **B 블록을 본문에서 바로 실행**한다 — 참조 Read 없이. DEEP 이면 생략 ❌(`other` 여도 이 볼트 노트로 · 예외 = `VAULT_PATH` 없음).
 - 검색 0건, lookup 제목 exact 0건, 또는 부재 문장을 쓸 경우에만 `search-references/phase-2.5-graph.txt` Read 후 C 계약을 반드시 실행한다(A 는 위 인라인 그대로). 부재 3단 실행 및 lookup exact 0건 의무 줄 생략 금지.
 - 정상 QUICK은 frontmatter 인라인 A만 적용(참조 Read = 0). 링크 추가 Read ≤1, 총 ≤3. DEEP 추가 ≤3·총 ≤8, 허브로 올라가는 링크 우선. WIDE 는 링크 추가도 총 ≤20 안에서(따로 칸 없음). 기본 primary=3은 참조 Read와 별도.
 
@@ -448,7 +456,8 @@ elif [ -z "$STEM" ] || [ "$NL_IN_NOTE" != 0 ] || [ "$IN_VAULT" != yes ] || [ ! -
 elif [ ! -r "$NOTE_REAL" ]; then GRAPH_EXPANSION="failed:unreadable-note"
 else
   BL_SRC=grep; BL_CLI_BIN="${OBSIDIAN_CLI:-/Applications/Obsidian.app/Contents/MacOS/obsidian-cli}"
-  if [ -x "$BL_CLI_BIN" ]; then
+  case "${KM_OBSIDIAN_CLI:-off}" in [Oo][Nn]|1|[Tt]rue|[Yy]es) KM_OCLI=on ;; *) KM_OCLI=off ;; esac   # 7판(2.0): Obsidian CLI 는 켰을 때만
+  if [ "$KM_OCLI" = on ] && [ -x "$BL_CLI_BIN" ]; then
     BL_CLI_LIST="$(perl -e 'alarm shift; exec @ARGV' "${KM_CLI_TIMEOUT:-20}" "$BL_CLI_BIN" ${OBSIDIAN_VAULT:+vault="${OBSIDIAN_VAULT}"} backlinks file="$STEM" format=json 2>/dev/null | python3 -c 'import sys,json
 try:
     r=json.load(sys.stdin); assert isinstance(r,list) and r
@@ -491,20 +500,20 @@ case "$GRAPH_EXPANSION" in failed:*) false ;; esac
 - **읽기 전용**: 노트 생성/수정 금지
 - **hallucination 금지**: 반드시 실제 노트 내용 기반. 노트에 없는 내용은 "vault에 관련 자료가 없습니다" 명시 (Tier 1 에서는 `/api/note` 의 `body` 와 `source_note` 경로의 원문이 '실제 노트 내용'이다 — `other` 면 그 노트는 다른 볼트 것이라 `SHOW_OTHER_VAULT=1` 일 때만 다른 볼트 출처로 밝혀 쓴다 — 둘 다 그 vault 노트에서 나온다. 로컬 원문 Read 는 경로가 실재할 때의 보강이지, Read 실패가 답변을 막는 게이트가 아니다)
 - **출처 필수**: 실제 읽은 노트 경로 표기
-- **사용 티어 명시 (형식 고정 · 5판 2026-11-11 · 벤치가 이 줄을 grep 한다)**: 답변 마지막 줄은 정확히 이 형식으로 쓴다 — `검색: <티어명> · CLI <상태>(N건) + 구조 문서(<D>/3 참조 · 허브 <k> · VS <n>줄) + 태그 추천(<TAG_REC_STATE>) + 그래프 확장(backlinks N)`. 값 = Tier 2 대본이 찍은 `끝 줄(그대로 베껴 쓰기): 검색: …` 줄 그대로(뜻은 아래와 같다): CLI 상태·N = `CLI_STATE`·`cli_hits` · D = `STRUCT_DOCS` · k = `ROUTE_HUB_COUNT`(Phase 0.4-D 하강을 했으면 최종 허브 수) · n = `VS_STATE=ok(n줄)` 의 n(`none`·`absent` 면 0) · `TAG_REC_STATE` = 마지막으로 찍힌 값 그대로(`TAG_PICK` 을 넣어 다시 쳤으면 그 값) · backlinks N = Phase 2.5-B 의 `BACKLINKS_N`(실측 정수 · 0 이면 0, 생략·"1-hop" 같은 서술 대체 ❌ · top 2 를 돌렸으면 합). 예: `검색: GraphRAG 서버 · CLI ok(12건) + 구조 문서(3/3 참조 · 허브 2 · VS 3줄) + 태그 추천(used(2)) + 그래프 확장(backlinks 7)` · `검색: Obsidian CLI · CLI empty(0건) + 구조 문서(3/3 참조 · 허브 1 · VS 0줄) + 태그 추천(absent)`(QUICK — 2.5-B 안 돎). Tier 1 이 `ok` 가 아닌데 « · CLI …» 칸 없이 «텍스트 검색»만 적으면 형식 위반이다. **DEEP 이고 `VAULT_MODE` 가 `other` 가 아니면 `+ 그래프 확장(backlinks N)` 생략 ❌**(1.8.5) — 6.4판부터 `other` 여도 `VAULT_PATH` 가 있으면 이 볼트 로컬로 Tier 2·Phase 2.5 를 도니 같은 규칙이다. 생략은 QUICK(2.5-B 를 안 돌린 경우)와 `VAULT_PATH` 가 없을 때만. `other` 의 티어명 = 대본 끝 줄 그대로(`이 볼트 로컬 검색(<로컬 티어>) · 연결된 서버는 다른 볼트 색인이라 숨김` · `SHOW_OTHER_VAULT=1` 이면 `… + GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반)`) · `GRAPHRAG_STATE=disabled(config)` 면 `<로컬 티어> · 검색 서버 꺼짐(설정)` · `MB_STATE=disabled(config)` 면 끝에 `+ 메모리뱅크 꺼짐(설정)`. `VAULT_PATH` 가 없어 로컬을 못 돌린 `other` 만 `검색: GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반)`(`SHOW_OTHER_VAULT=1`) 또는 숨김 한 줄.
+- **사용 티어 명시 (형식 고정 · 5판 2026-11-11 · 벤치가 이 줄을 grep 한다)**: 답변 마지막 줄은 정확히 이 형식으로 쓴다 — `검색: <티어명> · <로컬|CLI> <상태>(N건) + 구조 문서(<D>/3 참조 · 허브 <k> · VS <n>줄) + 태그 추천(<TAG_REC_STATE>) + 그래프 확장(backlinks N)`. 값 = Tier 2 대본이 찍은 `끝 줄(그대로 베껴 쓰기): 검색: …` 줄 그대로(고치는 자리 = Tier 2 «끝 줄» 줄): 글자 검색 칸 이름 = 기본(대본이 볼트 파일을 직접 읽음) `로컬` · Obsidian CLI 를 실제로 불렀을 때(`KM_OBSIDIAN_CLI=on`)만 `CLI`(2.0) · 상태·N = `CLI_STATE`·`cli_hits`(표지 이름은 그대로) · k = `ROUTE_HUB_COUNT`(Phase 0.4-D 하강을 했으면 최종 허브 수) · backlinks N = Phase 2.5-B 의 `BACKLINKS_N`(실측 정수 · 0 이면 0, 생략·"1-hop" 같은 서술 대체 ❌ · top 2 를 돌렸으면 합). 예: `검색: GraphRAG 서버 · 로컬 ok(12건) + 구조 문서(3/3 참조 · 허브 2 · VS 3줄) + 태그 추천(used(2)) + 그래프 확장(backlinks 7)` · `검색: Obsidian CLI · CLI empty(0건) + 구조 문서(3/3 참조 · 허브 1 · VS 0줄) + 태그 추천(absent)`(QUICK — 2.5-B 안 돎). Tier 1 이 `ok` 가 아닌데 « · 로컬 …»(또는 « · CLI …») 칸 없이 «텍스트 검색»만 적으면 형식 위반이다. **DEEP 이고 `VAULT_MODE` 가 `other` 가 아니면 `+ 그래프 확장(backlinks N)` 생략 ❌** — `other` 여도 `VAULT_PATH` 가 있으면 같은 규칙이다. 생략은 QUICK(2.5-B 를 안 돌린 경우)와 `VAULT_PATH` 가 없을 때만. `other` · 검색 서버 꺼짐(설정) · 메모리뱅크 꺼짐(설정) 때의 티어명도 대본 끝 줄 그대로(`VAULT_PATH` 가 없어 대본이 못 돈 `other` 의 꼴 = Tier 1 성공 계약 «other 답변 말미» 줄).
 - **질문/스킬/에이전트 스폰 금지**: 직접 검색만 수행 — 예외 1 = 0-β 분해(`--decomp=sub` 시 헤드리스 haiku 1회, 도구 0·질문 0), 그 외 스폰 ❌
 - 상태 메시지 없이 바로 결과 출력 · Read 실패 시 다음 노트로
 - QUICK: 5줄 이내 + 출처 1-2개 / DEEP: 제한 없음 + 출처 3-5개 / WIDE: 제한 없음 + 실제로 근거로 쓴 노트 전부(읽고 안 쓴 노트는 `notes_pending_skipped`)
 
 
 ## 부재·단정 확인 절차
-부재·단정 발화 전에 실제 검색 증거 또는 `search checked: <top-hit-or-no-hit> | query="…"` 마커를 붙인다. top-hit/no-hit와 query는 실측값으로 대체하며 placeholder 금지. "볼트에 없다" 단정 전에는 `VAULT_MODE=same`·`other`(6.4판 · `VAULT_PATH` 폴더가 있을 때) 또는 Tier 1 실패·꺼짐 뒤 `bash .claude/scripts/vault-lookup.sh "${KEYWORD}"`를 vault 루트에서 1회 실행한다(3단 재질의와 별도). helper 부재·오류·실행 불가(`VL_UNAVAILABLE=1` · `VL_HITS=skip|timeout`)면 그 마커를 답변에 옮기지 않고 평문 한 줄 «이 볼트 전체를 다시 확인하지는 못했습니다» 로 적은 뒤 확인된 범위만 답하며 볼트 전체 부재로 단정하지 않는다(부재 단정을 하려는 답일 때만 · 아래 영수증 절 «답변에 옮기지 않는 줄»). `other` 이면서 `VAULT_PATH` 가 비었거나 폴더가 없을 때만 helper 실행 금지(찾을 로컬 볼트가 없다); 그때는 다른 서버 인덱스의 검색 결과 한계만 말하고 사용자의 vault 전체 부재를 주장하지 않는다. no-hit도 실측 `search checked:` 마커와 영수증을 남긴다. 영수증 블록이 찍는 `VL_HITS`를 부재 단정 근거에 인용하되, 이는 helper 출력의 비어 있지 않은 줄 수(노트 히트 수 아님)이며 `skip`·`timeout`(영수증 블록의 vault-lookup 20초 시한 · `KM_VL_TIMEOUT`)·`VL_UNAVAILABLE=1`·helper 부재의 0은 부재 증거가 아니다; 이 1회는 영수증 블록에서 수행하며 별도 선행 호출은 하지 않는다.
+부재·단정 발화 전에 실제 검색 증거 또는 `search checked: <top-hit-or-no-hit> | query="…"` 마커를 붙인다. top-hit/no-hit와 query는 실측값으로 대체하며 placeholder 금지. "볼트에 없다" 단정 전에는 `VAULT_MODE=same`·`other`(`VAULT_PATH` 폴더가 있을 때) 또는 Tier 1 실패·꺼짐 뒤 `bash .claude/scripts/vault-lookup.sh "${KEYWORD}"`를 vault 루트에서 1회 실행한다(3단 재질의와 별도). helper 부재·오류·실행 불가(`VL_UNAVAILABLE=1` · `VL_HITS=skip|timeout`)면 그 마커를 답변에 옮기지 않고 평문 한 줄 «이 볼트 전체를 다시 확인하지는 못했습니다» 로 적은 뒤 확인된 범위만 답하며 볼트 전체 부재로 단정하지 않는다(부재 단정을 하려는 답일 때만 · 아래 영수증 절 «답변에 옮기지 않는 줄»). `other` 이면서 `VAULT_PATH` 가 비었거나 폴더가 없을 때만 helper 실행 금지(찾을 로컬 볼트가 없다); 그때는 다른 서버 인덱스의 검색 결과 한계만 말하고 사용자의 vault 전체 부재를 주장하지 않는다. no-hit도 실측 `search checked:` 마커와 영수증을 남긴다. 영수증 블록이 찍는 `VL_HITS`를 부재 단정 근거에 인용하되, 이는 helper 출력의 비어 있지 않은 줄 수(노트 히트 수 아님)이며 `skip`·`timeout`(영수증 블록의 vault-lookup 20초 시한 · `KM_VL_TIMEOUT`)·`VL_UNAVAILABLE=1`·helper 부재의 0은 부재 증거가 아니다; 이 1회는 영수증 블록에서 수행하며 별도 선행 호출은 하지 않는다.
 
 ## 완료 전 게이트 — 모든 분기 공통
 정상 성공 / 오류 폴백 / 낮은결과·부재 / 다른 vault / DEEP 모두: 실제 읽은 근거·제약·조건부 보강·의무 마커·아래 영수증을 확인 후 답한다. 영수증 수행 관측을 다른 봇의 시간 구간 기록으로 대체하지 않는다. 결과 0건도 영수증을 남긴다. 정상 성공에서 참조 없이 답한 것이 품질 통과를 뜻하지 않는다.
 운영 단계 목표 ≤6: ①설정+모드+대상+Tier1 ②정합+memory+구조 ③원문(모드 예산 — 기본 3 · WIDE ≤20) ④신선도/대상 보강 ⑤해당 조건의 확장/폴백/DEEP ⑥영수증+필수 마커. 단계는 관측치로 측정하고, 목표 때문에 조건별 계약·근거 읽기를 생략하지 않는다. 독립 셸 검사는 가능한 같은 Bash 호출에 묶되 Phase -1→Tier1 및 정합 이전 로컬 접근 금지 유지.
 
-## 영수증 — 실행 기록 (v1.8.0 · 착수 게이트 입력)
+## 영수증 — 실행 기록 (착수 게이트 입력)
 
 답변을 출력하기 «직전» 1회 실행한다. 이 영수증이 없으면 착수 게이트(`.claude/hooks/km-onboarding-gate.py`, PreToolUse)가 이 세션의 `100-project/`·`deck-state/` 첫 쓰기와 02-progress 「착수」 기록을 막는다 — 안 쓰면 못 시작한다.
 
@@ -559,11 +568,11 @@ else
   echo "영수증 생략: helper 파일 없음"
 fi
 ```
-- 단계 칸(6판): Tier 2 대본이 찍은 마지막 줄(`KM_STAGES vault=… calls=… timeouts=… c_vault=… … mode=… run=…`)을 `KM_STAGES="<그 줄 그대로>"` 로 다시 적어 넘긴다 — helper `--help` 에 `--stages` 가 있으면 jsonl 에 `stages` 칸(칸=값 사전)으로 남고, 없으면 `KM_RECEIPT_STAGES_FIELD=unsupported` 1줄만 찍는다(영수증 기록은 그대로). 대본을 안 쳤으면 비워 둔다(`other` 여도 대본은 친다 — `VAULT_PATH` 가 없으면 `STRUCT_STATE=skip(other)` 와 함께 `KM_STAGES` 를 찍는다).
-- `VL_HITS`는 stdout 전용이며 신·구형 helper 모두 인자로 전달하지 않는다(저장 필드 미지원). 실행 전 이번 검색의 `VAULT_PATH`·`VAULT_MODE`·`GRAPHRAG_STATE`·`KEYWORDS_TOP`·`QUERY`를 관측값으로 재할당하며 미관측 상태는 skip, `other`는 `VAULT_PATH` 폴더가 없을 때만 skip이다(6.4판 · 있으면 `same` 처럼 1회 · `GRAPHRAG_STATE=disabled(config)` 는 `disabled` 와 같이 1회).
+- 단계 칸: Tier 2 대본이 찍은 마지막 줄(`KM_STAGES vault=… calls=… timeouts=… c_vault=… … mode=… run=…`)을 `KM_STAGES="<그 줄 그대로>"` 로 다시 적어 넘긴다 — helper `--help` 에 `--stages` 가 있으면 jsonl 에 `stages` 칸(칸=값 사전)으로 남고, 없으면 `KM_RECEIPT_STAGES_FIELD=unsupported` 1줄만 찍는다(영수증 기록은 그대로). 대본을 안 쳤으면 비워 둔다(`other` 여도 대본은 친다 — `VAULT_PATH` 가 없으면 `STRUCT_STATE=skip(other)` 와 함께 `KM_STAGES` 를 찍는다).
+- `VL_HITS`는 stdout 전용이며 신·구형 helper 모두 인자로 전달하지 않는다(저장 필드 미지원). 실행 전 이번 검색의 `VAULT_PATH`·`VAULT_MODE`·`GRAPHRAG_STATE`·`KEYWORDS_TOP`·`QUERY`를 관측값으로 재할당하며 미관측 상태는 skip, `other`는 `VAULT_PATH` 폴더가 없을 때만 skip이다(있으면 `same` 처럼 1회 · `GRAPHRAG_STATE=disabled(config)` 는 `disabled` 와 같이 1회).
 - 마커 필드 `km_mode`·`vault_mode`·`km_hits`는 stdout과 동일; 미관측은 null — 단 `vault_mode` 는 `KM_MODE` 가 있으면 미관측 = `unknown` 으로 넘긴다(`KM_MODE` 도 없으면 안 넘김). 구형 vault helper 폴백은 기존 스키마만 기록하므로 신규 3필드는 없고 `KM_RECEIPT_MARKER_FIELDS=unsupported`로 표시한다. helper 가 구판(`--km-mode` 모름)이면 영수증 `tiers_tried` 끝에 `rcpt:repo-legacy` 꼬리표가 붙어 사후 계수로 구판 비율이 보인다(`src` 는 그대로 — 착수 게이트가 `src=manual` 만 센다). 플러그인은 helper 를 싣지 않는다 — 착수 게이트(vault 훅)와 짝인 vault 사본(`.claude/scripts/km-search-receipt.py`) 하나가 정본이고 그쪽으로 가는 것이 보통 길이다. 플러그인 자리(`${CLAUDE_PLUGIN_ROOT}/scripts/…`) 확인 줄은 그 자리에 helper 를 둔 설치본과의 호환용. `km_hits`는 Tier 1 반환 건수, 기존 `n_hits`는 Tier 1~4 최종 건수다.
 - 그래프 칸(1.8.5): DEEP·WIDE 이면 Phase 2.5-B 가 찍은 `GRAPH_EXPANSION`(`done` · 못 돌렸으면 `skipped:<사유>` · 오류면 `failed:<사유>` — 이때 `BACKLINKS_N` 은 빈 값이라 `--backlinks` 를 넘기지 않는다)·`BACKLINKS_N` 을 재할당해 `--graph-expansion`·`--backlinks` 로 넘긴다. helper `--help` 에 두 인자가 없으면 넘기지 않고(`--vault-mode` 는 위 마커 칸으로 함께 간다) `KM_RECEIPT_GRAPH_FIELDS=unsupported` 1줄만 찍는다(영수증 기록은 그대로).
-- **답변에 옮기지 않는 줄(재경님 12-13 «지저분» · 수강생 화면 기준)**: `영수증 생략: helper 파일 없음` · `KM_RECEIPT_*=unsupported` · `RECEIPT_FALLBACK=…` · `VL_UNAVAILABLE=1 …` · `VL_HITS=skip|timeout` 은 Bash 출력에 남는 실행 기록일 뿐 — 답변(«한계» 칸 포함)에 옮겨 적지 않는다. 도우미 대본(영수증·부재 확인)이 없는 환경은 정상이다. 답변의 한계에는 수강생이 뜻을 아는 것만 평문으로 남긴다(예: «검색 서버 꺼짐(설정)» · «원문 미확보 — 서버 메타데이터 기반»). 부재 단정을 하려는 답에서 부재 확인을 못 했으면 평문 한 줄 «이 볼트 전체를 다시 확인하지는 못했습니다» 만 적는다.
+- **답변에 옮기지 않는 줄(수강생 화면 기준)**: `영수증 생략: helper 파일 없음` · `KM_RECEIPT_*=unsupported` · `RECEIPT_FALLBACK=…` · `VL_UNAVAILABLE=1 …` · `VL_HITS=skip|timeout` 은 Bash 출력에 남는 실행 기록일 뿐 — 답변(«한계» 칸 포함)에 옮겨 적지 않는다. 도우미 대본(영수증·부재 확인)이 없는 환경은 정상이다. 답변의 한계에는 수강생이 뜻을 아는 것만 평문으로 남긴다(예: «검색 서버 꺼짐(설정)» · «원문 미확보 — 서버 메타데이터 기반»). 부재 단정을 하려는 답에서 부재 확인을 못 했으면 평문 한 줄 «이 볼트 전체를 다시 확인하지는 못했습니다» 만 적는다.
 - 영수증 = `~/.claude-state/km-search-receipts.jsonl` 1행(ts·session_id·bot·query·tiers_tried·top_hit·n_hits). no-hit 도 영수증이다(검색을 «했다»는 기록이지 «찾았다»는 기록이 아니다).
 - 스킬을 거치지 않고 curl 만 던진 검색은 영수증이 없다 — 그건 게이트가 의도한 대로 막는다.
 

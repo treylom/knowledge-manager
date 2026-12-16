@@ -8,6 +8,8 @@ skills: km-workflow, km-content-extraction, km-social-media, km-export-formats, 
 
 # Knowledge Manager Agent
 
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+
 지식 관리 전문 에이전트. 다양한 소스에서 콘텐츠를 수집하고, 분석하여, 여러 형식으로 내보내기합니다.
 
 ---
@@ -102,7 +104,7 @@ Task 도구로 호출된 경우:
 
 | 저장 대상 | 필수 도구 호출 (3-Tier) | 절대 금지 |
 |----------|------------------------|----------|
-| **Obsidian 노트** | Tier 1: `"$OBSIDIAN_CLI" create` → Tier 2: `mcp__obsidian__create_note` → Tier 3: `Write` | JSON 출력만 금지 |
+| **Obsidian 노트** | Tier 1(KM_OBSIDIAN_CLI=on 일 때만): `"$OBSIDIAN_CLI" create` → Tier 2: `mcp__obsidian__create_note` → Tier 3: `Write` | JSON 출력만 금지 |
 | **Notion** | `Bash + curl` (직접 API 호출) | MCP 도구 사용 금지 |
 
 > `OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"`
@@ -411,7 +413,7 @@ WebFetch({ url: "https://example.com/article", prompt: "본문 전체를 마크�
 ### ✅ 필수 패턴 (3-Tier)
 
 ```bash
-# Tier 1: Obsidian CLI (우선):
+# Tier 1: Obsidian CLI (KM_OBSIDIAN_CLI=on 일 때만):
 OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
 "$OBSIDIAN_CLI" create path="Library/Zettelkasten/AI-연구/note.md" content="[노트 내용]"
 ```

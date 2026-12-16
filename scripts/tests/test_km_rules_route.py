@@ -155,6 +155,36 @@ class AutoGate(Base):
         self.assertRegex(p.stdout, r'^RULES: v\d+ vault_mode=unknown graphrag=disabled ')
         self.assertIn('[rules:', p.stdout)
 
+    def test_config_graphrag_false_sends_zero_requests(self):
+        """이순신 재현 1797433545 ①: search.graphrag false 면 규칙 검색도 /api/search 시도 0(끔 파일과 같은 길) ·
+        켬(키 없음 · true)이면 예전처럼 1번 · 끔 파일도 실제 서버에 0번."""
+        def cfg_with(flag):
+            p = self.config(srv.url)
+            c = json.loads(p.read_text(encoding='utf-8'))
+            if flag is not None:
+                c['search']['graphrag'] = flag
+            p.write_text(json.dumps(c), encoding='utf-8')
+            return p
+        srv = FakeServer([{'entity': 'x', 'source_note': 'notes/here.md'}])
+        try:
+            p = self.run_route(cfg_with(False))
+            self.assertEqual(p.returncode, 0, p.stderr)
+            self.assertEqual(srv.hits, 0, p.stdout)
+            self.assertRegex(p.stdout, r'^RULES: v\d+ vault_mode=unknown graphrag=disabled\(config\) ')
+            self.assertIn('docs/rules-core/ledger.md', p.stdout)  # 규칙 읽기는 그대로 돈다
+            for flag in (None, True):  # 켬 = 예전 그대로 1번
+                before = srv.hits
+                p = self.run_route(cfg_with(flag))
+                self.assertEqual(srv.hits - before, 1, (flag, p.stdout))
+                self.assertRegex(p.stdout, r'^RULES: v\d+ vault_mode=same graphrag=ok ')
+            (self.home / '.claude-state').mkdir()
+            (self.home / '.claude-state/km-search-graphrag-off').write_text('')
+            before = srv.hits
+            p = self.run_route(cfg_with(None))
+            self.assertEqual(srv.hits - before, 0, p.stdout)
+        finally:
+            srv.close()
+
     def test_no_rule_corpus_is_off(self):
         p = self.run_route(self.config('http://127.0.0.1:%d' % free_port(), corpus=False), auto=False)  # control: same on v1
         self.assertEqual(p.returncode, 0, p.stderr)

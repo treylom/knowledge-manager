@@ -1,5 +1,7 @@
 # Knowledge Manager 워크플로우 스킬
 
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+
 > Knowledge Manager 에이전트의 6단계 워크플로우 정의
 
 ---
@@ -71,7 +73,7 @@ Phase 6: 검증 및 보고 [Main 통합 검증]
 1. 저장 대상 root의 `VAULT-STRUCTURE.md`가 있으면 먼저 읽어 폴더 구조·소유 경계를 확인
 2. `MOC-Map.md`가 있으면 읽어 기존 허브·관련 문서를 확인 (`MOC-Map.md`는 연결 지도, 폴더 구조의 기준 문서는 `VAULT-STRUCTURE.md`)
 3. CLAUDE.md에 "Vault 구조 네비게이션 맵"이 있으면 보조 지침으로 참조한 뒤 targeted 검색
-4. Obsidian CLI/MCP 연결 root와 `target_root`가 같을 때만 CLI backlinks/links로 기존 관계를 확인:
+4. Obsidian CLI/MCP 연결 root와 `target_root`가 같을 때만(CLI 는 KM_OBSIDIAN_CLI=on 일 때만) CLI backlinks/links로 기존 관계를 확인:
    ```bash
    "$OBSIDIAN_CLI" backlinks path="{노트}" format=json
    "$OBSIDIAN_CLI" links path="{노트}"
@@ -448,7 +450,7 @@ Research/[프로젝트명]/
 
 ### 파일 저장 필수 프로토콜 (🚨 MUST CALL! — Root-Gated 3-Tier)
 
-**Tier 1: Obsidian CLI — 연결 볼트와 `target_root`가 `same_path`일 때만:**
+**Tier 1: Obsidian CLI(KM_OBSIDIAN_CLI=on 일 때만) — 연결 볼트와 `target_root`가 `same_path`일 때만:**
 ```bash
 "$OBSIDIAN_CLI" create path="Zettelkasten/카테고리/파일명.md" content="노트 전체 내용"
 ```
@@ -550,7 +552,7 @@ Write 도구
    - 본문 주요 개념
     ↓
 2. Vault 전체 검색으로 관련 노트 탐색
-   - Tier 1: CLI backlinks + search
+   - Tier 1: CLI backlinks + search(KM_OBSIDIAN_CLI=on 일 때만 · 끔이면 Grep)
      "$OBSIDIAN_CLI" backlinks path="{새노트}" format=json
      "$OBSIDIAN_CLI" search query="{키워드}" format=json
    - CLI 실패 시: mcp__obsidian__search_vault 사용
@@ -565,7 +567,7 @@ Write 도구
    - 연결 이유 표시
     ↓
 5. 관련 노트에 역방향 링크 추가
-   - Tier 1: CLI append (섹션 추가용)
+   - Tier 1: CLI append (섹션 추가용 · KM_OBSIDIAN_CLI=on 일 때만 · 끔이면 Edit)
      "$OBSIDIAN_CLI" append path="{기존노트}" content="{링크텍스트}"
    - CLI 실패 시: mcp__obsidian__update_note 사용 (surgical edit)
    - 양방향 연결 완성

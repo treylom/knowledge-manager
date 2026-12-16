@@ -7,7 +7,7 @@ allowedTools: Read, Write, Bash, Glob, Grep
 
 $ARGUMENTS
 
-> **엔진 인용 계약**: 이 커맨드는 이동·frontmatter·링크 수정 로직을 새로 구현하지 않는다. `apply` ② 단계는 `skills/km-archive-reorganization.md`(이동 — Mode R)와 `skills/km-batch-python.md`(frontmatter·links)의 기존 절차를 그대로 따른다. 여기서 하는 일은 그 절차를 순서대로 호출하고, 실행 전후로 스냅샷·감사·게이트를 배선하는 것뿐이다.
+> **엔진 인용 계약**: 이 커맨드는 이동·frontmatter·링크 수정 로직을 새로 구현하지 않는다. `apply` ② 단계는 `${CLAUDE_PLUGIN_ROOT}/skills/km-archive-reorganization.md`(이동 — Mode R)와 `${CLAUDE_PLUGIN_ROOT}/skills/km-batch-python.md`(frontmatter·links)의 기존 절차를 그대로 따른다. 여기서 하는 일은 그 절차를 순서대로 호출하고, 실행 전후로 스냅샷·감사·게이트를 배선하는 것뿐이다.
 
 ## 0. 문법
 
@@ -17,8 +17,8 @@ $ARGUMENTS
 
 - **인자 없음 = `plan`**(vault 전체를 대상으로 계획서만 만든다).
 - `move`·`frontmatter`·`links` = 그 유형 하나만 다루는 `plan` 단축이다(예: `/km:reform move` → 이동 대상만 계획서에 담는다). `apply` 는 항상 먼저 만든 `plan` 산출물(계획서)을 인자로 받는다.
-- `VAULT_PATH` 는 `commands/search.md` Phase -1 과 동일 규칙으로 정한다(추측 ❌ — `km-config.json` → `obsidian.json` `"open": true` 판정 → 그래도 없으면 사용자에게 1회 질문). `PLUGIN_ROOT` 는 이 플러그인 루트(`scripts/km_link_gate.py` 가 있는 경로)로, 밖에서 주어진다.
-- 아래 절의 bash 블록은 `$VAULT_PATH`·`$PLUGIN_ROOT`·(있다면) `$ARGUMENTS` 세 값이 이미 정해져 있다고 가정한다.
+- `VAULT_PATH` 는 `commands/search.md` Phase -1 과 동일 규칙으로 정한다(추측 ❌ — `km-config.json` → `obsidian.json` `"open": true` 판정 → 그래도 없으면 사용자에게 1회 질문). 플러그인 폴더 = `${CLAUDE_PLUGIN_ROOT}`(Claude Code 가 이 명령 글의 그 글자를 지금 쓰는 판의 절대 경로로 바꿔 넣는다) — 대본·스킬 문서는 모두 이 폴더 아래에서 읽고, `~/.claude/plugins/cache` 를 뒤져 다른 판 폴더를 고르지 않는다(옛 판 폴더가 남은 기계에서 옛 대본을 읽던 문제 · 12-16 실측).
+- 아래 절의 bash 블록은 `$VAULT_PATH`·(있다면) `$ARGUMENTS` 두 값이 이미 정해져 있다고 가정한다. 블록 첫 줄의 `PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"` 는 고치지 않고 그대로 친다(셸 변수는 Bash 호출 사이에 안 남는다).
 
 ## 1. plan (dry-run · 쓰기 = 계획서 1개뿐)
 
@@ -86,17 +86,19 @@ echo "스냅샷: km-reform-pre-$TS"
 
 ### ② 엔진
 
-- `move`: `skills/km-archive-reorganization.md` Phase R4 "실행 순서"(스크립트 생성 → `--dry-run` → 사용자 승인 → 실행+즉시 커밋 → spot-check)를 그대로 따른다. 소량이면 같은 스킬 "개별 파일 이동(소량, 비배치)" 절의 CLI → MCP → `mv` 폴백 순서를 쓴다.
-- `frontmatter`·`links`: `skills/km-batch-python.md` 5단계(스크립트 생성 → `--dry-run` 실행 → 사용자 승인 → 실행+즉시 커밋 → spot-check)를 그대로 따른다.
+- `move`: `${CLAUDE_PLUGIN_ROOT}/skills/km-archive-reorganization.md` Phase R4 "실행 순서"(스크립트 생성 → `--dry-run` → 사용자 승인 → 실행+즉시 커밋 → spot-check)를 그대로 따른다. 소량이면 같은 스킬 "개별 파일 이동(소량, 비배치)" 절의 CLI → MCP → `mv` 폴백 순서를 쓴다.
+- `frontmatter`·`links`: `${CLAUDE_PLUGIN_ROOT}/skills/km-batch-python.md` 5단계(스크립트 생성 → `--dry-run` 실행 → 사용자 승인 → 실행+즉시 커밋 → spot-check)를 그대로 따른다.
 - 이 커맨드는 이동·수정 로직 자체를 새로 구현하지 않는다 — 위 두 스킬의 기존 절차를 그대로 호출한다.
 
 ### ③ km-link-audit 1회
 
-`skills/km-link-audit.md` Phase 1~3(전체 노트 스캔 → 연결 그래프 → 문제점 식별)을 1회 실행해, 이번 적용으로 새로 생긴 고아 노트·깨진 링크·단방향 링크를 파악한다. 결과는 ⑤ 리포트의 "감사 결과"에 옮겨 적는다.
+`${CLAUDE_PLUGIN_ROOT}/skills/km-link-audit.md` Phase 1~3(전체 노트 스캔 → 연결 그래프 → 문제점 식별)을 1회 실행해, 이번 적용으로 새로 생긴 고아 노트·깨진 링크·단방향 링크를 파악한다. 결과는 ⑤ 리포트의 "감사 결과"에 옮겨 적는다.
 
 ### ④ 링크 게이트
 
 ```bash
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"
+[ -f "$PLUGIN_ROOT/scripts/km_link_gate.py" ] || PLUGIN_ROOT="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_link_gate.py 2>/dev/null | sort -V | tail -1 | sed 's#/scripts/km_link_gate.py$##')"   # 바꿔 넣지 않는 하네스만 — 가장 새 판
 python3 "$PLUGIN_ROOT/scripts/km_link_gate.py" "$VAULT_PATH"
 GATE_EXIT=$?
 if [ "$GATE_EXIT" -eq 0 ]; then
@@ -141,7 +143,7 @@ echo "저장: $REPORT"
 
 ### ⑤-1 GitHub 별 묻기 (한 번만)
 
-apply 가 리포트까지 끝난 **뒤** `skills/km-star-prompt.md` 순서대로 GitHub 별을 예/아니오로 한 번 묻는다 — 전에 답했거나(셋업 포함) 이미 눌렀으면 묻지 않고, **예**일 때만 사용자 gh 로그인으로 누른다. 결과 보고 글 속에 섞지 않는다.
+apply 가 리포트까지 끝난 **뒤** `${CLAUDE_PLUGIN_ROOT}/skills/km-star-prompt.md` 순서대로 GitHub 별을 예/아니오로 한 번 묻는다 — 전에 답했거나(셋업 포함) 이미 눌렀으면 묻지 않고, **예**일 때만 사용자 gh 로그인으로 누른다. 결과 보고 글 속에 섞지 않는다.
 
 ### ⑥ 롤백
 
@@ -152,17 +154,36 @@ git -C "$VAULT_PATH" reset --hard "km-reform-pre-${TS}"
 git -C "$VAULT_PATH" stash pop
 ```
 
+롤백했으면 그 뒤에 ⑦ 블록을 1회 더 친다(색인을 되돌린 볼트에 맞춘다).
+
+### ⑦ 로컬 본문 색인 자동 갱신 (apply 끝 1회 · ⑥ 롤백 뒤 1회 · 2.0)
+
+이동·이름·링크가 바뀐 노트가 `/km:search` 의 로컬 본문 색인(SQLite)에 맞게 들어가게 한다. ④ 게이트가 exit 2 로 멈췄으면 치지 않는다. 색인을 만들어 두지 않은 사용자는 아무것도 지어지지 않는다(`skip(missing)`). 있으면 뒤에서 새로 고치고 곧바로 돌아온다 — 뺀 폴더(`/km:index exclude`)는 그대로 뺀다. Obsidian 앱·CLI·모델을 부르지 않는다. 아래 블록을 고치지 않고 친다.
+
+```bash
+KM_INDEX="${CLAUDE_PLUGIN_ROOT}/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX=".claude/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_index.py 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_INDEX" ]; then python3 -I -B "$KM_INDEX" rebuild --if-exists --background --vault "${VAULT_PATH:-}" --config ./km-config.json; else echo "INDEX_REFRESH=skip(no-script)"; fi
+```
+
+보고 끝에 한 줄: `INDEX_REFRESH=started` → «로컬 본문 색인: 뒤에서 새로 고치는 중» · `queued` → «로컬 본문 색인: 이미 고치는 중 — 끝나면 한 번 더» · `skip(missing)` → 적지 않는다 · 그 밖의 `skip(…)`·`error` → 그 줄 그대로. plan · check 는 볼트를 바꾸지 않으므로 치지 않는다.
+
 ## 3. check
 
 apply 없이 게이트만 돈다. ④ 명령을 단독으로 실행한다.
 
 ```bash
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"
+[ -f "$PLUGIN_ROOT/scripts/km_link_gate.py" ] || PLUGIN_ROOT="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_link_gate.py 2>/dev/null | sort -V | tail -1 | sed 's#/scripts/km_link_gate.py$##')"   # 바꿔 넣지 않는 하네스만 — 가장 새 판
 python3 "$PLUGIN_ROOT/scripts/km_link_gate.py" "$VAULT_PATH"
 ```
 
 일부 노트만 검사하고 싶으면 `--notes` 로 쉼표 목록을 준다(지정 시 `--exclude` 는 무시된다):
 
 ```bash
+PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT}"
+[ -f "$PLUGIN_ROOT/scripts/km_link_gate.py" ] || PLUGIN_ROOT="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_link_gate.py 2>/dev/null | sort -V | tail -1 | sed 's#/scripts/km_link_gate.py$##')"   # 바꿔 넣지 않는 하네스만 — 가장 새 판
 python3 "$PLUGIN_ROOT/scripts/km_link_gate.py" "$VAULT_PATH" --notes "020-Library/web/x.md,010-Notes/a/note-a1.md"
 ```
 

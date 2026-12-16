@@ -95,6 +95,12 @@ check("B 블록 제목·집행 계약·영수증 문구 = DEEP·WIDE(코드와 �
       "### B. backlinks 1-hop (DEEP·WIDE 필수" in S and "# 집행 계약: DEEP·WIDE 모드에서" in S
       and "- 그래프 칸(1.8.5): DEEP·WIDE 이면" in S and '[ "${KM_MODE:-}" = WIDE ]; then' in S)
 check(".agent 거울: --wide 깃발 줄 · WIDE top_k=20", bool(re.search(r"^- `--wide`", AGENT, re.M)) and "**WIDE**: top_k=20" in AGENT)
+_axis = [ln for ln in S.splitlines() if "tier2-struct-prelude.txt" in ln]
+check("search.md: CLI 축 참조 두 파일 = KM_OBSIDIAN_CLI=on 일 때만 Read · 끔(기본)이면 Read 0 · 대본 없음 폴백 줄은 그대로",
+      len(_axis) == 1 and "`KM_OBSIDIAN_CLI=on` 일 때만" in _axis[0]
+      and _axis[0].index("`KM_OBSIDIAN_CLI=on` 일 때만") < _axis[0].index("tier2-struct-prelude.txt")
+      and "두 참조를 Read 하지 않는다" in _axis[0]
+      and "(`KM_STAGE=대본 없음`) `search-references/tier2-cli.txt` 를 Read" in S)
 
 # 6. 상한 블록을 실제로 돌려 본다(bash)
 import subprocess, tempfile

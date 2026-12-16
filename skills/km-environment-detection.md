@@ -5,6 +5,8 @@ description: Use when needing Knowledge Manager 환경 감지 스킬. WSL/Window
 
 # Knowledge Manager 환경 감지 및 RAG 최적화 스킬
 
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+
 > 사용자 시스템을 자동 감지하고, 스펙에 맞는 최적의 검색 기능을 추천·설정합니다.
 
 ---

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """km 추천 태그 지도 (2026-11-11) — 표준 라이브러리만 · `python3 -I` 로 실행.
 
-  build   : 태그 수(obsidian-cli `tags counts format=json` 출력 파일 또는 CLI 직접) → 갈래별 TAG-Map.md
+  build   : 태그 수(기본 = --vault-path 볼트 직접 훑기 · 또는 obsidian-cli `tags counts format=json` 출력 파일 ·
+            KM_OBSIDIAN_CLI=on 이면 CLI 직접) → 갈래별 TAG-Map.md
             + 짝 파일 <stem>.tags.tsv(전체 태그 색인: 태그·수·사전 별칭 — 잡음 태그 뺌)
   suggest : 핵심어(+물음 원문) → 추천 태그 JSON 1줄 (km_search_guard.py route/menu 와 같은 꼴: 점수·ambiguous·menu)
             찾기 = 전체 색인(짝 파일 · 없으면 지도 줄) · 순위 = ①정확 일치 ②별칭 일치 ③단어 경계 부분 일치
@@ -84,13 +85,33 @@ def cli_cmd(cli, vault, *args):
     return [cli] + ([f"vault={vault}"] if vault else []) + list(args)
 
 
+def cli_switch_on():
+    """2.0: Obsidian CLI 는 KM_OBSIDIAN_CLI=on 일 때만(km_cli_stage 와 같은 손잡이 · 기본 off)."""
+    return (os.environ.get("KM_OBSIDIAN_CLI", "") or "off").strip().lower() in ("on", "1", "true", "yes")
+
+
+def load_stage():
+    """같은 폴더 km_cli_stage.py(LocalVault) 를 경로로 싣는다(-I 는 대본 폴더를 sys.path 에 안 넣음) · 없으면 None."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "km_cli_stage.py")
+    if not os.path.isfile(path):
+        return None
+    try:
+        spec = importlib.util.spec_from_file_location("km_tagmap_stage", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except Exception:
+        return None
+
+
 def run_cli(cmd):
     # 표준입력은 건드리지 않는다 — stdin=/dev/null 이면 obsidian-cli 가 0 B 를 낸다(11-06 실측)
     return subprocess.run(cmd, capture_output=True, text=True, timeout=CLI_TIMEOUT)
 
 
 # ── 태그 수 읽기 ────────────────────────────────────────────────────────────
-def load_counts(counts_json, cli, vault):
+def load_counts(counts_json, cli, vault, local_vault=""):
     vault_path = ""
     if counts_json:
         try:
@@ -99,6 +120,21 @@ def load_counts(counts_json, cli, vault):
         except OSError as e:
             die("counts_read_failed", detail=str(e))
         source = os.path.basename(counts_json)
+    elif not cli_switch_on():
+        # 2.0 기본: Obsidian CLI 를 띄우지 않고 볼트를 직접 훑어 센다(km_cli_stage.LocalVault 재사용)
+        if not (local_vault and os.path.isdir(local_vault)):
+            die("vault_path_required", detail="--in 태그 수 파일이 없으면 --vault-path <볼트 폴더> 를 준다"
+                " (Obsidian CLI 로 받으려면 KM_OBSIDIAN_CLI=on)")
+        stage = load_stage()
+        if stage is None:
+            die("local_reader_missing", detail="km_cli_stage.py 가 같은 폴더에 없음")
+        lv = stage.LocalVault(local_vault, stage.load_module("km_wikilink_resolver"),
+                              stage.load_module("km_search_guard"), stage.load_module("km_fts5_ws"))
+        counts = lv.tag_counts()
+        if lv.partial:
+            print("⚠ 볼트를 다 못 훑음(%s) — 앞쪽 노트만 셌다" % lv.partial, file=sys.stderr)
+        vault_path = os.path.realpath(local_vault)
+        return counts, "local scan (볼트 직접 읽기)", vault_path
     else:
         cli = cli or CLI_DEFAULT
         if not os.access(cli, os.X_OK):
@@ -196,7 +232,7 @@ def aliases_for(tag, groups):
 
 # ── build ─────────────────────────────────────────────────────────────────
 def build(args):
-    counts, source, vault_path = load_counts(args.counts_json, args.cli, args.vault)
+    counts, source, vault_path = load_counts(args.counts_json, args.cli, args.vault, args.vault_path)
     source_vault = args.source_vault or vault_path or "unknown(태그 수 파일 — --source-vault 로 적을 것)"
     groups, owner = parse_dictionary(args.dict) if args.dict else ([], [])
     owner_set = {fold(x) for x in list(owner) + list(OWNER_DEFAULT)}
@@ -233,9 +269,9 @@ def build(args):
         lines.append(f"  {json.dumps(c, ensure_ascii=False)}: {len(cats[c])}")
     lines.append(f"  \"{CAT_REST}\": {rest}")
     lines += ["---", "", "# TAG-Map — 갈래별 태그 목록", "",
-              "km 검색의 추천 태그 목록 — 만드는 명령 = `\"$CLI\" vault=<볼트> tags counts format=json > tags.json && "
-              "python3 -I <km 플러그인>/scripts/km_tag_map.py build --in tags.json --out <이 파일> "
-              "--source-vault <볼트> [--dict <태그 사전.md>]` (손으로 고치지 말고 다시 만든다 · 검색 중엔 tags counts 를 부르지 않는다).",
+              "km 검색의 추천 태그 목록 — 만드는 명령 = `python3 -I <km 플러그인>/scripts/km_tag_map.py build "
+              "--vault-path <볼트 폴더> --out <이 파일> [--dict <태그 사전.md>]` (볼트를 직접 훑어 센다 · "
+              "Obsidian CLI 의 tags counts 로 세려면 KM_OBSIDIAN_CLI=on · 손으로 고치지 말고 다시 만든다 · 검색 중엔 다시 세지 않는다).",
               f"만든 볼트 = {source_vault} · 전체 태그 색인(검색이 쓰는 것) = 짝 파일 `{os.path.basename(index_path)}`(태그 {len(kept):,}개 · 잡음 {sum(noise.values()):,}개 뺌)."]
     for c in CATEGORIES:
         lines += ["", f"## {c}"]
@@ -508,9 +544,10 @@ def main():
     b = sub.add_parser("build")
     b.add_argument("--out", required=True)
     b.add_argument("--in", "--counts-json", dest="counts_json",
-                   help="obsidian-cli `tags counts format=json` 출력 파일(없으면 --cli 로 직접 받음)")
+                   help="obsidian-cli `tags counts format=json` 출력 파일(없으면 기본 = --vault-path 직접 훑기 · KM_OBSIDIAN_CLI=on 이면 --cli 로 직접 받음)")
     b.add_argument("--cli", default=os.environ.get("OBSIDIAN_CLI") or CLI_DEFAULT)
-    b.add_argument("--vault", default="", help="CLI 로 직접 받을 때 맨 앞 vault=<이름>")
+    b.add_argument("--vault", default="", help="CLI 로 직접 받을 때 맨 앞 vault=<이름>(KM_OBSIDIAN_CLI=on)")
+    b.add_argument("--vault-path", default="", help="볼트 폴더 — --in 이 없고 CLI 를 안 켰을 때(기본) 이 폴더를 직접 훑어 태그를 센다")
     b.add_argument("--source-vault", default="", help="머리에 적을 «만든 볼트»(파일로 받을 때 필수 권장)")
     b.add_argument("--dict")
     b.add_argument("--flat-min", type=int, default=10)

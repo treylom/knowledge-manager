@@ -1,16 +1,17 @@
 ---
 description: GraphRAG 구축·검색·상태·수리 — knowledge-manager 그래프 위에 얹는 검색 엔진 운영
-allowed-tools: Bash, Read
+allowed-tools: Bash, Read, AskUserQuestion
 ---
 
-# /tofugraph — GraphRAG 구축·운영·수리
+# /tofugraph — GraphRAG 구축·운영·수리 (KM 2.0.0)
 
 knowledge-manager로 그린 그래프(frontmatter + 위키링크) 위에 GraphRAG 검색을 얹고, 그 서버를 관리·수리합니다. 상세 명세: [skills/km-graphrag-ops.md](../skills/km-graphrag-ops.md).
 
 ## 사용
 
 ```
-/tofugraph              → doctor (진단 + 처방 — 첫 실행이면 여기부터)
+/tofugraph              → 첫 실행이면 5단계 마법사 · 이미 구축했으면 doctor (진단 + 처방)
+/tofugraph doctor       → 진단 + 처방만
 /tofugraph build        → 인덱스 구축 (엔진 미설치면 설치 안내)
 /tofugraph search <질문> → 검색 1회 (동작 확인)
 /tofugraph status       → 상태 + 최근 24h 성능 요약
@@ -19,9 +20,87 @@ knowledge-manager로 그린 그래프(frontmatter + 위키링크) 위에 GraphRA
 /tofugraph guard-set    → 의미 라벨 가드 기준선 재설정 (노트 삭제 등 의도적 감소 후에만)
 ```
 
-## 실행 절차 (에이전트용)
+## 알아 둘 것 (사용자에게 그대로 설명할 수 있어야 함)
 
-1. 인자를 파싱한다. 없으면 `doctor`.
+- **그래프 색인 구축은 모델을 부르지 않습니다.** 노트의 위키링크·태그·머리말로 관계를 만들고 색인을 짓습니다. 구축 때문에 나가는 모델 요금은 0입니다.
+- **모델을 쓰는 곳은 심층 검색 하나입니다.** 여러 단계로 찾을 때 보충 질의를 만드는 데 Claude(Haiku)를 부르고, 이때 1차 검색에서 찾은 노트의 발췌 조각과 질문이 전송됩니다. 심층 검색 한 번에 Claude 호출은 최대 2번이고(첫 보충 검색 결과를 보고 한 번 더 물을 수 있음 · 한 번에 보충 검색어는 기본 1개, 서로 다른 두 대상을 나란히 찾을 때만 2개), 호출이 실패하면 다시 부르지 않고 그때까지 찾은 결과로 답합니다. 발췌 조각은 노트 본문 앞부분(노트 하나에 최대 1,199자)이고 첫 번째에 노트 최대 5개, 두 번째에 최대 10개입니다. 단계별 재순위는 Claude 가 아니라 그래프 검색 서버가 하며 이 횟수에 들어가지 않습니다. 그 서버로는 질문 · 보충 질의 · 노트 번호가 가고(검색 요청 최대 5번 · 재순위 요청 최대 8번) 노트 경로와 본문은 가지 않습니다. 그 길은 둘 중에서 사용자가 고릅니다.
+  - `subscription-cli` — 이 컴퓨터에 로그인된 Claude Code 를 그대로 씁니다. API 열쇠를 쓰지 않습니다. 구독 한도를 Claude 채팅과 함께 씁니다.
+  - `api-sdk` — Anthropic API 열쇠로 부르는 유료 길입니다. 열쇠는 환경 변수에서 SDK 가 직접 읽고, 설정 파일에는 적지 않습니다.
+- **검색 서버가 꺼져 있어도 `/km:search` 는 동작합니다.** 로컬 색인(SQLite)과 구조 문서로 찾습니다.
+
+## 첫 실행 마법사 — 5단계 (에이전트용)
+
+인자가 없고, 아래 1단계 진단에서 «심층 검색 보충 질의의 길을 아직 고르지 않았습니다»가 나오면 첫 실행으로 보고 마법사를 진행한다. 이미 골랐으면 `doctor` 로 간다. 단계마다 한 번에 하나만 묻고, 사용자가 «그만»이라고 하면 거기서 멈춘다(그때까지 한 일은 그대로 남는다).
+
+볼트 경로는 `km-config.json` 의 `storage.obsidian.vaultPath` 에서 읽는다. 없으면 `/km:setup` 을 먼저 안내한다.
+
+사용자에게 하는 말은 한국어로 한다(사용자가 다른 언어로 말하면 그 언어로). 대본이 찍은 한글 줄을 다른 언어로 옮겨 읽어 주지 않는다 — 4단계 고지문은 찍힌 글 그대로 보여 준다.
+
+### 1단계 — 환경·볼트 진단
+
+```bash
+python3 -I -B "${CLAUDE_PLUGIN_ROOT:-.claude}/scripts/km_tofugraph_wizard.py" diagnose --vault "<볼트 경로>" --config ./km-config.json
+```
+
+- `[FAIL]` 이 있으면 `→` 줄의 처방을 그대로 전하고 멈춘다. 고쳐진 뒤 다시 실행하도록 안내한다.
+- `[WARN]` · `[INFO]` 는 한 줄씩 쉬운 말로 전하고 계속한다.
+- 디스크 여유 경고는 보고만 한다. 이 도구는 파일을 지우거나 정리하지 않는다.
+
+### 2단계 — 연습 볼트로 첫 체험
+
+진단이 «연습 볼트 있음»을 알렸으면, 내 볼트를 건드리기 전에 연습 볼트(`inflearn-wiki`)에서 먼저 한 바퀴 돌아볼지 묻는다. 새 샘플을 만들지 않는다.
+
+- 한다고 하면: 이 뒤 3~5단계를 연습 볼트 경로로 먼저 한 번 돌고, 끝난 뒤 «이제 내 볼트로 할까요?»를 묻는다.
+- 연습 볼트가 없거나 건너뛴다고 하면: 내 볼트로 바로 간다.
+
+### 3단계 — 보충 질의의 길 고르기
+
+위 «알아 둘 것»의 두 길을 설명하고 하나를 고르게 한다. 진단에서 Claude Code 를 찾지 못했으면 `api-sdk` 만 고를 수 있다고 알린다. «심층 검색을 안 쓰겠다»고 하면 이 단계와 4단계를 건너뛴다(기본 검색과 그래프 구축은 그대로 된다).
+
+```bash
+python3 -I -B "${CLAUDE_PLUGIN_ROOT:-.claude}/scripts/km_tofugraph_wizard.py" backend --config ./km-config.json --set <subscription-cli|api-sdk>
+```
+
+- 설정 파일에는 길 이름만 적힌다. **열쇠·토큰을 사용자에게 묻지 않고, 대화에 붙여 넣게 하지 않고, 어떤 파일에도 적지 않는다.**
+- `api-sdk` 를 골랐는데 열쇠가 없으면: 환경 변수 `ANTHROPIC_API_KEY` 를 사용자가 직접 설정하도록 안내만 한다.
+- 구독 길이 실패했을 때 유료 길로 대신 부르지 않는다. 실패는 실패로 알린다.
+- 구독 길로 `claude` 를 부를 때 `--bare` 는 쓰지 않는다(구독 로그인 대신 API 열쇠를 보게 되어 요금 길이 바뀔 수 있다). 전송부(`scripts/km_llm_transport.py`)가 이 인자를 거절한다.
+
+### 4단계 — 시작 전 고지와 동의 1회
+
+```bash
+python3 -I -B "${CLAUDE_PLUGIN_ROOT:-.claude}/scripts/km_tofugraph_wizard.py" notice --mode <고른 길>
+```
+
+출력된 줄을 빠짐없이 사용자에게 보여 주고 «이대로 진행할까요?»를 한 번 묻는다. 끝줄의 `고지문 지문: <값>`은 답을 적을 때 쓴다(사용자에게 읽어 줄 글은 아니다).
+
+```bash
+# «예»라고 답했을 때만 — 방금 보여 준 고지문의 지문을 그대로 넘긴다
+python3 -I -B "${CLAUDE_PLUGIN_ROOT:-.claude}/scripts/km_tofugraph_wizard.py" consent --config ./km-config.json --agree <고지문 지문>
+# «아니오»라고 답했을 때
+python3 -I -B "${CLAUDE_PLUGIN_ROOT:-.claude}/scripts/km_tofugraph_wizard.py" consent --config ./km-config.json --decline
+```
+
+- **길을 골랐다는 것은 동의가 아니다.** 심층 검색의 모델 호출은 이 동의 기록이 «예»일 때만 켜진다. 기록이 없거나 «아니오»면 모델을 부르지 않고 기본 검색과 그래프 검색 결과만으로 답한다.
+- 사용자가 답하기 전에 `--agree` 를 먼저 적지 않는다. 사용자를 대신해 동의하지 않는다.
+- 동의는 그때 읽은 고지문과 그때 고른 길에만 통한다. 판이 올라 고지문이 바뀌었거나 3단계에서 길을 바꿨으면 동의가 꺼지니, 고지문을 다시 보여 주고 다시 묻는다. 지금 상태는 `consent --config ./km-config.json` 으로 본다.
+- 동의하지 않으면 3단계에서 적은 길은 그대로 두되 심층 검색을 쓰지 않는다고 알리고 5단계(구축)는 계속할지 따로 묻는다.
+
+### 5단계 — 구축 · 상태 · 검색 연결
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/graphrag-ops/tofugraph.sh" build
+bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/graphrag-ops/tofugraph.sh" status
+```
+
+- `build` 가 엔진 미설치를 보고하면 설치 명령을 사용자에게 보여 주고 **실행 여부를 물어본다**(외부 레포 clone 은 사용자 결정).
+- 플러그인 없이 프로젝트에만 설치(`scripts/install-to-project.sh`)한 경우에는 구축 도구(`scripts/graphrag-ops/`)가 실리지 않아 위 두 줄이 «파일 없음»으로 끝난다. 그때는 구축이 플러그인 설치(`/plugin install`)에서만 된다고 알리고, `/km:search` 는 로컬 색인으로 그대로 쓸 수 있다고 한 줄 덧붙인다.
+- 구축이 끝나면 상태를 두세 줄로 요약하고, `/km:search <질문>` 을 한 번 해 보도록 권한다.
+- 구축을 건너뛰었거나 서버가 꺼져 있어도 `/km:search` 는 로컬 색인과 구조 문서로 동작한다는 것을 한 줄로 알린다.
+
+## 실행 절차 — 동사를 줬을 때 (에이전트용)
+
+1. 인자를 파싱한다. 없으면 위 마법사 판정(첫 실행이면 마법사 · 아니면 `doctor`).
 2. `auto`는 `install-daemon`으로, 나머지는 동사 그대로 매핑:
    ```bash
    bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/graphrag-ops/tofugraph.sh" <verb> [args]

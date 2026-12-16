@@ -1,6 +1,6 @@
 {
   "name": "km",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Knowledge Manager Agent for Claude Code - Extract and organize content from web, PDF, social media to Obsidian/Notion",
   "author": {
     "name": "tofukyung"

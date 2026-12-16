@@ -553,6 +553,9 @@ def decide(full_cfg, query, timeout=None, switch=SWITCH, warn=None):
                 or os.environ.get('GRAPHRAG_API_URL') or 'http://127.0.0.1:8400')
     if os.path.exists(switch):
         return True, 'unknown', 'disabled', 0
+    search_cfg = full_cfg.get('search') if isinstance(full_cfg.get('search'), dict) else {}
+    if search_cfg.get('graphrag') is False:  # search.md Tier 1 과 같은 «끔» — 규칙 검색도 서버 요청 0
+        return True, 'unknown', 'disabled(config)', 0
     timeout = float(timeout) if timeout is not None else _env_timeout(warn)
     url = probe_url(endpoint, query)
     if url is None:

@@ -190,7 +190,7 @@ python3 -I -B "<KM_DIR>/km_link_gate.py" "<VAULT_PATH>" --notes "<ok 노트 볼�
 
 `LOG_PATH`(§3-1)에 한 건 처리 6-4 꼴로 이번 실행 한 덩어리를 덧붙인다 — 제목 줄 `## [{날짜}] bulk | {원본폴더}` 아래 «넣음 · 건너뜀 · 실패» 파일마다 한 줄. 일꾼은 기록 파일을 고치지 않는다.
 
-## 4. 구조 문서 갱신 → 위임 확인 → 요약 + 색인 안내
+## 4. 구조 문서 갱신 → 위임 확인 → 요약 → 색인 자동 갱신
 
 ### 4-0. 구조 문서 갱신 (요약 전 1회)
 
@@ -225,23 +225,22 @@ python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 서브에이전트 위임 확인: 통과 (영수증 {n}/{전체}) | 미통과 — 까닭
 ```
 
-그리고 마지막에 한 줄만 안내한다 — 로컬 본문 색인(`docs/body-fts-search.md`)을 쓰고 있다면 노트를 더한 뒤 같은 build 를 다시 쳐야 새 노트가 검색된다. 자동으로 돌리지 않는다. 처음 색인을 지을 때 `--exclude` 를 썼는지에 따라 아래 두 줄 중 맞는 쪽을 보여 준다.
+### 4-3. 로컬 본문 색인 자동 갱신 (요약 뒤 1회 · 넣은 것이 1건 이상일 때)
 
-제외 없이 지은 볼트:
-
-```bash
-python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py" build --vault "$VAULT_PATH" --format lines
-```
-
-`--exclude` 로 폴더를 빼고 지은 볼트(앞서 `--exclude` 로 지었다면 같은 값을 붙인다 — 빼먹으면 뺀 폴더가 다시 색인에 들어간다):
+`/km:search` 가 서버 없이 쓰는 로컬 본문 색인(SQLite)에 넣은 노트가 들어가게 한다(2.0 · 예전의 «build 를 다시 치라» 안내를 대신함). 색인을 만들어 두지 않은 사용자는 아무것도 지어지지 않는다(`skip(missing)`). 있으면 뒤에서 새로 고치고 곧바로 돌아오므로 기다리지 않는다 — 뺀 폴더(`/km:index exclude`)는 색인에 적힌 목록대로 그대로 뺀다. Obsidian 앱·CLI·모델을 부르지 않는다. 아래 블록을 고치지 않고 1회 친다(`VAULT_PATH` = §0 에서 정한 볼트).
 
 ```bash
-python3 -I -B "${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py" build --vault "$VAULT_PATH" --exclude 90-정답 --format lines
+KM_INDEX="${CLAUDE_PLUGIN_ROOT}/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX=".claude/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_index.py 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_INDEX" ]; then python3 -I -B "$KM_INDEX" rebuild --if-exists --background --vault "${VAULT_PATH:-}" --config ./km-config.json; else echo "INDEX_REFRESH=skip(no-script)"; fi
 ```
+
+요약 끝에 한 줄: `INDEX_REFRESH=started` → «로컬 본문 색인: 뒤에서 새로 고치는 중» · `queued` → «로컬 본문 색인: 이미 고치는 중 — 끝나면 한 번 더» · `skip(missing)` → 적지 않는다 · 그 밖의 `skip(…)`·`error` → 그 줄 그대로.
 
 ## Agent 도구가 없을 때 (Codex 등 · 순차로 내려가기)
 
-Agent 도구를 쓸 수 없는 환경에서만 §3 대신 아래를 따른다. §1 · §2 와 §4-0 · §4-2 는 같고, §3-0 발주 기록과 §4-1 위임 확인은 하지 않는다(일꾼이 없으므로) — 요약의 위임 줄은 «서브에이전트 위임 확인: 건너뜀 — Agent 도구 없음(순차 처리)» 으로 적는다.
+Agent 도구를 쓸 수 없는 환경에서만 §3 대신 아래를 따른다. §1 · §2 와 §4-0 · §4-2 · §4-3 은 같고, §3-0 발주 기록과 §4-1 위임 확인은 하지 않는다(일꾼이 없으므로) — 요약의 위임 줄은 «서브에이전트 위임 확인: 건너뜀 — Agent 도구 없음(순차 처리)» 으로 적는다.
 
 «넣기» 줄을 표 순서대로 한 파일씩 순차로 처리한다.
 

@@ -5,6 +5,8 @@ description: Use when needing Knowledge Manager 링크 감사 스킬. Obsidian v
 
 # Knowledge Manager 연결 감사 스킬
 
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+
 > Vault 전체의 노트 연결 상태 진단 및 개선 제안
 
 ---
@@ -37,7 +39,7 @@ description: Use when needing Knowledge Manager 링크 감사 스킬. Obsidian v
 ### 1.1 전체 노트 목록 수집
 
 ```
-Tier 1: Obsidian CLI files (최우선)
+Tier 1: Obsidian CLI files (KM_OBSIDIAN_CLI=on 일 때만)
   Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" files folder="{폴더}" ext=md
 
 CLI 실패 시 Tier 2: Obsidian MCP
@@ -125,7 +127,7 @@ pattern = r'\[\[([^\]|]+)(?:\|[^\]]+)?\]\]'
 ### 3.1 고아 노트 (Orphan Notes)
 
 ```
-Tier 1: Obsidian CLI orphans (네이티브 — 최우선!)
+Tier 1: Obsidian CLI orphans (네이티브 · KM_OBSIDIAN_CLI=on 일 때만)
   Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" orphans
   → 고아 노트 목록을 직접 반환 (파싱 불필요)
 
@@ -145,7 +147,7 @@ CLI 실패 시 Tier 2: 수동 분석
 ### 3.2 깨진 링크 (Broken Links)
 
 ```
-Tier 1: Obsidian CLI unresolved (네이티브 — 최우선!)
+Tier 1: Obsidian CLI unresolved (네이티브 · KM_OBSIDIAN_CLI=on 일 때만)
   Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" unresolved
   → 깨진 링크 목록을 직접 반환 (파싱 불필요)
 
@@ -255,7 +257,7 @@ CLI 실패 시 Tier 2: 수동 분석
 ### 4.3 auto_backlink_vault 활용
 
 ```
-Tier 1: Obsidian CLI 기반 커스텀 로직 (최우선)
+Tier 1: Obsidian CLI 기반 커스텀 로직 (KM_OBSIDIAN_CLI=on 일 때만)
 
   Step 1: 고아 노트 식별
     Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" orphans
@@ -397,7 +399,7 @@ type: audit-report
 ### 실행 명령
 
 ```
-Tier 1: CLI 기반 (최우선)
+Tier 1: CLI 기반 (KM_OBSIDIAN_CLI=on 일 때만)
   "/mnt/c/Program Files/Obsidian/Obsidian.com" orphans → 대상 파악
   "/mnt/c/Program Files/Obsidian/Obsidian.com" backlinks path="{노트}" format=json → 후보 탐색
   "/mnt/c/Program Files/Obsidian/Obsidian.com" append path="{노트}" content="{링크}" → 연결 추가

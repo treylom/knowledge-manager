@@ -64,6 +64,28 @@ jobs:
         run: python3 -I -B scripts/tests/test_km_rules_route.py
       - name: agent frontmatter — tools are real tool names that cover the body; no "the single command builds teams" claim
         run: python3 -I -B scripts/tests/test_agent_frontmatter.py
+      - name: model call transports — no --bare · no API key in the subscription child env · subscription path never loads the SDK
+        run: python3 -I -B scripts/tests/test_km_llm_transport.py
+      - name: tofugraph wizard helper — diagnose levels · config holds the mode name only · notice text · command document steps
+        run: python3 -I -B scripts/tests/test_km_tofugraph_wizard.py
+      - name: local search without Obsidian CLI — fake CLI never called by default · same output lines · opt-in switch · TAG-Map local count · save/setup docs
+        run: python3 -I -B scripts/tests/test_km_cli_stage_local.py
+      - name: /km:index — status · rebuild · exclude over km_fts5_ws · same DB the search stage reads · no Obsidian
+        run: python3 -I -B scripts/tests/test_km_index.py
+      - name: recent-change supplement — notes edited after the local index (24h without one) · no Obsidian · skip on other vault
+        run: python3 -I -B scripts/tests/test_km_fresh_local.py
+      - name: one-hop expansion from index rows — same rows as a full disk read · only changed notes re-read · old index without the table falls back
+        run: python3 -I -B scripts/tests/test_km_scan_index.py
+      - name: wikilink one-hop into the local rank — off by default · neighbours linked by two or more found notes · equal-weight RRF
+        run: python3 -I -B scripts/tests/test_km_rank_wikihop.py
+      - name: shadow rerank contract — synthetic adapter only (no HTTP, no model)
+        run: python3 -I -B scripts/tests/test_km_shadow.py
+      - name: deep search wiring (mock) — local + graph rank → S2 only with recorded consent → 1:1 fusion · no sockets · no model
+        run: python3 -I -B scripts/tests/test_km_deep_mock.py
+      - name: search Tier 1 endpoint (no fallback)
+        run: python3 -I -B scripts/tests/test_search_tier1_endpoint.py
+      - name: search Tier 2 entry contract — stage-script call · CLI procedure only in the reference file · copy parity (live smoke SKIP without KM_TEST_VAULT)
+        run: bash scripts/tests/test_search_tier2_axes.sh
       - name: km-tools pytest
         run: |
           python3 -m pip install --quiet pytest pyyaml

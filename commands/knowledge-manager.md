@@ -5,10 +5,14 @@ allowedTools: Read, Write, Bash, Glob, Grep, mcp__obsidian__*, mcp__notion__*, W
 
 # Knowledge Manager 호출 (단일 에이전트)
 
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+
 > **이 명령어는 단일 에이전트가 모든 작업을 순차적으로 직접 수행합니다.**
 > 에이전트 정의: `agents/knowledge-manager.md` 참조 (프로젝트 설치에서는 `.claude/agents/knowledge-manager.md` — install-to-project.sh 가 복사)
 > **⚡ km 파이프라인**: `km-pipeline.md` — Linting + Filed Back + Q&A 오버레이
 > `/km:bulk` 의 파일마다 노트 쓰기는 이 문서가 아니라 전용 일꾼 `bulk-worker`(`agents/bulk-worker.md`)가 한다 — 목차 노트 만들기·등록과 기록 파일은 bulk 본 세션(`commands/bulk.md` §3)이 한다.
+
+사용자에게 하는 말은 한국어로 한다(사용자가 다른 언어로 말하면 그 언어로). 대본이 찍은 한글 줄을 다른 언어로 옮겨 읽어 주지 않는다.
 
 ---
 
@@ -52,9 +56,9 @@ elif [ -x "/Applications/Obsidian.app/Contents/MacOS/obsidian-cli" ]; then OBSID
 elif [ -f "/mnt/c/Program Files/Obsidian/Obsidian.com" ]; then OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"                          # wsl
 else OBSIDIAN_CLI="C:\Program Files\Obsidian\Obsidian.com"; fi                                                                                   # windows
 
-# Tier 1: CLI 확인 (우선)
-"$OBSIDIAN_CLI" version 2>/dev/null
-→ 응답 있으면: obsidian_method = "cli"
+# Tier 1: CLI 확인 — 2.0: Obsidian CLI 는 KM_OBSIDIAN_CLI=on 일 때만 실행한다(기본 끔 · 실행하면 Obsidian 앱 창이 뜰 수 있다)
+case "${KM_OBSIDIAN_CLI:-off}" in [Oo][Nn]|1|[Tt]rue|[Yy]es) "$OBSIDIAN_CLI" version 2>/dev/null ;; *) echo "OBSIDIAN_CLI_STATE=off" ;; esac
+→ 응답 있으면: obsidian_method = "cli" · `OBSIDIAN_CLI_STATE=off` 면 Tier 1 을 건너뛰고 Tier 2 로(뒤 단계의 «CLI:» 명령도 치지 않는다)
 
 # Tier 2: CLI 실패 시 MCP 확인
 mcp__obsidian__list_notes({}) → 응답 여부
@@ -760,7 +764,7 @@ IF lint_score < 0.7 after 3 rounds:
 ### 5-1. Obsidian 노트 생성
 
 ```
-# Tier 1: CLI (우선)
+# Tier 1: CLI (KM_OBSIDIAN_CLI=on 일 때만)
 "$OBSIDIAN_CLI" create path="적절한/경로/파일명.md" content="YAML frontmatter + 노트 내용"
 
 # Tier 2: MCP (CLI 실패 시)
@@ -1079,6 +1083,7 @@ FOR EACH target_note IN update_targets (최대 15개):
 - [ ] STEP 6-4: 엔티티 페이지 제안
 - [ ] STEP 6-5: 세션 로그 (_km-log.md append)
 - [ ] STEP 7: Vault 동기화
+- [ ] STEP 7-1: 로컬 본문 색인 자동 갱신(색인 있을 때만 · 뒤에서)
 ```
 
 ### 6-4. 엔티티 페이지 자동 생성 제안
@@ -1173,6 +1178,19 @@ done
 ```
 
 > 이 단계 이후 Obsidian에서 노트가 보이지 않으면 `Ctrl+R`(Obsidian 리로드) 안내.
+
+### 7-1. 로컬 본문 색인 자동 갱신 (2.0 · 저장·수정이 1건 이상일 때 · 맨 마지막 1회)
+
+`/km:search` 가 서버 없이 쓰는 로컬 본문 색인(SQLite)에 이번에 쓴 노트가 들어가게 한다. 색인을 만들어 두지 않은 사용자는 아무것도 지어지지 않는다(`skip(missing)`). 있으면 뒤에서 새로 고치고 곧바로 돌아오므로 기다리지 않는다 — 뺀 폴더(`/km:index exclude`)는 그대로 뺀다. Obsidian 앱·CLI·모델을 부르지 않는다. 아래 블록을 고치지 않고 1회 친다(`VAULT_PATH` = 이번에 저장한 볼트 · 비면 `km-config.json` 값).
+
+```bash
+KM_INDEX="${CLAUDE_PLUGIN_ROOT}/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX=".claude/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_index.py 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_INDEX" ]; then python3 -I -B "$KM_INDEX" rebuild --if-exists --background --vault "${VAULT_PATH:-}" --config ./km-config.json; else echo "INDEX_REFRESH=skip(no-script)"; fi
+```
+
+결과 보고 끝에 한 줄: `INDEX_REFRESH=started` → «로컬 본문 색인: 뒤에서 새로 고치는 중» · `queued` → «로컬 본문 색인: 이미 고치는 중 — 끝나면 한 번 더» · `skip(missing)` → 적지 않는다(색인을 안 쓰는 사용자) · 그 밖의 `skip(…)`·`error` → 그 줄 그대로.
 
 ---
 

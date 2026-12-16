@@ -7,6 +7,8 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion, Agent, Task
 
 초보자도 쉽게 따라할 수 있는 친절한 설정 가이드입니다.
 
+사용자에게 하는 말은 한국어로 한다(사용자가 다른 언어로 말하면 그 언어로). 대본이 찍은 한글 줄을 다른 언어로 옮겨 읽어 주지 않는다.
+
 ---
 
 ## 실행 시작
@@ -308,8 +310,8 @@ fi
 ```text
 너는 /km:setup 의 읽기 일꾼이다(번호 env-check). 파일을 쓰지 않고, 설치하지 않고, 설정을 바꾸지 않고, 질문 창을 띄우지 않는다 — 아래 명령만 쳐서 결과만 돌려준다.
 - 돌려주지 않는 것: 경로·볼트 이름(mcp 는 등록 이름만) · 전역 지침이나 기억에 적힌 다른 볼트 · 위 칸 밖의 덧말.
-- 칠 명령: claude --version · python3 "<KM_DIR>/km_browser_detect.py" --get provider (그 파일이 없으면 fallback 으로 적음) · "/mnt/c/Program Files/Obsidian/Obsidian.com" version · /Applications/Obsidian.app/Contents/MacOS/obsidian-cli version · node --version · claude mcp list · test -f km-config.json
-- 돌려줄 것(한 줄에 하나 · 이 꼴 그대로): claude=<판|NOT_FOUND> · browser=<ego|aside|fallback> · obsidian_cli=<대답한 경로|none> · node=<판|NOT_FOUND> · mcp=<등록된 이름, …|none> · km_config=yes|no · 마지막 줄 done env-check
+- 칠 명령: claude --version · python3 "<KM_DIR>/km_browser_detect.py" --get provider (그 파일이 없으면 fallback 으로 적음) · test -f "/mnt/c/Program Files/Obsidian/Obsidian.com" · test -x /Applications/Obsidian.app/Contents/MacOS/obsidian-cli(파일이 있는지만 — Obsidian CLI 는 실행하지 않는다 · 2.0: Obsidian CLI 는 KM_OBSIDIAN_CLI=on 일 때만 실행한다(기본 끔 · 실행하면 Obsidian 앱 창이 뜰 수 있다)) · node --version · claude mcp list · test -f km-config.json
+- 돌려줄 것(한 줄에 하나 · 이 꼴 그대로): claude=<판|NOT_FOUND> · browser=<ego|aside|fallback> · obsidian_cli=<있는 경로|none> · node=<판|NOT_FOUND> · mcp=<등록된 이름, …|none> · km_config=yes|no · 마지막 줄 done env-check
 - 마지막에 영수증 한 줄(이 명령 그대로): python3 -I -B "<KM_GATE>" receipt --run "<KM_RUN>" --id env-check --status ok --model "<너의 모델 이름 · 모르면 unknown>"
 ```
 
@@ -412,8 +414,9 @@ Obsidian 앱에서 실시간으로 확인할 수 있어요! 🎉
 
 // Obsidian CLI (v1.12.4) 감지 — CLI가 있으면 MCP보다 빠른 접근 가능
 // 플랫폼별 표준 경로에서 자동 감지
-const cliWin = Bash(`"/mnt/c/Program Files/Obsidian/Obsidian.com" version 2>/dev/null || echo "NOT_FOUND"`)
-const cliMac = Bash(`/Applications/Obsidian.app/Contents/MacOS/obsidian-cli version 2>/dev/null || echo "NOT_FOUND"`)
+// 2.0: Obsidian CLI 는 KM_OBSIDIAN_CLI=on 일 때만 실행한다(기본 끔 · 실행하면 Obsidian 앱 창이 뜰 수 있다) — 여기서는 파일이 있는지만 본다(version 도 치지 않는다)
+const cliWin = Bash(`test -f "/mnt/c/Program Files/Obsidian/Obsidian.com" && echo FOUND || echo "NOT_FOUND"`)
+const cliMac = Bash(`test -x /Applications/Obsidian.app/Contents/MacOS/obsidian-cli && echo FOUND || echo "NOT_FOUND"`)
 
 let detectedCliPath = null
 if (!cliWin.includes("NOT_FOUND")) {
@@ -428,7 +431,8 @@ if (detectedCliPath) {
   console.log(`
 ✅ Obsidian CLI (v1.12.4)가 감지되었어요!
    경로: ${detectedCliPath}
-   MCP보다 빠른 vault 접근이 가능합니다.
+   기본으로는 쓰지 않아요(검색·저장은 볼트 파일을 직접 읽고 씁니다).
+   쓰려면 환경값 KM_OBSIDIAN_CLI=on 을 켜세요.
    (backlinks, orphans, deadends 등 고급 기능도 사용 가능)
 
    주요 명령어: create, read, search, append, prepend, files,
@@ -743,6 +747,26 @@ echo "   폴더를 나누거나 허브를 더 만드는 게 고민되면 /km:int
 
 ---
 
+## Phase 5.8: 로컬 본문 색인 만들기 묻기 (예/아니오 · 2.0)
+
+`/km:search` 는 검색 서버(GraphRAG)가 없어도 이 컴퓨터의 로컬 본문 색인(SQLite)으로 노트 본문을 찾는다. 만든 뒤에는 저장·대량 저장·대량 변형이 끝날 때마다 뒤에서 저절로 새로 고쳐진다. 모델을 부르지 않고 Obsidian 을 띄우지 않으며, 색인 파일은 볼트 밖 사용자 캐시 폴더에 둔다.
+
+- `AskUserQuestion` 으로 한 번 묻는다 — 질문 «빠른 로컬 본문 색인(SQLite)도 지금 바로 만들까요? (권장: 예)» · 고르기 **예 (권장)** / **나중에**.
+- **예** → 아래 블록을 고치지 않고 1회 친다(`VAULT_PATH` = Phase 2 경로(vaultPath|localPath) · 비면 방금 만든 `km-config.json` 값). 이미 색인이 있으면(재설정) 같은 블록이 지난번 뺀 폴더를 그대로 빼고 새로 짓는다.
+- **나중에** 또는 고르지 않고 넘어감 → 치지 않는다. 완료 화면 «설치된 도구»에 `⬜ 로컬 본문 색인 — 나중에 /km:index rebuild` 한 줄.
+
+```bash
+KM_INDEX="${CLAUDE_PLUGIN_ROOT}/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX=".claude/scripts/km_index.py"
+[ -f "$KM_INDEX" ] || KM_INDEX="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_index.py 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_INDEX" ]; then python3 -I -B "$KM_INDEX" rebuild --vault "${VAULT_PATH:-}" --config ./km-config.json; else echo "KM_INDEX=대본 없음 — 나중에 /km:index rebuild"; fi
+```
+
+- `색인 만들기 완료` 와 `노트 N개` 가 찍히면 완료 화면 «설치된 도구»에 `✅ 로컬 본문 색인 — 노트 N개(찍힌 수 그대로)` 한 줄.
+- `색인 만들기 실패: …` 면 그 이유 줄을 완료 화면에 그대로 옮기고 셋업은 계속한다(검색은 색인 없이 디스크 글자 검색으로 된다).
+
+---
+
 ## Phase 5.9: GitHub 별 묻기 (예/아니오 · 한 번만)
 
 완료 화면을 쓰기 **전에** 한 번 확인한다. 별은 사용자 자신의 GitHub 계정에 남는 일이라, 사용자가 고르는 창에서 «예»를 고른 때만 누른다(OpenCodex 설치 끝 별 질문과 같은 방식). 순서 정본 = `skills/km-star-prompt.md`.
@@ -792,6 +816,7 @@ python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
   🔌 설치된 도구
      ${browserReady ? "✅ 웹 읽기 = " + browserReady + " (자동 탐색)" : "⬜ 웹 읽기 = 기본 읽기(WebFetch) — Aside 나 ego lite 를 깔면 자동으로 써요"}
      ${hasObsidianMcp ? "✅ Obsidian 연결" : "⬜ Obsidian (나중에 연결 가능)"}
+     ${Phase 5.8 결과 한 줄 — "✅ 로컬 본문 색인 — 노트 N개" | "⬜ 로컬 본문 색인 — 나중에 /km:index rebuild" | 실패 이유 줄}
 
 ═══════════════════════════════════════════════════════════
 

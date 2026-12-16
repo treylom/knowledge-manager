@@ -1,5 +1,7 @@
 # Knowledge Manager 출력 형식 스킬
 
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+
 > Knowledge Manager 에이전트의 다양한 출력 형식 및 내보내기 절차
 
 ---
@@ -10,7 +12,7 @@
 
 ### ✅ MUST DO (필수 행동) — 3-Tier 저장 프로토콜
 
-**Tier 1: Obsidian CLI (최우선)**
+**Tier 1: Obsidian CLI (KM_OBSIDIAN_CLI=on 일 때만)**
 ```bash
 "$OBSIDIAN_CLI" create path="{{ZETTELKASTEN_ROOT}}/카테고리/노트제목 - YYYY-MM-DD-HHmm.md" content="[노트 전체 내용]"
 ```
@@ -730,7 +732,7 @@ Step 4: Vault에 저장
 ### 저장 도구 호출 (3-Tier)
 
 ```
-Tier 1: Obsidian CLI (최우선)
+Tier 1: Obsidian CLI (KM_OBSIDIAN_CLI=on 일 때만)
 Bash: "$OBSIDIAN_CLI" create path="{{ZETTELKASTEN_ROOT}}/AI-연구/노트제목 - 2026-01-03-1430.md" content="[전체 노트 내용]"
 
 CLI 실패 시:
@@ -973,7 +975,7 @@ Step 6: 노트에 링크 추가
 ### ✅ 필수 패턴 (3-Tier)
 
 ```
-// Tier 1: Obsidian CLI (최우선):
+// Tier 1: Obsidian CLI (KM_OBSIDIAN_CLI=on 일 때만):
 Bash: "$OBSIDIAN_CLI" create path="{{RESEARCH_ROOT}}/note.md" content="..."
 
 // CLI 실패 시 Tier 2: Obsidian MCP:

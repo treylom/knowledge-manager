@@ -43,6 +43,12 @@ sys.dont_write_bytecode = True
 
 SKIP_DIRS = frozenset({".trash", ".git", ".obsidian", ".venv", "node_modules", "__pycache__"})
 REQUIRED_TABLES = frozenset({"db_meta", "notes_docs", "notes_fts_uni", "sections_meta", "sections_fts_uni"})
+# 검색 대본(km_cli_stage LocalVault.scan)이 노트마다 쓰는 값(링크 · 머리말 · 태그)을 짓기 때 한 번 적어 두는 표 — 있으면 검색은
+# 파일 크기·수정 시각이 같은 노트만 이 값을 쓰고, 다르거나 표에 없는 노트만 디스크에서 읽는다(없는 옛 색인 = 예전처럼 모두 읽음)
+SCAN_TABLE = "notes_scan"
+SCAN_MAX_BYTES = 262144  # km_search_guard.MAX_BYTES 와 같아야 한다(시험이 맞댐)
+SCAN_WIKILINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")  # km_search_guard.WIKILINK 와 같아야 한다(시험이 맞댐)
+SCAN_FM_LINES = 200  # km_cli_stage.front_matter 가 머리말 끝 줄을 찾는 폭
 
 RE_HEADING = re.compile(r"(?m)^#{1,6}\s+(.+?)\s*$")
 RE_INLINE_TAG = re.compile(r"(?:^|[\s,(])#([A-Za-z0-9가-힣_/\-]{2,40})(?=$|[\s,.)])")
@@ -77,7 +83,6 @@ DEFAULT_FROZEN_CONFIG = {
         "min_ascii_term_len": 2,
         "ko_prefix_min_len": 2,
         "ascii_alpha_prefix_min_len": 4,
-        "trigram_min_len": 3,
     },
     "tracks": {
         "uni_and_all": {"weight": 1.25, "limit": 60, "max_uni_terms": 6},
@@ -253,6 +258,28 @@ def validate_db(db_path: str):
                 pass
 
 
+def index_built_at(db_path: str, meta: dict = None):
+    """색인이 볼트를 본 시각 → (epoch 초, 출처) · 못 읽으면 (None, "none").
+
+    이 시각을 읽는 곳은 여기 하나다(/km:index status · 검색 대본의 «최근 수정 노트 보강»).
+    출처 "meta" = db_meta.built_at(짓기가 노트를 읽기 시작한 시각) · "mtime" = 그 값이 없는 옛 색인의 파일 수정 시각.
+    """
+    if meta is None:
+        ok, _reason, meta = validate_db(db_path)
+        if not ok:
+            return None, "none"
+    try:
+        v = float((meta or {}).get("built_at", ""))
+        if v > 0:
+            return v, "meta"
+    except (TypeError, ValueError):
+        pass
+    try:
+        return os.path.getmtime(db_path), "mtime"
+    except OSError:
+        return None, "none"
+
+
 def is_km_fts_db(db_path: str) -> bool:
     """Return True only if `db_path` is an existing regular KM WS-FTS5 index file."""
     if not db_path or os.path.islink(db_path) or not os.path.isfile(db_path):
@@ -290,11 +317,12 @@ def _check_db_overwrite_safe(db_abs: str) -> None:
         )
 
 
-def _read_regular_file_utf8(abs_p: str) -> str:
-    """Read a regular file without following symlinks when O_NOFOLLOW is supported."""
+def _read_regular_file_bytes(abs_p: str):
+    """Read a regular file without following symlinks when O_NOFOLLOW is supported → (bytes, fstat before reading)."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(abs_p, flags)
     try:
+        st = os.fstat(fd)
         with os.fdopen(fd, "rb") as f:
             raw_bytes = f.read()
     except Exception:
@@ -303,7 +331,49 @@ def _read_regular_file_utf8(abs_p: str) -> str:
         except OSError:
             pass
         raise
-    return raw_bytes.decode("utf-8", errors="replace")
+    return raw_bytes, st
+
+
+def _read_regular_file_utf8(abs_p: str) -> str:
+    """Read a regular file without following symlinks when O_NOFOLLOW is supported."""
+    return _read_regular_file_bytes(abs_p)[0].decode("utf-8", errors="replace")
+
+
+def scan_row(rel_path: str, raw_bytes: bytes, tags: str = None):
+    """검색 대본 LocalVault.scan 이 한 노트에서 쓰는 값 → (ok, head, links_json, tags).
+
+    읽기는 LocalVault.read 와 같다: 256KB 넘으면 · utf-8(BOM 허용) 엄격 해독이 안 되면 ok=0(그 노트는 훑기에서 빠짐).
+    head = 맨 앞 머리말 줄들(km_cli_stage.front_matter 와 같은 끝 줄 찾기 · 없으면 "") · links = [[링크]] 대상 글자 그대로(나온 차례)
+    tags = parse_markdown 태그 칸 — 넘겨받은 값은 같은 글로 이미 구한 것일 때만 쓴다(부르는 쪽이 BOM 없음을 확인)."""
+    if len(raw_bytes) > SCAN_MAX_BYTES:
+        return 0, "", "[]", ""
+    try:
+        text = nfc(raw_bytes.decode("utf-8-sig"))
+    except UnicodeError:
+        return 0, "", "[]", ""
+    head = ""
+    if text.startswith("---\n") or text.startswith("---\r\n"):
+        lines = text.splitlines()
+        end = next((i for i in range(1, min(len(lines), SCAN_FM_LINES)) if lines[i].strip() in ("---", "...")), None)
+        if end is not None:
+            head = "\n".join(lines[: end + 1]) + "\n"
+    links = json.dumps(SCAN_WIKILINK.findall(text), ensure_ascii=False)
+    if tags is None:
+        tags = parse_markdown(rel_path, text)[3]
+    return 1, head, links, tags
+
+
+def load_scan_rows(db_path: str):
+    """짓기 때 적은 노트별 값 → {note_path: (mtime_ns, size, ok, head, links_json, tags)} · 표가 없는 옛 색인이면 None."""
+    conn = sqlite3.connect(_sqlite_ro_uri(db_path), uri=True)
+    try:
+        conn.execute("PRAGMA query_only = ON")
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (SCAN_TABLE,)).fetchone():
+            return None
+        return {r[0]: r[1:] for r in conn.execute(
+            "SELECT note_path, mtime_ns, size, ok, head, links, tags FROM %s" % SCAN_TABLE)}
+    finally:
+        conn.close()
 
 
 def prepare_config(cfg: dict = None) -> dict:
@@ -784,6 +854,7 @@ def build_ws_uni_db(
     _check_db_overwrite_safe(db_abs)
 
     t0 = time.perf_counter()
+    built_at = time.time()  # 노트를 읽기 «전» 시각 — 이 뒤에 고친 노트는 이 색인에 없을 수 있다(index_built_at)
     if cfg_path:
         with open(cfg_path, "rb") as f:
             cfg_raw = f.read()
@@ -838,6 +909,16 @@ def build_ws_uni_db(
                 body,
                 content='',
                 tokenize='unicode61 remove_diacritics 2'
+            );
+
+            CREATE TABLE notes_scan (
+                note_path TEXT PRIMARY KEY,
+                mtime_ns INTEGER NOT NULL,
+                size INTEGER NOT NULL,
+                ok INTEGER NOT NULL,
+                head TEXT NOT NULL,
+                links TEXT NOT NULL,
+                tags TEXT NOT NULL
             );
 
             CREATE TABLE sections_meta (
@@ -908,13 +989,19 @@ def build_ws_uni_db(
         sec_id = 0
         secs_per_note = []
 
+        scan_batch = []
         for note_id, (rel_p, abs_p) in enumerate(md_files, start=1):
             try:
-                raw = _read_regular_file_utf8(abs_p)
+                raw_bytes, f_st = _read_regular_file_bytes(abs_p)
+                raw = raw_bytes.decode("utf-8", errors="replace")
             except OSError:
                 read_errors += 1
-                raw = ""
+                raw_bytes, f_st, raw = b"", None, ""
             title, path_tokens, headings, tags, body = parse_markdown(rel_p, raw)
+            if f_st is not None:
+                # BOM 이 없으면 엄격 해독(utf-8-sig) 글 = 위 글 → 태그를 다시 구하지 않는다
+                same = not raw_bytes.startswith(b"\xef\xbb\xbf")
+                scan_batch.append((rel_p, f_st.st_mtime_ns, f_st.st_size) + scan_row(rel_p, raw_bytes, tags if same else None))
             total_chars += len(body)
             body_z = zlib.compress(body.encode("utf-8"), compress_level)
 
@@ -928,6 +1015,9 @@ def build_ws_uni_db(
                 sec_meta_batch.append((sec_id, note_id, bc_str))
                 sec_fts_batch.append((sec_id, rel_p, path_tokens, title, bc_str, tags, sec_body))
 
+            if len(scan_batch) >= 1000:
+                cur.executemany("INSERT INTO notes_scan VALUES (?, ?, ?, ?, ?, ?, ?)", scan_batch)
+                scan_batch.clear()
             if len(doc_batch) >= 1000:
                 cur.executemany(
                     "INSERT INTO notes_docs (id, note_path, title, headings, tags, body_zlib) VALUES (?, ?, ?, ?, ?, ?)",
@@ -951,6 +1041,9 @@ def build_ws_uni_db(
                 sec_meta_batch.clear()
                 sec_fts_batch.clear()
 
+        if scan_batch:
+            cur.executemany("INSERT INTO notes_scan VALUES (?, ?, ?, ?, ?, ?, ?)", scan_batch)
+            scan_batch.clear()
         if doc_batch:
             cur.executemany(
                 "INSERT INTO notes_docs (id, note_path, title, headings, tags, body_zlib) VALUES (?, ?, ?, ?, ?, ?)",
@@ -988,6 +1081,7 @@ def build_ws_uni_db(
             ("note_count", str(len(md_files))),
             ("section_count", str(sec_id)),
             ("sqlite_version", sqlite3.sqlite_version),
+            ("built_at", "%.3f" % built_at),
         ]
         if excludes:
             meta_rows.append(("exclude_dirs", json.dumps(excludes, ensure_ascii=False)))
@@ -1347,7 +1441,9 @@ def format_status_lines(out: dict) -> str:
     meta = out["meta"]
     if out["valid"]:
         lines.append(f"- 노트 {meta.get('note_count', '?')}개 · 절 {meta.get('section_count', '?')}개")
-        lines.append("- 마지막으로 만든 시각: " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(os.path.getmtime(out["db_path"]))))
+        ts, _src = index_built_at(out["db_path"], meta)
+        if ts is not None:
+            lines.append("- 마지막으로 만든 시각: " + time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ts)))
         if meta.get("exclude_dirs"):
             try:
                 lines.append("- 색인에서 뺀 폴더: " + " · ".join(f"{d}/" for d in json.loads(meta["exclude_dirs"])))

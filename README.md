@@ -29,6 +29,7 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 | `/km:reform` | 폴더 이동·프론트매터·링크를 한꺼번에 손봐요(계획서 먼저) | `/km:reform plan` |
 | `/km:bulk` | 폴더째 들어 있는 원본 자료(md·txt·pdf)를 한 번에 노트로 넣어요(계획 표 먼저) | `/km:bulk ~/자료 --plan` |
 | `/km:tofugraph` | 검색 엔진(GraphRAG)을 설치·점검·수리해요 | `/km:tofugraph` |
+| `/km:index` | 서버 없이 쓰는 로컬 본문 색인(SQLite)을 보고·다시 짓고·뺄 폴더를 정해요(모델 호출 없음) | `/km:index status` |
 | `/km:km-update` | 플러그인을 최신으로 받고 vault 설정을 다시 입혀요 | `/km:km-update` |
 | `/km:tiro` | 티로 회의 기록(요약·전사)을 vault 로 가져와요 — 지금 한 번 · 기간·노트 선택 · 시간마다 자동(AI 토큰 소모 없음, 가이드 `docs/tiro-import.md`) | `/km:tiro setup` |
 
@@ -242,6 +243,7 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 | `/km:reform` | Bulk changes to folders, frontmatter, and links (plan first) | `/km:reform plan` |
 | `/km:bulk` | Files a whole folder of source material (md, txt, pdf) as notes in one go (plan table first) | `/km:bulk ~/sources --plan` |
 | `/km:tofugraph` | Installs, checks, and repairs the GraphRAG search engine | `/km:tofugraph` |
+| `/km:index` | Shows, rebuilds, or excludes folders from the local body index (SQLite) that search uses without a server — no LLM calls | `/km:index status` |
 | `/km:km-update` | Pulls the latest plugin version and re-applies your vault settings | `/km:km-update` |
 | `/km:tiro` | Imports Tiro meeting records (summary + transcript) into your vault — now, by date range / picked notes, or on a schedule with no LLM calls (guide in Korean: `docs/tiro-import.md`) | `/km:tiro setup` |
 

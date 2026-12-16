@@ -16,7 +16,7 @@
 
 ## Conventions
 
-- All file paths relative to `/home/tofu/AI/knowledge-manager/`
+- All file paths relative to the repository root (`knowledge-manager/`)
 - Every skill/agent/command modification must keep `.claude/` mirror in sync — each task edits both atomically
 - Each worker creates a sub-branch `feature/vp-worker-{name}` off `feature/vault-path-placeholders`
 - Commits use conventional prefixes: `feat:`, `refactor:`, `docs:`, `test:`, `chore:`
@@ -32,7 +32,7 @@
 ```
 
 **Substitution guidance per pattern:**
-- `/home/tofu/AI/AI_Second_Brain` → `{{VAULT_PATH}}`
+- `/home/<user>/AI/<vault>` → `{{VAULT_PATH}}`
 - `/path/to/your/vault` → `{{VAULT_PATH}}`
 - `C:\Users\YourName\OneDrive\Desktop\AI\AI_Second_Brain` → `{{VAULT_PATH}}`
 - `AI_Second_Brain` (standalone, as vault name) → `{{VAULT_NAME}}`
@@ -694,13 +694,13 @@ git merge --no-ff feature/vp-worker-beta -m "merge: worker β (documentation)"
 **Step 1: List all personal-path patterns**
 
 ```bash
-grep -nE "/home/tofu/AI/AI_Second_Brain|C:\\\\Users\\\\YourName|AI_Second_Brain" skills/km-export-formats.md
+grep -nE "/home/[^/]+/AI/<vault>|C:\\\\Users\\\\YourName|<vault>" skills/km-export-formats.md
 ```
 
 **Step 2: Apply substitutions via Edit tool (one Edit per pattern)**
 
 For each occurrence:
-- `/home/tofu/AI/AI_Second_Brain` → `{{VAULT_PATH}}`
+- `/home/<user>/AI/<vault>` → `{{VAULT_PATH}}`
 - `C:\Users\YourName\OneDrive\Desktop\AI\AI_Second_Brain` → `{{VAULT_PATH}}`
 - Standalone `AI_Second_Brain/` (as vault name prefix) → `{{VAULT_NAME}}/`
 - `Zettelkasten/` root → `{{ZETTELKASTEN_ROOT}}/`
@@ -710,7 +710,7 @@ For each occurrence:
 
 ```bash
 grep -cE "{{VAULT_PATH}}|{{VAULT_NAME}}|{{ZETTELKASTEN_ROOT}}|{{RESEARCH_ROOT}}" skills/km-export-formats.md
-grep -cE "/home/tofu|C:\\\\Users\\\\YourName" skills/km-export-formats.md
+grep -cE "/home/[^/]+/AI|C:\\\\Users\\\\YourName" skills/km-export-formats.md
 ```
 Expected: first > 0, second = 0
 
@@ -734,14 +734,14 @@ git commit -m "refactor(skills): placeholder-ize km-export-formats.md"
 ### Task γ-2: Refactor skills/km-image-pipeline.md (8 occurrences)
 
 Same pattern as γ-1. Key substitutions:
-- `/home/tofu/AI/AI_Second_Brain` → `{{VAULT_PATH}}`
+- `/home/<user>/AI/<vault>` → `{{VAULT_PATH}}`
 - `AI_Second_Brain/Resources/images/` → `{{VAULT_NAME}}/Resources/images/`
 - `Zettelkasten/` → `{{ZETTELKASTEN_ROOT}}/`
 
 **Verify + mirror sync + commit:**
 
 ```bash
-grep -cE "/home/tofu|C:\\\\Users\\\\YourName" skills/km-image-pipeline.md  # expect 0
+grep -cE "/home/[^/]+/AI|C:\\\\Users\\\\YourName" skills/km-image-pipeline.md  # expect 0
 cp skills/km-image-pipeline.md .claude/skills/km-image-pipeline.md
 diff -q skills/km-image-pipeline.md .claude/skills/km-image-pipeline.md
 git add skills/km-image-pipeline.md .claude/skills/km-image-pipeline.md
@@ -753,13 +753,13 @@ git commit -m "refactor(skills): placeholder-ize km-image-pipeline.md"
 ### Task γ-3: Refactor skills/km-content-extraction.md (6 occurrences)
 
 Same pattern. Key substitutions:
-- `/home/tofu/AI/AI_Second_Brain` → `{{VAULT_PATH}}`
+- `/home/<user>/AI/<vault>` → `{{VAULT_PATH}}`
 - `AI_Second_Brain/{path}` in Read examples → `{{VAULT_NAME}}/{path}` (if used as vault name prefix) or `{{VAULT_PATH}}/{path}` (if absolute)
 
 **Verify + mirror sync + commit:**
 
 ```bash
-grep -cE "/home/tofu|C:\\\\Users\\\\YourName" skills/km-content-extraction.md  # expect 0
+grep -cE "/home/[^/]+/AI|C:\\\\Users\\\\YourName" skills/km-content-extraction.md  # expect 0
 cp skills/km-content-extraction.md .claude/skills/km-content-extraction.md
 diff -q skills/km-content-extraction.md .claude/skills/km-content-extraction.md
 git add skills/km-content-extraction.md .claude/skills/km-content-extraction.md

@@ -6,7 +6,7 @@
 
 knowledge-manager is a **deployment repo**. End users clone it, run `/knowledge-manager-setup`, and the wizard substitutes their personal paths into the skill/agent/command files. The source tree in this repo must stay portable — meaning it must contain `{{PLACEHOLDER}}` tokens, **not** one specific user's hardcoded vault path.
 
-If you hardcode `/home/tofu/AI/AI_Second_Brain` (or any other personal path) into a skill file, every downstream user who pulls that change is broken until they manually reset it.
+If you hardcode `/home/<user>/AI/<vault>` (or any other personal path) into a skill file, every downstream user who pulls that change is broken until they manually reset it.
 
 ---
 

@@ -33,7 +33,7 @@ knowledge-manager deployment repo는 사용자가 clone하여 설치하는 구�
 | skills/km-graphrag-report.md | 1 (GraphRAG, 배포 제외) |
 
 패턴 예시:
-- `/home/tofu/AI/AI_Second_Brain/...` (WSL)
+- `/home/<user>/AI/<vault>/...` (WSL)
 - `/path/to/your/vault/...` (Windows via WSL)
 - `C:\Users\YourName\OneDrive\Desktop\AI\AI_Second_Brain\...` (Windows native)
 - `AI_Second_Brain/` (vault name 단독)
