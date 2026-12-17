@@ -18,7 +18,7 @@ class S2Tests(unittest.TestCase):
             return reply
         def search(query):
             searches.append(query)
-            return {'root question': ['z.md', 'a.md'], 'first': ['b.md'], 'second': ['c.md']}[query]
+            return {'root question': ['z.md', 'a.md'], 'first': ['b.md'], 'second': ['c.md'], 'root again': ['a.md', 'b.md']}[query]
         def rank(query, ids):
             ranks.append(query)
             return {item: (2 if item == 'b.md' and query == 'first' else 1) for item in ids}
@@ -55,6 +55,24 @@ class S2Tests(unittest.TestCase):
                 result, calls, searches, ranks = self.run_s2(**options)
                 self.assertEqual(result['ranked_ids'], ['z.md', 'a.md'])
                 self.assertEqual(calls, [])
+
+    def test_round_without_new_notes_is_not_a_hop(self):
+        # 보충 검색이 풀에 없는 노트를 하나도 못 더하면 그 라운드는 hop 이 아니다(전에는 1 로 셌다).
+        def search(query):
+            return {'root question': ['z.md', 'a.md'], 'again': ['a.md', 'z.md']}[query]
+        res = km_s2.run('root question', search=search, rerank=lambda q, ids: {i: 1 for i in ids},
+                        transport=lambda m, p: {'state': 'ok', 'text': 'again'},
+                        config={'graphrag': {'deepQueryBackend': 'api-sdk'}}, allow=True, consent=True, s2=True,
+                        approved_excerpt=lambda ids: 'clue')
+        self.assertEqual(res['actual_hops'], 0)
+        self.assertEqual(res['queries'], ['root question'])
+        self.assertEqual(res['ranked_ids'], ['z.md', 'a.md'])
+
+    def test_second_round_without_new_notes_keeps_one_hop(self):
+        # 짝: 첫 라운드는 새 노트를 더해 hop 1 · 둘째 라운드는 새 노트 0 → hop 그대로 1
+        result, calls, searches, ranks = self.run_s2([{'state': 'ok', 'text': 'first'}, {'state': 'ok', 'text': 'root again'}])
+        self.assertEqual(result['actual_hops'], 1)
+        self.assertEqual(result['queries'], ['root question', 'first'])
 
     def test_two_sequential_hops_and_per_query_reranking(self):
         result, calls, searches, ranks = self.run_s2([{'state': 'ok', 'text': 'first'}, {'state': 'ok', 'text': 'second'}])
@@ -173,6 +191,13 @@ class S2Tests(unittest.TestCase):
         self.assertIn('second query only when two different targets', prompt)
         self.assertIn('Do not write two queries for the same target', prompt)
         self.assertNotIn('exactly one', prompt)
+
+    def test_prompt_keeps_question_language_and_evidence_spelling(self):
+        # 2.0.2: the benchmark step-search prompt's language rule (an English question over a Korean vault)
+        _, calls, _, _ = self.run_s2({'state': 'ok', 'text': 'STOP'})
+        prompt = calls[0][1]
+        self.assertIn('in the language of the question and the evidence', prompt)
+        self.assertIn('exactly as written in the evidence (no translation)', prompt)
 
     def test_one_round_two_queries_two_searches_and_cap_25_new(self):
         hits = {'root question': ['r%d.md' % i for i in range(3)],

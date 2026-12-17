@@ -12,9 +12,65 @@
 #   GRAPHRAG_ROOT           graphrag home (default: nearest .team-os/graphrag walking up from cwd)
 #   GRAPHRAG_API_URL        server base URL (default: http://127.0.0.1:8400)
 #   GRAPHRAG_SERVICE_LABEL  launchd label / systemd user unit (default: auto-detect)
+#   GRAPHRAG_ENGINE_ENV     engine pointer written by ThisCode install-graphrag.sh --apply
+#                           (default: ~/.cache/thiscode/graphrag/engine.env)
+#   KM_CONFIG               km-config.json (default: ./km-config.json) — read for
+#                           storage.obsidian.vaultPath · graphrag.embedModel · graphrag.rerankerModel
+#   GRAPHRAG_EMBED_MODEL / GRAPHRAG_RERANKER_MODEL  override the config keys above; all unset = engine defaults
 set -uo pipefail
 
-API="${GRAPHRAG_API_URL:-http://127.0.0.1:8400}"
+ENGINE_ENV="${GRAPHRAG_ENGINE_ENV:-$HOME/.cache/thiscode/graphrag/engine.env}"
+KM_CONFIG="${KM_CONFIG:-./km-config.json}"
+E_SCRIPTS="" E_PY="" E_INSTALLER="" E_DB="" E_INDEX="" E_PORT=""
+
+read_engine_env() {
+  # KEY=VALUE lines only — read, never sourced or executed.
+  [ -f "$ENGINE_ENV" ] || return 1
+  local k v
+  while IFS='=' read -r k v; do
+    case "$k" in
+      GRAPHRAG_ENGINE_SCRIPTS) E_SCRIPTS="$v" ;;
+      GRAPHRAG_ENGINE_PYTHON)  E_PY="$v" ;;
+      GRAPHRAG_INSTALLER)      E_INSTALLER="$v" ;;
+      GRAPHRAG_DB_PATH)        E_DB="$v" ;;
+      GRAPHRAG_INDEX_DIR)      E_INDEX="$v" ;;
+      GRAPHRAG_PORT)           E_PORT="$v" ;;
+    esac
+  done < "$ENGINE_ENV"
+  [ -n "$E_SCRIPTS" ] && [ -f "$E_SCRIPTS/cli.py" ] && [ -x "$E_PY" ]
+}
+read_engine_env >/dev/null 2>&1 || true
+
+API="${GRAPHRAG_API_URL:-http://127.0.0.1:${E_PORT:-8400}}"
+
+km_cfg() {
+  # km_cfg <dotted.key> → string value from $KM_CONFIG, or nothing.
+  [ -f "$KM_CONFIG" ] || return 0
+  python3 -I -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1], encoding="utf-8"))
+except Exception:
+    sys.exit(0)
+for k in sys.argv[2].split("."):
+    d = d.get(k) if isinstance(d, dict) else None
+print(d if isinstance(d, str) else "")' "$KM_CONFIG" "$1"
+}
+
+model_env() {
+  # 2.0.2: the user picks the embedding / reranker models in km-config.json
+  # (graphrag.embedModel · graphrag.rerankerModel). Env wins; nothing set = engine defaults.
+  local e r
+  e=$(km_cfg graphrag.embedModel); r=$(km_cfg graphrag.rerankerModel)
+  if [ -n "$e" ] && [ -z "${GRAPHRAG_EMBED_MODEL:-}" ]; then export GRAPHRAG_EMBED_MODEL="$e"; fi
+  if [ -n "$r" ] && [ -z "${GRAPHRAG_RERANKER_MODEL:-}" ]; then export GRAPHRAG_RERANKER_MODEL="$r"; fi
+  echo "models: embed=${GRAPHRAG_EMBED_MODEL:-<engine default>} reranker=${GRAPHRAG_RERANKER_MODEL:-<engine default>}"
+}
+
+vault_path() {
+  if [ -n "${GRAPHRAG_VAULT_PATH:-}" ]; then echo "$GRAPHRAG_VAULT_PATH"; return; fi
+  km_cfg storage.obsidian.vaultPath
+}
 
 resolve_root() {
   if [ -n "${GRAPHRAG_ROOT:-}" ]; then echo "$GRAPHRAG_ROOT"; return; fi
@@ -112,10 +168,13 @@ doctor() {
     echo "[SKIP] 3. search probe (server not answering)"
   fi
 
-  # 4. index freshness
-  if [ -n "$ROOT" ] && [ -f "$ROOT/index/vault_graph.db" ]; then
+  # 4. index freshness — $GRAPHRAG_ROOT/index, or the public installer's index (engine.env · 2.0.2)
+  local idx_db=""
+  if [ -n "$ROOT" ] && [ -f "$ROOT/index/vault_graph.db" ]; then idx_db="$ROOT/index/vault_graph.db"
+  elif [ -n "$E_DB" ] && [ -f "$E_DB" ]; then idx_db="$E_DB"; fi
+  if [ -n "$idx_db" ]; then
     local mtime now age_h
-    if [[ "$OSTYPE" == darwin* ]]; then mtime=$(stat -f '%m' "$ROOT/index/vault_graph.db"); else mtime=$(stat -c '%Y' "$ROOT/index/vault_graph.db"); fi
+    if [[ "$OSTYPE" == darwin* ]]; then mtime=$(stat -f '%m' "$idx_db"); else mtime=$(stat -c '%Y' "$idx_db"); fi
     now=$(date +%s); age_h=$(( (now - mtime) / 3600 ))
     if [ "$age_h" -le 168 ]; then
       echo "[OK]   4. index freshness: updated ${age_h}h ago"
@@ -125,7 +184,7 @@ doctor() {
       warns=$((warns+1))
     fi
   else
-    echo "[WARN] 4. index db not found under \$GRAPHRAG_ROOT — not built yet?  fix: tofugraph.sh build"
+    echo "[WARN] 4. index db not found (\$GRAPHRAG_ROOT/index or $ENGINE_ENV) — not built yet?  fix: tofugraph.sh build"
     warns=$((warns+1))
   fi
 
@@ -146,6 +205,22 @@ doctor() {
 try: d=json.load(sys.stdin); print(('updating:'+d.get('phase','?')) if d.get('update_in_progress') else 'idle')
 except Exception: print('unknown')" 2>/dev/null || echo unknown)
   echo "[INFO] 6. index update state: $upd  (while updating, slow probes are expected — do not restart)"
+
+  # 6b. deep-search step rerank (2.0.2): the server issues snapshot_id only when KURE-Reranker-nano is usable for
+  #     POST /api/rerank — without it /km:search still works but its deep-search S2 is skipped (s2=skip(no-snapshot)).
+  local snap
+  snap=$(curl -s -m 10 "$API/api/search?q=test&top_k=1&mode=hybrid" 2>/dev/null | python3 -c \
+    "import json,sys
+try: d=json.load(sys.stdin); print('on' if d.get('snapshot_id') else ('off' if 'snapshot_id' in d else 'old-server'))
+except Exception: print('unknown')" 2>/dev/null || echo unknown)
+  case "$snap" in
+    on)  echo "[OK]   6b. deep-search step rerank: on (snapshot_id issued · KURE-Reranker-nano loaded)" ;;
+    off) echo "[WARN] 6b. deep-search step rerank: off — KURE-Reranker-nano not in the model cache, so deep search skips S2."
+         echo "       fix: ThisCode scripts/install-graphrag.sh --apply (fetches it) or GRAPHRAG_KM_RERANKER_MODEL=<local KURE folder>, then tofugraph.sh serve"
+         warns=$((warns+1)) ;;
+    old-server) echo "[INFO] 6b. deep-search step rerank: server has no snapshot contract (older engine) — deep search runs 1:1 only" ;;
+    *)   echo "[SKIP] 6b. deep-search step rerank (server not answering)" ;;
+  esac
 
   # 7. service registration (auto mode)
   local label; label=$(resolve_service)
@@ -394,19 +469,45 @@ delegate_engine() {
   # this adapter never bundles a second copy (single-source principle).
   local verb="$1"; shift
   if [ -n "$ROOT" ] && [ -f "$ROOT/scripts/cli.py" ]; then
+    model_env
     "$ROOT/.venv/bin/python3" "$ROOT/scripts/cli.py" "$verb" "$@"; return
   fi
   if [ -n "$ROOT" ] && [ -d "$ROOT/scripts" ]; then
     echo "engine found at $ROOT/scripts — run its documented build entry (see ThisCode docs/06-graphrag-setup.md)."
     return 0
   fi
+  # 2.0.2: the public installer's layout (venv + index under ~/.cache/thiscode/graphrag) via its pointer file.
+  if [ -n "$E_SCRIPTS" ] && [ -x "$E_PY" ]; then
+    local vault; vault=$(vault_path)
+    if [ -z "$vault" ] || [ ! -d "$vault" ]; then
+      echo "vault path unknown — set storage.obsidian.vaultPath in $KM_CONFIG (or GRAPHRAG_VAULT_PATH)"
+      return 1
+    fi
+    model_env
+    mkdir -p "$E_INDEX"
+    (cd "$E_INDEX" && "$E_PY" "$E_SCRIPTS/cli.py" --db "$E_DB" --vault "$vault" "$verb" "$@") || return $?
+    [ "$verb" = "build" ] && echo "next: tofugraph.sh serve   (starts the search server on this index)"
+    return 0
+  fi
   cat << 'EOF'
 GraphRAG engine not installed yet. This adapter operates an engine; it doesn't bundle one.
 Install once (public, keyless local-embedding default):
-  git clone https://github.com/treylom/ThisCode && ThisCode/scripts/install-graphrag.sh
+  git clone https://github.com/treylom/ThisCode && ThisCode/scripts/install-graphrag.sh --apply
 then re-run: tofugraph.sh build
 EOF
   return 1
+}
+
+serve_engine() {
+  # (Re)start the server the public installer manages, on the index build made, with the same models.
+  if [ -z "$E_INSTALLER" ] || [ ! -f "$E_INSTALLER" ]; then
+    echo "no installed engine pointer ($ENGINE_ENV) — run ThisCode scripts/install-graphrag.sh --apply first"
+    return 1
+  fi
+  local vault; vault=$(vault_path)
+  model_env
+  GRAPHRAG_VAULT_PATH="$vault" GRAPHRAG_PORT="${E_PORT:-8400}" \
+    GRAPHRAG_INDEX_DIR="$E_INDEX" GRAPHRAG_DB_PATH="$E_DB" bash "$E_INSTALLER" --serve
 }
 
 case "${1:-help}" in
@@ -418,10 +519,11 @@ case "${1:-help}" in
   uninstall-daemon) uninstall_daemon ;;
   guard-set) guard_set ;;
   build)   shift; delegate_engine build "$@" ;;
+  serve)   serve_engine ;;
   search)  shift; q="${1:-}"; [ -z "$q" ] && { echo "usage: tofugraph.sh search <query>"; exit 1; }
            curl -s -m 30 "$API/api/search?q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$q")&mode=hybrid&top_k=5" \
              | python3 -m json.tool ;;
   *) echo "tofugraph — GraphRAG ops adapter"
-     echo "usage: tofugraph.sh {doctor|status|heal|monitor|install-daemon|uninstall-daemon|guard-set|build|search <q>}"
-     echo "env: GRAPHRAG_ROOT, GRAPHRAG_API_URL, GRAPHRAG_SERVICE_LABEL" ;;
+     echo "usage: tofugraph.sh {doctor|status|heal|monitor|install-daemon|uninstall-daemon|guard-set|build|serve|search <q>}"
+     echo "env: GRAPHRAG_ROOT, GRAPHRAG_API_URL, GRAPHRAG_SERVICE_LABEL, GRAPHRAG_ENGINE_ENV, KM_CONFIG" ;;
 esac

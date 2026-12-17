@@ -33,6 +33,11 @@ KM_DEEP 줄 s2=skip(consent:<마법사 까닭>).
 
 출력(표준출력 · 두 줄): DEEP_RANK_JSON=[…] · KM_DEEP fused=… s2=… calls=search:a,generate:n,rerank:m excerpt=n1,n2 dropped=d vmode=…
   s2 = ran(hops=N) | skip(<까닭>) | stopped(<까닭>) · 까닭 = REASONS 또는 consent:<마법사 까닭>.
+  s2=skip(small-vault) = 첫 응답의 snapshot_note_count(그 스냅숏 세대에 서버가 등록한 노트 수) ≤ SMALL_VAULT_NOTES(50)
+  (작은 볼트 정책) → 보충 질의 0 · 첫 풀 재순위 1번 뒤 1 대 1. 그 값이 없거나 양의 정수가 아니면 모름 = S2 그대로.
+  --mode QUICK(단순 질문 · AUTO 가 QUICK 으로 고른 것 포함) = 서버 검색 한 번 · 로컬 순위 그대로 + 기어 2 에서만 나온 노트를 뒤에
+  덧붙임(fused=append · 결합 비율 확정 전 기본) · s2=skip(quick) · 모델 호출 0
+  (2.0.2 · 스위치 없는 /km:search 도 기어 1·2 를 같이 쓰게 — 동의는 그대로 따로: 동의 없으면 DEEP 이어도 S2 0).
   S2 를 돈 뒤 경로↔ID 대응이 깨져 후보에서 빠졌던 첫 검색 노트는 S2 순위 뒤에 첫 검색 차례로 붙여 1 대 1 에 넣는다(이음에서 정함).
 질문 글 · 발췌 · 노트 본문은 찍지 않는다.
 """
@@ -68,15 +73,23 @@ FIRST_SEARCH_TOP_K = 100     # 첫 검색 요청 top_k
 FIRST_SEARCH_KEEP = 50       # 첫 검색 응답에서 쓰는 앞 행 수
 FOLLOWUP_SEARCH_TOP_K = 100  # 보충 검색 요청 top_k
 FOLLOWUP_SEARCH_KEEP = 25    # 보충 검색 응답에서 쓰는 앞 행 수
-HTTP_TIMEOUT_S = 10
+HTTP_TIMEOUT_S = 60  # 요청 하나의 시한 = search.md 첫 검색 curl --max-time 60 과 같게(75쌍 KURE 재순위가 10.09초로 10초를 넘은 적이 있음)
 RERANK_MODEL = "KURE-Reranker-nano"
 # 검색 서버 재순위 계약: 한 요청에 ids 최대 RERANK_SERVER_MAX_IDS 개를 받아야 한다. 제품이 보낼 수 있는 최대 =
 # FIRST_SEARCH_KEEP(50) + km_s2.FOLLOWUP_LAYER_MAX(25) × km_s2.MAX_ROUNDS(2) = 100 이라 서버 상한 100 이 필요하다
 # (시험이 이 식을 못 박음 · 제품은 잘라 보내지 않는다 — 벤치 조건과 같게). 알려진 점: 상한이 60 인 옛 그림자 서버
 # (8411)에서는 누적 후보가 60 을 넘는 순간 그 라운드가 rerank-invalid 로 멈추고 직전에 성공한 라운드 결과로 돌아간다.
 RERANK_SERVER_MAX_IDS = 100
-REASONS = ("no-api", "other-vault", "no-snapshot", "no-excerpt",
-           "search-error", "rerank-invalid", "snapshot-changed")   # + consent:<마법사 consent_state 까닭>
+# 2.0.2 작은 볼트 정책 — 서버가 등록한 노트가 첫 풀 크기(50) 이하면 보충 질의(모델 호출) 0 · 첫 풀 재순위 1번만.
+# 까닭: 보충 라운드는 «풀에 없는» 노트만 더하므로(km_s2.run) 이런 볼트에서는 새 후보가 거의 없고 모델 호출만 쓴다. 첫 풀이 색인
+# 전체를 담는다는 보장은 아니다(등록 16 · 유효 첫 풀 2 도 가능) — 정책이지 전량 포함 확인이 아니다.
+# 노트 수 = 첫 응답의 snapshot_note_count(서버가 같은 스냅숏 세대에 등록한 노트 수 · 응답 행 수 아님).
+# 응답 행 수로 재면 큰 볼트의 좁은 질문도 작은 볼트로 오판하고, 로컬 기어 1 색인 수는 서버 세대와
+# 다를 수 있다(빼는 폴더·묵은 색인). 그 값이 없으면 모름 = 건너뛰지 않음.
+SMALL_VAULT_NOTES = FIRST_SEARCH_KEEP
+REASONS = ("quick", "small-vault", "no-api", "other-vault", "no-snapshot", "no-excerpt",
+           "search-error", "rerank-invalid", "rerank-timeout", "rerank-tokenizer-mismatch", "rerank-tokenizer-unverified", "snapshot-changed",
+           "generate-error")   # + consent:<마법사 consent_state 까닭>
 
 
 def _load(name):
@@ -222,7 +235,7 @@ def make_excerpt(vault, saved, same=True):
 
 
 def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None, transport=None,
-         permission=deep_permission):
+         permission=deep_permission, mode=""):
     """→ {"rank": [...], "fused": "yes"|"local-only", "s2": "...", "calls": {...}, "dropped": n, "vmode": ...}."""
     s2mod = _load("km_s2")
     fusion = _load("km_fusion")
@@ -248,7 +261,12 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
 
     local_rank = keep(local)
 
-    def result(graph, s2_state):
+    def result(graph, s2_state, append=False):
+        if append and vault_mode == "same" and local_rank and graph:
+            # QUICK: 로컬 순위는 그대로 두고 기어 2 에서만 나온 노트를 뒤에 덧붙임(결합 비율 확정 전 기본)
+            rank = list(local_rank) + [p for p in graph if p not in local_rank]
+            return {"rank": rank, "fused": "append", "s2": s2_state, "calls": dict(calls), "dropped": st["dropped"],
+                    "vmode": vault_mode or "empty", "excerpt": list(ex["sent"]), "graph": list(graph)}
         rank = fusion.search_order(local_rank, graph, vault_mode=vault_mode)
         fused = "yes" if (vault_mode == "same" and local_rank and graph) else "local-only"
         return {"rank": rank, "fused": fused, "s2": s2_state, "calls": dict(calls), "dropped": st["dropped"],
@@ -306,7 +324,15 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
     except Exception:
         return result([], "skip(search-error)")
     graph, all_ids = learn(rows)
+    if str(mode or "").upper() == "QUICK":
+        # 단순 질문(QUICK · AUTO 가 고른 것 포함) = 서버 검색 한 번 + 1 대 1 결합까지 · 보충 질의(모델 호출) 0
+        return result(graph, "skip(quick)", append=True)
     snap = data.get("snapshot_id")
+    kd = data.get("kure_disabled")
+    if (not isinstance(snap, str) or not snap) and kd in ("tokenizer-mismatch", "tokenizer-unverified"):
+        # 엔진이 KURE 토크나이저 지문이 기준과 다르거나(mismatch) 확인하지 못해(unverified) KURE 재순위만 껐다
+        # (벤치마크 재순위기와 같은 지문 · 엔진 /health kure_tokenizer)
+        return result(graph, "skip(rerank-%s)" % kd)
     if not isinstance(snap, str) or not snap or not all_ids or not rows:
         return result(graph, "skip(no-snapshot)")
     st["snapshot"] = snap
@@ -344,8 +370,9 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
         calls["rerank"] += 1
         try:
             reply = _strict_json(http("POST", api + "/api/rerank", body, HTTP_TIMEOUT_S))
-        except Exception:
-            raise Stop("rerank-invalid")
+        except Exception as e:  # 시한 초과는 따로(서버는 늦게라도 200 을 낼 수 있음)
+            timed_out = isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError)
+            raise Stop("rerank-timeout" if timed_out else "rerank-invalid")
         scores = reply.get("scores") if isinstance(reply, dict) else None
         if (not isinstance(scores, dict) or reply.get("snapshot_id") != snap or reply.get("model") != RERANK_MODEL
                 or set(scores) != set(ids) or len(ids) != len(set(ids))
@@ -353,11 +380,28 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
             raise Stop("rerank-invalid")
         return {st["i2p"][i]: scores[i] for i in ids}
 
+    n_notes = data.get("snapshot_note_count")
+    if type(n_notes) is int and 0 < n_notes <= SMALL_VAULT_NOTES:
+        ex["sent"] = []  # 발췌는 만들었어도 보내지 않음(모델 호출 0)
+        first = list(saved["first"])
+        if not first:
+            return result(graph, "skip(small-vault)")
+        try:
+            sc = rerank(question, first)
+        except Stop as e:
+            return result(graph, "stopped(%s)" % e.reason)
+        ranked = sorted(first, key=lambda p: -sc[p])
+        return result(ranked + [p for p in graph if p not in ranked], "skip(small-vault)")
+
+    gen = {"failed": None}
+
     def counted_transport(mode, prompt):
         calls["generate"] += 1
-        if transport is not None:
-            return transport(mode, prompt)
-        return _load("km_llm_transport").call(mode, prompt)
+        got = transport(mode, prompt) if transport is not None else _load("km_llm_transport").call(mode, prompt)
+        # 생성이 안 됐는데(한도·시간 초과·거절 …) «ran(hops=0)» 으로 적으면 «모델이 STOP» 과 같아 보인다
+        if not isinstance(got, dict) or got.get("state") != "ok":
+            gen["failed"] = str(got.get("detail") or got.get("state")) if isinstance(got, dict) else "invalid"
+        return got
 
     try:
         out = s2mod.run(question, search=search, rerank=rerank, config=config, allow=allow, consent=consent,
@@ -374,6 +418,10 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
     if hops == 0:
         if calls["generate"] == 0 and excerpt.turn["n"] >= 1:
             return result(graph, "skip(no-excerpt)")
+        if gen["failed"] is not None:
+            res = result(graph, "stopped(generate-error)")
+            res["generate_detail"] = gen["failed"][:40]
+            return res
         return result(graph, "ran(hops=0)")
     ranked = list(out["ranked_ids"])
     # 경로↔ID 대응이 깨져 S2 후보에서 빠졌던 첫 검색 노트는 재순위 점수가 없으니 S2 순위 «뒤»에 첫 검색 차례로 붙인다
@@ -419,6 +467,7 @@ def main(argv=None):
                     help="같은 순위의 LOCAL_RANK_B64 값(search.md 블록은 이것만 넘긴다 · 노트 이름이 셸 글자로 안 들어감)")
     ap.add_argument("--api", default="", help="그래프 검색 서버 주소(비면 서버 호출 0 · 로컬만)")
     ap.add_argument("--config", action="append", default=None, help="km-config.json(여러 번 · 앞에서부터 처음 읽힌 것)")
+    ap.add_argument("--mode", default="", help="search.md KM_MODE(QUICK|DEEP|WIDE) · QUICK = 1 대 1 결합만(S2 0)")
     a = ap.parse_args(argv)
     local = rank_from_b64(a.local_rank_b64) if a.local_rank_b64 is not None else rank_from_json(a.local_rank_json)
     cfg = {}
@@ -432,7 +481,7 @@ def main(argv=None):
         except (OSError, ValueError):
             continue
     res = deep(a.question, local=local, vault_path=a.vault_path, vault_mode=a.vault_mode, api=a.api,
-               config=cfg)
+               config=cfg, mode=a.mode)
     for ln in format_lines(res):
         print(ln)
     return 0

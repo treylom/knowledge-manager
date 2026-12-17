@@ -58,7 +58,7 @@ class FakeServer:
     """GET /api/search · POST /api/rerank 를 공용 가짜 어댑터로 — 요청마다 센다. 소켓 0."""
 
     def __init__(self, records, search=None, strip_snapshot=False, drop_id_row=None, rerank_hook=None,
-                 snapshot_for=None, rows_hook=None):
+                 snapshot_for=None, rows_hook=None, note_count=None):
         def score(q, docs):  # 원 질문은 들어온 차례 그대로 · 보충 질의는 거꾸로 → 합친 순위 ≠ 첫 검색 차례
             order = list(reversed(docs)) if q != "질문" else list(docs)
             return [(k, float(len(order) - i)) for i, (k, _) in enumerate(order)]
@@ -70,6 +70,7 @@ class FakeServer:
         self.rerank_hook, self.snapshot_for, self.rows_hook = rerank_hook, snapshot_for or {}, rows_hook
         self.requests = {"GET": 0, "POST": 0}
         self.posted = []
+        self.note_count = note_count  # 서버가 그 스냅숏 세대에 등록한 노트 수(snapshot_note_count) · None = 응답에 없음
 
     def __call__(self, method, url, body=None, timeout=None):
         self.requests[method] += 1
@@ -86,6 +87,8 @@ class FakeServer:
                 reply["results"][self.drop_id_row].pop("note_id")
             if q in self.snapshot_for:
                 reply["snapshot_id"] = self.snapshot_for[q]
+            if self.note_count is not None and "snapshot_id" in reply:
+                reply["snapshot_note_count"] = self.note_count
             return json.dumps(reply, ensure_ascii=False).encode("utf-8")
         self.posted.append(json.loads(body))
         out = handle(self.adapter, body)
@@ -253,6 +256,133 @@ class DeepMock(unittest.TestCase):
         self.assertEqual(res["s2"], "ran(hops=1)")
 
     # ── 내려가기 ──
+    # ── 2.0.2 · 스위치 없는 /km:search(AUTO) 네 갈래 ──
+    def test_auto_1_quick_fuses_once_without_model_calls(self):
+        """① 단순 질문(QUICK) = 서버 검색 한 번 + 1 대 1 결합 · 동의가 있어도 보충 질의 0."""
+        self.agree()
+        srv = FakeServer(self.records)
+        res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api=API, config=self.cfg(),
+                      http=srv, transport=self.transport, mode="QUICK")
+        self.assertEqual((res["s2"], res["fused"]), ("skip(quick)", "append"))
+        self.assertEqual(res["calls"], {"search": 1, "generate": 0, "rerank": 0})
+        self.assertEqual(srv.requests, {"GET": 1, "POST": 0})
+        self.assertEqual(self.prompts, [])
+        # 로컬 순위 그대로 + 기어 2 에서만 나온 노트를 그 차례대로 뒤에
+        self.assertEqual(res["rank"][:len(self.local)], self.local)
+        self.assertEqual(res["rank"][len(self.local):], [p for p in res["graph"] if p not in self.local])
+
+    def test_auto_2_deep_with_consent_runs_s2(self):
+        """② 복합 질문(DEEP) + 동의·사본 표지 = 고정 2단계 S2 + 재순위 + 1 대 1."""
+        self.agree()
+        res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api=API, config=self.cfg(),
+                      http=FakeServer(self.records), transport=self.transport, mode="DEEP")
+        self.assertEqual((res["s2"], res["fused"]), ("ran(hops=2)", "yes"))
+        self.assertEqual(res["calls"]["generate"], 2)
+
+    def test_auto_3_no_consent_never_calls_model_in_any_mode(self):
+        """③ 동의 없음 = 모드와 상관없이 모델 호출 0 · 1 대 1 까지."""
+        for mode in ("QUICK", "DEEP", "WIDE", ""):
+            res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api=API, config=self.cfg(),
+                          http=FakeServer(self.records), transport=self.transport, mode=mode)
+            self.assertEqual(res["fused"], "append" if mode == "QUICK" else "yes", mode)
+            self.assertEqual(res["calls"]["generate"], 0, mode)
+            self.assertTrue(res["s2"] in ("skip(quick)", "skip(consent:no_record)"), (mode, res["s2"]))
+        self.assertEqual(self.prompts, [])
+
+    def test_auto_4_server_off_falls_back_to_local(self):
+        """④ 서버 꺼짐(API 빈 값) = 기어 1 로컬 순위 그대로 · 요청 0."""
+        self.agree()
+        for mode in ("QUICK", "DEEP"):
+            srv = FakeServer(self.records)
+            res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api="", config=self.cfg(),
+                          http=srv, transport=self.transport, mode=mode)
+            self.assertEqual((res["s2"], res["fused"], res["rank"]), ("skip(no-api)", "local-only", self.local), mode)
+            self.assertEqual(srv.requests, {"GET": 0, "POST": 0})
+
+    # ── 2.0.2 작은 볼트: 색인 전체가 첫 풀 ──
+    def test_small_vault_skips_model_calls_and_reranks_first_pool_once(self):
+        self.agree()
+        srv = FakeServer(self.records, note_count=16)  # 서버 스냅숏 세대 등록 16 노트 ≤ 50
+        res = self.run_deep(srv)
+        self.assertEqual((res["s2"], res["fused"]), ("skip(small-vault)", "yes"))
+        self.assertEqual(res["calls"], {"search": 1, "generate": 0, "rerank": 1})
+        self.assertEqual(self.prompts, [])
+        self.assertEqual(res["excerpt"], [])
+        self.assertEqual(srv.posted[0]["q"], "질문")
+        first = [self.path[k] for k in "ABCDEF"]
+        self.assertEqual(sorted(res["graph"]), sorted(first))  # 같은 노트 · 재순위 차례
+        self.assertEqual(res["rank"], FUSION.fuse(self.local, res["graph"]))
+
+    def test_small_vault_rule_off_for_a_big_vault_with_a_narrow_first_answer(self):
+        # 첫 응답이 6 행뿐이어도 볼트(로컬 색인)가 51 노트면 작은 볼트가 아님 → S2 그대로
+        self.agree()
+        res = self.run_deep(FakeServer(self.records, note_count=KD.SMALL_VAULT_NOTES + 1))
+        self.assertEqual(res["s2"], "ran(hops=2)")
+
+    def test_small_vault_needs_the_same_generation_count_from_the_server(self):
+        # 판정 값 = 첫 응답과 같은 스냅숏 세대의 «등록 노트 수».
+        # 서버가 그 수를 안 주면 모름 = 작은 볼트로 단정하지 않음 → S2 를 돈다. 로컬 기어 1 색인 수는 쓰지 않는다 —
+        # 로컬 색인은 서버 세대와 다를 수 있다(빼는 폴더·묵은 색인).
+        self.agree()
+        res = self.run_deep(FakeServer(self.records))
+        self.assertEqual(res["s2"], "ran(hops=2)")
+        for bad in (0, -1, "16", 16.0, True):
+            self.prompts = []  # 가짜 생성기는 들어온 차례로 답을 고름 — 반복마다 새로
+            res = self.run_deep(FakeServer(self.records, note_count=bad))
+            self.assertEqual(res["s2"], "ran(hops=2)", bad)
+
+    def test_rerank_timeout_is_its_own_reason_and_the_timeout_is_60s(self):
+        # 75쌍 KURE 재순위가 10.09초 → 10초 시한이 먼저 끊고 rerank-invalid 로 삼켰다.
+        # 시한 = search.md 첫 검색 curl --max-time 60 과 같게 · 시한 초과는 rerank-timeout 으로 따로 적는다.
+        import urllib.error
+        self.assertEqual(KD.HTTP_TIMEOUT_S, 60)
+        self.assertIn("rerank-timeout", KD.REASONS)
+        self.agree()
+        seen = []
+        for exc in (TimeoutError("timed out"), urllib.error.URLError(TimeoutError("timed out"))):
+            def hook(out, exc=exc):
+                raise exc
+            srv = FakeServer(self.records, rerank_hook=hook)
+            real = srv.__call__
+            res = self.run_deep(lambda m, u, b=None, timeout=None: (seen.append(timeout), real(m, u, b, timeout))[1])
+            self.prompts = []
+            self.assertEqual(res["s2"], "stopped(rerank-timeout)", exc)
+        self.assertEqual(set(seen), {60})
+        srv = FakeServer(self.records, rerank_hook=lambda out: (_ for _ in ()).throw(ValueError("bad json")))
+        self.assertEqual(self.run_deep(srv)["s2"], "stopped(rerank-invalid)")
+
+    def test_server_kure_tokenizer_mismatch_is_its_own_skip_reason(self):
+        # 엔진이 KURE 토크나이저 지문이 기준과 달라 KURE 만 끈 경우(스냅숏 없음 + kure_disabled) → S2 건너뜀 · 모델 호출 0
+        def hook(q, reply):
+            reply.pop("snapshot_id", None)
+            reply["kure_disabled"] = "tokenizer-mismatch"
+            return reply
+        self.agree()
+        srv = FakeServer(self.records, rows_hook=hook)
+        res = self.run_deep(srv)
+        self.assertEqual(res["s2"], "skip(rerank-tokenizer-mismatch)")
+        self.assertEqual((res["calls"]["generate"], srv.requests["POST"]), (0, 0))
+        self.assertIn("rerank-tokenizer-mismatch", KD.REASONS)
+
+    def test_server_kure_tokenizer_unverified_is_its_own_skip_reason(self):
+        # 엔진이 KURE 토크나이저를 확인하지 못해(불러오기 실패 등) 스냅숏을 안 준 경우 → skip(no-snapshot) 이 아니라 전용 까닭
+        def hook(q, reply):
+            reply.pop("snapshot_id", None)
+            reply["kure_disabled"] = "tokenizer-unverified"
+            return reply
+        self.agree()
+        srv = FakeServer(self.records, rows_hook=hook)
+        res = self.run_deep(srv)
+        self.assertEqual(res["s2"], "skip(rerank-tokenizer-unverified)")
+        self.assertEqual((res["calls"]["generate"], srv.requests["POST"]), (0, 0))
+        self.assertIn("rerank-tokenizer-unverified", KD.REASONS)
+
+    def test_small_vault_without_consent_still_no_rerank(self):
+        srv = FakeServer(self.records, note_count=16)
+        res = self.run_deep(srv)
+        self.assertEqual(res["s2"], "skip(consent:no_record)")
+        self.assertEqual(srv.requests["POST"], 0)
+
     def test_mock_no_snapshot(self):
         self.agree()
         srv = FakeServer(self.records, strip_snapshot=True)
@@ -451,6 +581,23 @@ class DeepMock(unittest.TestCase):
             KD.RERANK_MAX_REQUESTS = old
         self.assertEqual((res["s2"], srv.requests["POST"]), ("stopped(rerank-invalid)", 7))
 
+    def test_generate_failure_is_not_reported_as_ran(self):
+        """생성 한도(usage_limit_reached) = stopped(generate-error) · 서버 첫 순위 그대로 · ran(hops=0) 아님."""
+        self.agree()
+        srv = FakeServer(self.records)
+        res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api=API, config=self.cfg(),
+                      http=srv, transport=lambda m, p: {"state": "error", "text": "", "detail": "usage_limit_reached"})
+        self.assertEqual((res["s2"], res["calls"]["generate"], res["calls"]["rerank"]), ("stopped(generate-error)", 1, 0))
+        self.assertEqual(res["generate_detail"], "usage_limit_reached")
+
+    def test_model_stop_is_still_ran_hops_zero(self):
+        self.agree()
+        srv = FakeServer(self.records)
+        res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api=API, config=self.cfg(),
+                      http=srv, transport=lambda m, p: {"state": "ok", "text": "STOP"})
+        self.assertEqual(res["s2"], "ran(hops=0)")
+        self.assertNotIn("generate_detail", res)
+
     def test_mock_no_consent_two_line_replies_never_generate(self):
         srv = FakeServer(self.records)
         res = self.run_deep(srv)  # 동의 기록 없음
@@ -522,8 +669,9 @@ class DeepMock(unittest.TestCase):
         self.assertIsNone(re.search(r"\$[0-9]", block))
         self.assertNotIn("--local-rank-json", block)
         lines = block.split("\n")
-        self.assertEqual(lines[0], 'QUERY="…"; VAULT_PATH="…"; VAULT_MODE="…"; LOCAL_RANK_B64="…"; API=""')
-        lines[0] = 'QUERY=%s; VAULT_PATH=%s; VAULT_MODE=same; LOCAL_RANK_B64="%s"; API=""' % (
+        self.assertEqual(lines[0], 'QUERY="…"; VAULT_PATH="…"; VAULT_MODE="…"; LOCAL_RANK_B64="…"; API=""; KM_MODE="…"')
+        self.assertIn('--mode "${KM_MODE:-}"', block)
+        lines[0] = 'QUERY=%s; VAULT_PATH=%s; VAULT_MODE=same; LOCAL_RANK_B64="%s"; API=""; KM_MODE=QUICK' % (
             json.dumps("질문"), json.dumps(self.vault), b64)
         script = "\n".join(lines).replace("${CLAUDE_PLUGIN_ROOT}", ROOT if plugin_root is None else plugin_root)
         r = subprocess.run(["bash", "-c", script], cwd=self.base, capture_output=True, text=True, timeout=60,

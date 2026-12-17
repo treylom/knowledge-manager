@@ -27,6 +27,7 @@ knowledge-manager로 그린 그래프(frontmatter + 위키링크) 위에 GraphRA
   - `subscription-cli` — 이 컴퓨터에 로그인된 Claude Code 를 그대로 씁니다. API 열쇠를 쓰지 않습니다. 구독 한도를 Claude 채팅과 함께 씁니다.
   - `api-sdk` — Anthropic API 열쇠로 부르는 유료 길입니다. 열쇠는 환경 변수에서 SDK 가 직접 읽고, 설정 파일에는 적지 않습니다.
 - **검색 서버가 꺼져 있어도 `/km:search` 는 동작합니다.** 로컬 색인(SQLite)과 구조 문서로 찾습니다.
+- **뜻 검색·재순위 모델은 사용자가 고릅니다.** `km-config.json` 의 `graphrag.embedModel` · `graphrag.rerankerModel` 에 적으면 `tofugraph.sh build`·`serve` 가 그 모델로 짓고 띄웁니다(환경 변수 `GRAPHRAG_EMBED_MODEL` · `GRAPHRAG_RERANKER_MODEL` 이 있으면 그것이 먼저). 비워 두면 엔진 기본값(`paraphrase-multilingual-MiniLM-L12-v2` · `BAAI/bge-reranker-base`)입니다. 벤치에서 고른 짝은 `BAAI/bge-m3` · `nlpai-lab/KURE-Reranker-nano` 이고, 심층 검색의 단계별 재순위(S2)는 재순위 모델이 `KURE-Reranker-nano` 일 때만 돕니다. 임베딩 모델을 바꾸면 `build` 를 다시 해야 합니다(색인의 벡터가 그 모델로 지어지므로). 모델 파일은 처음 한 번 내려받습니다.
 
 ## 첫 실행 마법사 — 5단계 (에이전트용)
 
