@@ -10,7 +10,7 @@ Agent Teams worktree 버그를 우회하고, auto-sync 경합을 방지.
 
 > **push 는 따로 묻는다**: 묶음마다 하는 것은 커밋까지다. 정리가 모두 끝난 뒤 원격 저장소에도 올릴지 한 번 묻고, 원한다고 할 때만 `git push` 를 친다. push 한 것은 볼트를 되돌려도 원격 저장소에 남는다.
 >
-> **토큰이 든 설정 파일은 커밋하지 않는다**: `git add -A` 를 치기 전에 `git status --short --untracked-files=all` 을 보고, `km-config*.json` 이나 `.mcp*.json` 이 있으면 멈춘다. 토큰이 들어 있을 수 있으니 그 두 줄을 그 파일이 있는 폴더의 `.gitignore` 에 적으라고 알린다(파일은 열지 않는다 · 이미 git 에 들어 있으면 README 의 «토큰이 든 파일은 커밋하지 않기»).
+> **토큰이 든 설정 파일은 커밋하지 않는다**: `git add -A` 를 치기 전에 `git status --short --untracked-files=all` 을 보고, `km-config*.json` 이나 `.mcp*.json` 이 있으면 멈춘다. 토큰이 들어 있을 수 있으니 그 두 줄을 그 파일이 있는 폴더의 `.gitignore` 에 적으라고 알린다(파일은 열지 않는다 · 이미 git 에 들어 있으면 KM README 의 «자세한 사용 안내» → «토큰 파일 관리»).
 
 ## 적용 시점
 

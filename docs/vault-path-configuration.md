@@ -2,7 +2,7 @@
 
 This document is the authoritative technical reference for how knowledge-manager turns a cloned git repository into a personalised, working installation. It describes the placeholder system, the substitution engine, the skip-worktree mechanism, and the most common troubleshooting cases.
 
-If you are a **user**, the short version is in [`README.md`](../README.md#installation--configuration).
+If you are a **user**, the short version is in [`docs/guide.ko.md`](guide.ko.md#설치와-업데이트).
 If you are an **AI agent editing this repo**, read [`CLAUDE.md`](../CLAUDE.md) or [`AGENTS.md`](../AGENTS.md) first.
 
 ---
@@ -316,7 +316,7 @@ bash scripts/configure-vault-paths.sh
 
 ## Related Documents
 
-- [`README.md`](../README.md#installation--configuration) — end-user installation and update instructions.
+- [`docs/guide.ko.md`](guide.ko.md#설치와-업데이트) — end-user installation and update instructions.
 - [`CLAUDE.md`](../CLAUDE.md) — Claude Code-specific editing contract.
 - [`AGENTS.md`](../AGENTS.md) — vendor-neutral AI agent editing contract.
 - [`docs/plans/2026-04-06-vault-path-placeholders-design.md`](plans/2026-04-06-vault-path-placeholders-design.md) — original design plan with decision rationale.

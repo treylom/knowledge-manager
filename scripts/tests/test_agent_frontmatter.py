@@ -20,7 +20,7 @@ T3 «명령 파일이 X 를 한다» 글이 명령 파일 실제와 맞는가
   --agents-dir D    에이전트 파일 폴더(기본 = 저장소 agents/)
   --commands-dir D  명령 파일 폴더(기본 = 저장소 commands/)
   --skills-dir D    T3 의 거짓 문장 찾기에 넣을 스킬 폴더(기본 = 저장소 skills/ · 빈 문자열 = 건너뜀)
-  --no-docs         README.md · CLAUDE.md · AGENTS.md · .agent/skills 를 T3 찾기에서 뺀다
+  --no-docs         README · docs/guide · CLAUDE.md · AGENTS.md · .agent/skills 를 T3 찾기에서 뺀다
 표준 라이브러리만. 자체 점검(양성 · 음성)은 매번 먼저 돈다.
 """
 import argparse
@@ -277,7 +277,7 @@ def main():
     if a.skills_dir:
         files += sorted(glob.glob(os.path.join(a.skills_dir, "*.md")) + glob.glob(os.path.join(a.skills_dir, "*", "SKILL.md")))
     if not a.no_docs:
-        files += [os.path.join(REPO, n) for n in ("README.md", "CLAUDE.md", "AGENTS.md") if os.path.exists(os.path.join(REPO, n))]
+        files += [os.path.join(REPO, n) for n in ("README.md", "README.en.md", "docs/guide.ko.md", "docs/guide.en.md", "CLAUDE.md", "AGENTS.md") if os.path.exists(os.path.join(REPO, n))]
         files += sorted(glob.glob(os.path.join(REPO, ".agent", "skills", "*", "SKILL.md")))
     claims = []
     for p in files:

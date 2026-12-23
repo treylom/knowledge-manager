@@ -229,7 +229,7 @@ S5-02	ko	벤치 정리하다 찾은 자료야 [첨부 2개 paper-a.pdf, paper-b.
 S5-03	en	for the KM 2.0 bench notes, save https://example.com/eval-guide to my vault	/km:knowledge-manager	pos	5-①	-	URL + vault + save verb beats KM-meta block
 S5-04	ko	km 저장할 수 있어요? https://example.com/ml-notes	/km:knowledge-manager	pos	5-②	-	의문형 저장 요청 = 양성
 S5-05	ko	KM저장할래요? https://example.com/pasta-recipe	/km:knowledge-manager	pos	5-②	-	붙여 쓴 청유형 저장 = 양성
-S5-06	ko	이거 km으로 저장을 안했어? https://example.com/travel-tips	/km:knowledge-manager	pos	5-②	-	의문형 저장 요청 = 양성(질문 제외는 비저장 명령만)
+S5-06	ko	이 글은 아직 km에 저장 안 했나요? https://example.com/travel-tips	/km:knowledge-manager	pos	5-②	-	의문형 저장 요청 = 양성(질문 제외는 비저장 명령만)
 S5-07	en	can you save this to my vault? https://example.com/post	/km:knowledge-manager	pos	5-②	-	question-form save request counts as save
 S5-08	ko	이 글 볼트에 저장해두세요 https://example.com/checklist	/km:knowledge-manager	pos	5-③	-	저장해두세요 = 명령·청유형 → 저장
 S5-09	ko	이 메모 볼트에 저장해두고 나중에 다시 보자	/km:knowledge-manager	pos	5-③	-	저장해두고 = 명령·청유형 → 저장
@@ -237,7 +237,7 @@ S5-10	ko	저장해 둔 독서 메모 어디 있지?	/km:search-q	pos	5-③	read	
 S5-11	ko	정리해 뒀던 운동 기록 노트 찾아줘	/km:search-q	pos	5-③	read	정리해 뒀던 = 과거 관형형 → 검색
 S5-12	en	keep this saved in my vault: notes on spaced repetition	/km:knowledge-manager	pos	5-③	-	imperative save, not past-tense lookup
 S5-13	en	where is the note I saved on sourdough last week	/km:search-q	pos	5-③	read	past-tense saved = search
-S5-14	ko	오늘 km setup도 지금 볼트에 맞는지 모르겠네	NONE	neg	5-④	-	축약 접두어가 문장 중간 · 명령 아님
+S5-14	ko	어제 돌려 본 km setup 이 이 폴더와 맞는지 모르겠네	NONE	neg	5-④	-	축약 접두어가 문장 중간 · 명령 아님
 S5-15	ko	km:search 를 고치는 작업 언제 끝나?	NONE	neg	5-④	-	/km: 직접 호출 아님 · 문장 중간 언급 + 개발 메타
 S5-16	en	I think km q is slower than before	NONE	neg	5-④	-	prefix mid-sentence, not a command
 S5-17	en	yesterday I tried km save on a long article	NONE	neg	5-④	-	prefix mid-sentence, past narration

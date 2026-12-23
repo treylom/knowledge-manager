@@ -19,7 +19,7 @@
 Read these files **in this order** before making any edit:
 
 1. [`CLAUDE.md`](CLAUDE.md) — the same contract written for Claude Code, with a worked example of source-vs-substituted file forms.
-2. [`README.md`](README.md) — end-user documentation; see the `## Installation & Configuration` section for how the placeholder system is presented to users.
+2. [`README.md`](README.md) — end-user documentation; the detailed guide is [`docs/guide.ko.md`](docs/guide.ko.md), where `클론 환경 업데이트` is how the placeholder system is presented to users.
 3. [`docs/vault-path-configuration.md`](docs/vault-path-configuration.md) — full technical reference: config schema, substitution algorithm, skip-worktree mechanism, troubleshooting.
 
 If you are unable to read those files for any reason, stop and ask the user to paste their contents rather than guessing.

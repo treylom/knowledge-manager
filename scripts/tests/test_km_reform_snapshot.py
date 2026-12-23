@@ -282,9 +282,9 @@ class Snapshot(unittest.TestCase):
                     self.assertEqual(code, 0, out)
 
     def test_a_token_file_already_in_git(self):
-        """README 의 «토큰이 든 파일은 커밋하지 않기»대로 — 뺀 뒤의 태그로 되돌리면 설정 파일은 그대로, 빼기 전의 태그로 되돌리면 옛 내용으로 바뀐다"""
-        readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        part = readme[readme.index("**토큰이 든 파일은 커밋하지 않기**"):].split("\n\n")[0]
+        """docs/guide.ko.md 의 «토큰이 든 파일은 커밋하지 않기»대로 — 뺀 뒤의 태그로 되돌리면 설정 파일은 그대로, 빼기 전의 태그로 되돌리면 옛 내용으로 바뀐다"""
+        guide = (ROOT / "docs/guide.ko.md").read_text(encoding="utf-8")
+        part = guide[guide.index("**토큰이 든 파일은 커밋하지 않기**"):].split("\n\n")[0]
         ways = re.findall(r"`([^`]+\.json)`", next(x for x in part.splitlines() if x.startswith("1. ")))
         self.assertEqual(len(ways), 2, ways)
         out_of_git = re.search(r"`(git rm --cached km-config\.json)`", part).group(1)

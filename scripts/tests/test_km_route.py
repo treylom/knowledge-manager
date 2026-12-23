@@ -204,7 +204,7 @@ def main():
         check("detector itself (no shell wrapper): %s → exit 0" % name, p.returncode == 0 and not p.stderr.strip(), p.stderr[:200])
 
     # explicit prefix followed by a question or narration does not fire
-    for text in ("km update 됐어?", "km update already landed?", "Km search 아무도 안써?", "km search is slower than before"):
+    for text in ("km update 됐어?", "km update already landed?", "Km search 이제 안 써?", "km search is slower than before"):
         check("prefix + question/narration → NONE: %s" % text, mod.route(words, text, env={})[0] is None)
     check("control: km update → km-update", mod.route(words, "km update", env={})[0] == "km-update")
     for text, want in (("이 PDF 노트로 만들어줘", "knowledge-manager"), ("km 써서 회의 기록 찾아줘", "search-q"),

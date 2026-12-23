@@ -74,8 +74,8 @@ echo "저장: $PLAN"
 
 ```bash
 [ -d "$VAULT_PATH" ] || { echo "볼트 폴더를 모릅니다 — 이 블록 맨 앞에 VAULT_PATH='<볼트 폴더>' 를 적고 다시 치세요. 아직 아무것도 바꾸지 않았습니다."; exit 1; }
-# 토큰이 들어 있을 수 있는 설정 파일은 커밋하라고 이끌지 않는다(자세한 것은 README 한 곳에)
-km_tokens() { printf '%s\n' "커밋하면 안 되는 파일(토큰이 들어 있을 수 있음): ${1:-km-config.json .mcp.json}" "그 파일이 있는 폴더의 .gitignore 에 km-config*.json 과 .mcp*.json 을 한 줄씩 적고, 그 .gitignore 는 커밋하세요." "이미 git 에 들어 있는 파일이면 그것만으로는 안 빠집니다 — KM README 의 «토큰이 든 파일은 커밋하지 않기»를 보세요."; }
+# 토큰이 들어 있을 수 있는 설정 파일은 커밋하라고 이끌지 않는다(자세한 것은 docs/guide.ko.md 한 곳에)
+km_tokens() { printf '%s\n' "커밋하면 안 되는 파일(토큰이 들어 있을 수 있음): ${1:-km-config.json .mcp.json}" "그 파일이 있는 폴더의 .gitignore 에 km-config*.json 과 .mcp*.json 을 한 줄씩 적고, 그 .gitignore 는 커밋하세요." "이미 git 에 들어 있는 파일이면 그것만으로는 안 빠집니다 — KM README 의 «자세한 사용 안내» → «토큰 파일 관리»를 보세요."; }
 if ! git -C "$VAULT_PATH" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo "vault 가 git 이 아닙니다 — git -C \"$VAULT_PATH\" init 을 하고 지금 노트를 커밋한 뒤 apply 를 다시 실행하세요. 스냅샷 없이 apply 는 진행하지 않습니다."
   km_tokens

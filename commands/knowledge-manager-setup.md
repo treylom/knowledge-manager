@@ -339,7 +339,7 @@ if (isClaudeCodeCLI.includes("NOT_FOUND")) {
 Antigravity 또는 다른 환경을 사용 중이신 것 같아요.
 
 MCP 서버를 수동으로 설정해야 해요.
-README.md의 "Antigravity 설정" 섹션을 참고해주세요.
+KM README 의 «자세한 사용 안내» → «설정 파일 위치와 세부 키»에 적힌 Antigravity 자리를 참고해주세요.
   `)
   // Phase 5로 건너뛰기 (설정 파일만 생성)
 }
@@ -820,9 +820,9 @@ if [ -f "$KM_MB" ]; then python3 -I -B "$KM_MB" --status --config ./km-config.js
 ```
 
 - `MB_STATE=ok` → 완료 화면 «설치된 도구»에 `✅ 지난 대화 검색 — ` + `MB_TAIL=` 의 `연결됨(…)` 그대로. 바로 아래에 `MB_NOTE=` 의 글(찾은 조각이 누구에게 가는지 · 끄는 법)을 줄이지 말고 글자 그대로 적는다.
-- `absent` → `⬜ 지난 대화 검색 — memory-bank 플러그인을 따로 깔면 /km:search 가 함께 찾아요(README «지난 대화도 같이 찾기»)`.
+- `absent` → `⬜ 지난 대화 검색 — memory-bank 플러그인을 따로 깔면 /km:search 가 함께 찾아요(README 의 «자세한 사용 안내» → «지난 대화도 같이 찾기»)`.
 - 그 밖 → `⬜ 지난 대화 검색 — ` + `MB_NOTE=` 의 글(없으면 `확인 못 함`).
-- 이 셋업은 memory-bank 를 깔거나 켜지 않는다 — 이 컴퓨터의 대화를 모두 읽는 플러그인이라, 사용자가 README 를 보고 스스로 고른다.
+- 이 셋업은 memory-bank 를 깔거나 켜지 않는다 — 이 컴퓨터의 대화를 모두 읽는 플러그인이라, 사용자가 docs/guide.ko.md 를 보고 스스로 고른다.
 
 ```
 ═══════════════════════════════════════════════════════════

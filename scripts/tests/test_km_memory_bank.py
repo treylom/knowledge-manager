@@ -633,7 +633,7 @@ class FirstTime(Base):
             self.assertEqual("지금 쓰는 모델에게" in note, not claude, note)
 
     def test_the_guides_say_the_same(self):
-        self.assertIn(self.TEXT.strip(), read(os.path.join(REPO, "README.md")))
+        self.assertIn(self.TEXT.strip(), read(os.path.join(REPO, "docs", "guide.ko.md")))
         h = Home(self.tmp, told=False); h.install(); h.save()   # the setup screen prints it from the script; it does not count as told
         self.assertIn("MB_NOTE=" + self.TEXT, self.script(h, "--status").communicate(timeout=60)[0])
         self.assertFalse(os.path.exists(h.told))

@@ -12,7 +12,7 @@ description: Use when needing Archive Reorganization Mode (Mode R) - 대규모 v
 
 > **push 는 따로 묻는다**: 묶음마다 하는 것은 커밋까지다. 정리가 모두 끝난 뒤 원격 저장소에도 올릴지 한 번 묻고, 원한다고 할 때만 `git push` 를 친다. push 한 것은 볼트를 되돌려도 원격 저장소에 남는다.
 >
-> **토큰이 든 설정 파일은 커밋하지 않는다**: `git add -A` 를 치기 전에 `git status --short --untracked-files=all` 을 보고, `km-config*.json` 이나 `.mcp*.json` 이 있으면 멈춘다. 토큰이 들어 있을 수 있으니 그 두 줄을 그 파일이 있는 폴더의 `.gitignore` 에 적으라고 알린다(파일은 열지 않는다 · 이미 git 에 들어 있으면 README 의 «토큰이 든 파일은 커밋하지 않기»).
+> **토큰이 든 설정 파일은 커밋하지 않는다**: `git add -A` 를 치기 전에 `git status --short --untracked-files=all` 을 보고, `km-config*.json` 이나 `.mcp*.json` 이 있으면 멈춘다. 토큰이 들어 있을 수 있으니 그 두 줄을 그 파일이 있는 폴더의 `.gitignore` 에 적으라고 알린다(파일은 열지 않는다 · 이미 git 에 들어 있으면 KM README 의 «자세한 사용 안내» → «토큰 파일 관리»).
 
 > **시작하기 전에 되돌릴 수 있게 해 둔다**: `/km:reform apply` 로 들어온 것이 아니면, Phase R0 을 시작하기 전에 `commands/reform.md` 의 «① 스냅샷» 블록을, 맨 앞에 `VAULT_PATH='<볼트 폴더>'` 한 줄만 더해 그대로 친다. 그 블록이 멈추면(볼트가 git 이 아님 · 커밋하지 않은 것이 있음 등) 찍힌 까닭을 보여 주고 이 작업도 여기서 끝낸다. 스냅샷 없이 시작하지 않는다. 그 블록이 «이번 정리에서 뺍니다»라고 한 노트는 이 작업의 대상에서도 뺀다. Phase R4 가 끝나면 같은 글의 «③-1 사라진 노트 확인»을 하고, 되돌리겠다고 하면 «⑥ 롤백»을 그대로 따른다.
 
