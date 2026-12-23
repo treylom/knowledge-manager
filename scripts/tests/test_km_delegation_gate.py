@@ -6,8 +6,11 @@
 보는 것: 명세(km_delegation.yaml)를 표준 라이브러리로 읽는가(model haiku · bulk 한 번에 4 · setup 최소 2) ·
 bulk plan 표와 기록 · 목차 노트 이름 규칙(폴더에 있음 / MOC-Map 생성 예정 / 이름 겹침 → 상위 접두) ·
 --dry-run 은 쓰지 않음 · check 통과 1 · 영수증 모자람 1 · 영수증 없는 새 노트 1 · 영수증이 말한 노트 없음 1 ·
-절대 경로·NFD 한글 이름 영수증 · --only 번호 유지 · setup 은 빈 볼트에서도 일꾼 2 · 큰 볼트는 나눔 · 측정 불가 = exit 2. 임시 폴더만 만들고 지운다. 표준 라이브러리만.
+절대 경로·NFD 한글 이름 영수증 · --only 번호 유지 · related(낱말 파일로 관련 노트 찾기 · 예전 찾기에서 나오던 원본은 여기서도 나옴) · setup 은 빈 볼트에서도 일꾼 2 · 큰 볼트는 나눔 · 측정 불가 = exit 2. 임시 폴더만 만들고 지운다. 표준 라이브러리만.
 """
+import contextlib
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -74,9 +77,106 @@ def bulk_fixture(tmp):
     return src, vault, plan_json, assign
 
 
+def related_cases(tmp):
+    """일꾼이 낱말 파일을 쓰고 치는 related — 나와야 하는 노트 · 나오면 안 되는 노트 · 낱말이 없을 때 · 예전 찾기와 견주기."""
+    import unicodedata
+    vault, src = os.path.join(tmp, "rv"), os.path.join(tmp, "rv", "00-원본")
+    nfd = lambda s: unicodedata.normalize("NFD", s)
+    head = "---\ntitle: \"t\"\n---\n# 제목\n\n## 요약\n"
+    write(os.path.join(vault, "20-웹정리", "LLM 위키 정리.md"), head + "위키를 에이전트로 정리하는 법 \U0001f600\n")
+    write(os.path.join(vault, "20-웹정리", nfd("기억 구조") + ".md"), head + nfd("에이전트의 기억을 나눠 적는다\n"))
+    write(os.path.join(vault, "10-논문", "Paged-Context.md"), head + "Agentic MEMORY and LONG context\n")
+    write(os.path.join(vault, "70-내강의", "강의 소개.md"), head + "Second Brain 강의 스물\n")
+    write(os.path.join(vault, "메모", "모두 든 글.md"), head + "위키 · 에이전트 · wiki\n")
+    for rel in ("_meta/위키.md", "000-START-HERE/위키.md", "Library/Research/_km-log.md", "60-자료/a[b]위키.md", "60-자료/c#위키.md", "60-자료/d^위키.md", "60-자료/60-자료-MOC.md", "잡담.md"):
+        write(os.path.join(vault, *rel.split("/")), "위키 에이전트 기억\n" if rel != "잡담.md" else "딴 이야기\n")
+    docs = {"가.md": "위키\n에이전트\nwiki", "나.md": "context agentic\nZZQX", "다.md": "- 강의\n- second brain", "라.md": "기억, 구조", "마.md": "ZZQX없는말"}
+    for name in docs:
+        write(os.path.join(src, name), "위키 에이전트 기억 agentic memory 강의\n")
+    plan = os.path.join(tmp, "rplan.json")
+    p = subprocess.run([sys.executable, "-I", "-B", os.path.join(REPO, "scripts", "km_bulk_plan.py"), src, "--json", "--vault", vault, "--folder", "60-자료"],
+                       stdout=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+    write(plan, p.stdout)
+    rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan, "--json")
+    rec = json.loads(out)
+    ids = {t["source_rel"]: t["id"] for t in rec["tasks"]}
+    ask = lambda name: run("related", "--run", rec["run"], "--id", ids[name])
+    rc, out, err = ask("가.md")
+    check("related-no-words-file", rc == 0 and out.startswith("RELATED=0 — 찾을 낱말이 없음: ") and os.path.join(rec["run"], "words", ids["가.md"] + ".txt") in out, out + err)
+    write(os.path.join(rec["run"], "words", ids["가.md"] + ".txt"), " \n-\n")
+    check("related-empty-words-file", ask("가.md")[1].startswith("RELATED=0 — 찾을 낱말이 없음: "))
+    got, old = {}, {}
+    for name, words in docs.items():
+        write(os.path.join(rec["run"], "words", ids[name] + ".txt"), words + "\n")
+        rc, out, err = ask(name)
+        lines = out.splitlines()
+        got[name] = [x.split("]]")[0][4:] for x in lines[1:]]
+        check("related-count-line-" + ids[name], rc == 0 and lines[0].startswith("RELATED=%d — 낱말: " % len(got[name])), out + err)
+        # 예전 일꾼 글의 찾기: 낱말마다 볼트를 grep(_meta · 000-START-HERE 는 뺌) — 원본 자신과 목차 노트는 어차피 잇지 않음
+        g = subprocess.run(["grep", "-rliF", "--include=*.md"] + [x for w in words.replace(",", "\n").splitlines() for x in ("-e", w.strip("- "))] + ["."], cwd=vault,
+                           stdout=subprocess.PIPE, universal_newlines=True, encoding="utf-8").stdout.split("\n")
+        old[name] = [x for x in g if x and not x.startswith(("./_meta/", "./000-START-HERE/", "./00-원본/")) and not x.endswith(("-MOC.md", "_km-log.md")) and not set(x) & set("[#^")]
+    check("related-word-in-the-name-counts-more", got["가.md"] == ["LLM 위키 정리", "모두 든 글", "기억 구조"], str(got["가.md"]))
+    check("related-english-any-case-and-words-apart", got["나.md"] == ["Paged-Context"] and got["다.md"] == ["강의 소개"], str(got))
+    check("related-nfd-name-and-comma-words", got["라.md"] == ["기억 구조"], str(got["라.md"]))
+    check("decoy-related-nothing-for-unknown-word", got["마.md"] == [], str(got["마.md"]))
+    check("related-notes-as-many-as-the-old-search", {n for n in docs if old[n]} <= {n for n in docs if got[n]} and sum(map(bool, old.values())) >= 2, str(old))
+    first = ask("가.md")[1].splitlines()[1]
+    check("related-line-says-where-what-and-why", first.startswith("- [[LLM 위키 정리]] — 20-웹정리 · 맞은 낱말: 위키, 에이전트 · 위키를 에이전트로 정리하는 법"), first)
+    config = os.path.join(vault, "km-config.json")
+    write(config, json.dumps({"search": {"excludeDirs": ["20-웹정리"]}}, ensure_ascii=False))
+    out = ask("가.md")[1]
+    check("related-skips-folders-left-out-of-the-index", [x.split("]]")[0][4:] for x in out.splitlines()[1:]] == ["모두 든 글"], out)
+    os.unlink(config)
+    spec = importlib.util.spec_from_file_location("gate", SCRIPT)
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+
+    def on_old_screen(*args):  # 옛 한국어 윈도우 화면(cp949)에서 나가는 바이트
+        raw = io.BytesIO()
+        with contextlib.redirect_stdout(io.TextIOWrapper(raw, encoding="cp949")):
+            rc = gate.main(list(args))
+            sys.stdout.flush()
+            return rc, raw.getvalue().decode("utf-8", "replace")
+    write(os.path.join(vault, "메모", "麒麟 \U0001f600 위키.md"), "위키\n")
+    rc, out = on_old_screen("related", "--run", rec["run"], "--id", ids["가.md"])
+    check("related-names-survive-an-old-korean-screen", rc == 0 and "- [[麒麟 \U0001f600 위키]] — 메모" in out, out)
+    write(os.path.join(src, "麒麟 \U0001f600.md"), "위키\n")
+    p = subprocess.run([sys.executable, "-I", "-B", os.path.join(REPO, "scripts", "km_bulk_plan.py"), src, "--json", "--vault", vault, "--folder", "60-자료"],
+                       stdout=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+    write(plan, p.stdout)
+    rc, out = on_old_screen("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan, "--dry-run")
+    check("plan-names-survive-an-old-korean-screen", rc == 0 and "麒麟 \U0001f600.md" in out, out)
+
+    # 볼트 밖을 가리키는 파일 링크는 보지 않는다(볼트 안을 가리키는 것은 본다)
+    write(os.path.join(tmp, "밖.md"), "위키 에이전트 wiki 밖의 글\n")
+    write(os.path.join(vault, "메모", "안.md"), "위키 에이전트 wiki 안의 글\n")
+    for name, to in (("밖으로", os.path.join(tmp, "밖.md")), ("안으로", os.path.join(vault, "메모", "안.md")), ("없는 데로", os.path.join(tmp, "없음.md"))):
+        os.symlink(to, os.path.join(vault, "메모", name + ".md"))
+    out = ask("가.md")[1]
+    check("related-link-out-of-the-vault-is-skipped", "밖" not in out and "[[안으로]]" in out and "[[안]]" in out, out)
+
+    # 폴더 이름과 본문의 줄바꿈 · 화면 제어 글자로 줄이 늘지 않는다
+    write(os.path.join(vault, "메모\n- [[지은 줄]] — ㄱ", "위키 에이전트 wiki.md"), "위키\u2028- [[지은 줄]] — ㄴ\x1b[2J\x85- [[지은 줄]] — ㄷ\n")
+    lines = ask("가.md")[1].splitlines()
+    check("related-one-line-per-note", len(lines) == 1 + int(lines[0].split("=")[1].split(" ")[0]) and not [x for x in lines if x.startswith("- [[지은 줄]]") or "\x1b" in x]
+          and any(x.startswith("- [[위키 에이전트 wiki]]") for x in lines), str(lines))
+
+    # 맞는 노트가 여덟보다 훨씬 많아도 드문 낱말까지 맞은 노트가 여덟 안에 든다
+    for i in range(80):
+        write(os.path.join(vault, "20-웹정리", "AI 에이전트 정리 %02d.md" % i), "AI 에이전트를 정리한 글\n")
+        write(os.path.join(vault, "잡담", "이야기 %02d.md" % i), "딴 이야기\n")
+    write(os.path.join(vault, "10-논문", "KV 캐시 줄이기.md"), "KV cache 를 덜 쓰는 법\n")
+    write(os.path.join(vault, "10-논문", "긴 문맥 다루기.md"), "AI 에이전트가 KV 캐시와 프롬프트를 아끼는 법을 정리\n")
+    write(os.path.join(rec["run"], "words", ids["가.md"] + ".txt"), "AI\n에이전트\n정리\nKV 캐시\n프롬프트\n")
+    near = [x.split("]]")[0][4:] for x in ask("가.md")[1].splitlines()[1:]]
+    check("related-eight-at-most", len(near) == 8, str(near))
+    check("related-nearest-first-among-many", set(near[:2]) == {"KV 캐시 줄이기", "긴 문맥 다루기"}, str(near))
+    check("related-unknown-id-rc2", run("related", "--run", rec["run"], "--id", "99")[0] == 2)
+
+
 def main():
     # ── 명세 ────────────────────────────────────────────────────────
-    import importlib.util
     spec_mod = importlib.util.spec_from_file_location("gate", SCRIPT)
     gate = importlib.util.module_from_spec(spec_mod)
     spec_mod.loader.exec_module(gate)
@@ -122,6 +222,15 @@ def main():
         check("bulk-moc-existing", "[[논문-허브]] (있음)" in out, "")
         check("bulk-moc-prefix-on-clash", "[[web-20-웹정리-MOC]] (만들 것)" in out)
         check("bulk-moc-mocmap-planned", "[[리서치-목차]] (만들 것)" in out)
+
+        # ── 볼트 설정이 깨져 뺀 폴더를 못 읽으면 계획 표 때 한 줄 · 멀쩡하면 조용함 ──
+        config, warned = os.path.join(vault, "km-config.json"), {}
+        for label, text in (("good", '{"search": {"excludeDirs": ["web"]}}'), ("broken", '{"search": {"excludeDirs": ["web"]}')):
+            write(config, text)
+            rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan_json, "--assign", assign, "--dry-run")
+            warned[label] = (rc, err.count("KM_EXCLUDE_WARN="))
+        os.remove(config)
+        check("bulk-plan-says-when-the-vault-config-does-not-read", warned == {"good": (0, 0), "broken": (0, 1)}, str(warned))
 
         # ── 진짜 plan → 기록 ─────────────────────────────────────
         rc, out, err = run("plan", "--command", "bulk", "--vault", vault, "--plan-json", plan_json, "--assign", assign)
@@ -324,12 +433,25 @@ def main():
         check("decoy-moc-skips-failed-task", "기존 (2)".encode("utf-8") not in first)
         rc, out, err = run("check", "--run", run3)
         check("check-moc-run-pass", rc == 0, out)
+        # 리눅스는 같은 한글 이름도 합친 꼴(NFC)과 푼 꼴(NFD)을 다른 파일로 본다 — 푼 꼴로 적힌 노트와 목차 노트도 그 노트로 찾고, 목차 노트를 하나 더 만들지 않는다
+        for path, body in ((r3["tasks"][1]["note_path"], GOOD_NOTE), ("60-자료/60-자료-MOC.md", first.decode("utf-8"))):
+            os.remove(os.path.join(v3, path))
+            write(os.path.join(v3, "60-자료", unicodedata.normalize("NFD", os.path.basename(path))), body)
+        rc, out, err = run("shape", "--run", run3, "--id", r3["tasks"][1]["id"])
+        check("shape-nfd-name-rc0", rc == 0 and "SHAPE=OK" in out, out + err)
+        rc, out, err = run("moc", "--run", run3)
+        check("moc-nfd-names-found-not-made-again", rc == 0 and "새로 만듦 0 · 링크 줄 붙임 0 · 이미 있어 건너뜀 3" in out
+              and len(os.listdir(os.path.join(v3, "60-자료"))) == 4, out + err)
+        rc, out, err = run("check", "--run", run3)
+        check("check-nfd-names-pass", rc == 0, out)
         os.rename(os.path.join(v3, r3["tasks"][0]["note_path"]), os.path.join(v3, "60-자료", "딴 이름.md"))
         run("receipt", "--run", run3, "--id", r3["tasks"][0]["id"], "--status", "ok", "--note", "60-자료/딴 이름.md", "--model", "haiku")
         rc, out, err = run("check", "--run", run3)
         check("check-misplaced-note-rc1", rc == 1 and "자리 어긋남 1개" in out, out)
         rc, out, err = run("shape", "--run", run3, "--id", r3["tasks"][0]["id"])
         check("shape-wrong-place-rc1", rc == 1 and "발주 표의 자리에 노트가 없음" in out, out)
+
+        related_cases(tmp)
 
         # ── setup ──────────────────────────────────────────────
         empty = os.path.join(tmp, "empty-vault")

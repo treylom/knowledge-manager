@@ -60,6 +60,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -123,6 +124,9 @@ def best_section(lines, toks):
     return secs[best[1]] if best[1] is not None else None
 
 
+NO_LIST = '어느 폴더를 빼야 하는지 알 수 없음 — 볼트의 km-config.json 을 고치면 됨'
+
+
 def vault_index(vault):
     """vaultPath 안 .md 파일 상대경로 목록(질의당 1회 · 캐시) → (ok, 사유, [경로]). 숨은 폴더 포함 · .git/.obsidian/.trash 뺌.
     rg 있으면 rg --files(실측 2.3만 파일 ≈1초) · 없으면 os.walk + 마감. 실패(뿌리 없음·시한) = ok False — 부재가 아니다."""
@@ -152,8 +156,26 @@ def vault_index(vault):
             if time.time() > deadline:
                 res = (False, '시한 %gs' % LOOKUP_TIMEOUT, [])
                 break
+    if res[0] and res[2]:
+        ex, fts = _excludes(vault)
+        if ex and fts.EVERYTHING in ex:
+            res = (False, NO_LIST, [])
+        elif ex:
+            res = (res[0], res[1], [f for f in res[2] if not fts.is_excluded(f, ex)])
     _VAULT_INDEX[vault] = res
     return res
+
+
+def _excludes(vault):
+    """색인에서 뺀 폴더(/km:index exclude) — km_fts5_ws.exclude_dirs_for_vault 로 읽는다 · 못 읽으면 ([], None)."""
+    try:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("km_fts5_ws_rr", os.path.join(os.path.dirname(os.path.abspath(__file__)), "km_fts5_ws.py"))
+        fts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fts)
+        return fts.exclude_dirs_for_vault(vault), fts
+    except Exception:
+        return [], None
 
 
 def note_names(lines, sec):
@@ -181,11 +203,13 @@ def note_names(lines, sec):
     return out
 
 
-def lookup_command(names):
+def lookup_command(names, excludes=()):
     """«노트 찾기 못 함» 줄 끝에 붙는 실행 줄. vault 경로는 문자열로 넣지 않고 이미 정해진 셸 변수 "$VAULT_PATH" 로만
     가리키고(비었으면 ${VAULT_PATH:?} 가 멈춤), 노트 이름은 shlex.quote 로 감싼 -g 값으로만 넣는다 — 작은따옴표·$(…)·백틱·
-    공백이 든 이름·경로가 셸 명령이 되지 않게(생성한 줄을 그대로 치라고 지시하므로 실행 지점이다)."""
-    globs = ' '.join('-g %s' % sq(n + '.md') for n in names)
+    공백이 든 이름·경로가 셸 명령이 되지 않게(생성한 줄을 그대로 치라고 지시하므로 실행 지점이다).
+    뺀 폴더 = 앞에 **/ 를 붙이고(볼트 밖에서 치면 폴더 이름이 절대 경로에 안 맞는다) 대소문자를 가리지 않게, 한글은 두 꼴로."""
+    out = dict.fromkeys(re.sub(r'([][*?{}\\])', r'\\\1', unicodedata.normalize(f, d)) for d in excludes for f in ('NFC', 'NFD'))
+    globs = ' '.join(['-g %s' % sq(n + '.md') for n in names] + ['--iglob %s' % sq('!**/' + d + '/**') for d in out])
     return 'rg --files --hidden %s -- "${VAULT_PATH:?VAULT_PATH 를 이 vault 경로로 다시 할당}"' % globs
 
 
@@ -214,11 +238,13 @@ def note_line(path, toks, vault, corpus, root):
     if not ok:
         if not links:
             return None
+        if why == NO_LIST:
+            return '    ↳ 가리키는 노트 %s — 찾지 않음(%s · 부재 아님)' % ('·'.join('[[%s]]' % clean(n) for n in links[:NOTE_CAP]), why)
         # 명령은 따로 한 줄 — 원본 글에서 온 노트 이름(표시용)이 같은 줄에 있으면 이름 안에 «구분 문구 + 명령»을 넣어
         # 명령 시작점을 속일 수 있다(이름엔 줄바꿈이 없으므로 다음 줄은 고정 머리말 + 대본이 만든 명령뿐).
         return ('    ↳ 가리키는 노트 %s — 노트 찾기 못 함(%s · 부재 아님) · 레포 전체 훑기 ❌ · 찾을 땐 다음 줄 명령만\n'
                 '    ↳ $ %s'
-                % ('·'.join('[[%s]]' % clean(n) for n in links[:NOTE_CAP]), why, lookup_command(links[:NOTE_CAP])))
+                % ('·'.join('[[%s]]' % clean(n) for n in links[:NOTE_CAP]), why, lookup_command(links[:NOTE_CAP], _excludes(vault)[0])))
     by_stem = {}
     for f in files:
         by_stem.setdefault(os.path.splitext(os.path.basename(f))[0], []).append(f)
@@ -540,6 +566,19 @@ def _fetch(url, timeout, box):
         box['r'] = ('err', e)
 
 
+def excludes_unknown(vault):
+    """색인에서 뺄 폴더(/km:index exclude)를 알 수 없나 — 그때는 검색 서버에 묻지 않는다(목록을 읽는 곳 = km_fts5_ws.exclude_state)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, here)
+    try:
+        import km_fts5_ws
+        return bool(km_fts5_ws.exclude_state(vault)[1])
+    except Exception:
+        return True
+    finally:
+        sys.path.remove(here)
+
+
 def decide(full_cfg, query, timeout=None, switch=SWITCH, warn=None):
     """--auto gate, decided here (not by the model) → (run?, vault_mode, graphrag_state, rejected_notes).
     Skip only when vault_mode == 'other' is confirmed: vault-relative results exist, none is in this vault, and no
@@ -556,6 +595,8 @@ def decide(full_cfg, query, timeout=None, switch=SWITCH, warn=None):
     search_cfg = full_cfg.get('search') if isinstance(full_cfg.get('search'), dict) else {}
     if search_cfg.get('graphrag') is False:  # search.md Tier 1 과 같은 «끔» — 규칙 검색도 서버 요청 0
         return True, 'unknown', 'disabled(config)', 0
+    if excludes_unknown(vault):
+        return True, 'unknown', 'disabled(exclude)', 0
     timeout = float(timeout) if timeout is not None else _env_timeout(warn)
     url = probe_url(endpoint, query)
     if url is None:
@@ -613,7 +654,7 @@ def main():
     for c in a.config:
         if c and os.path.isfile(c):
             try:
-                with open(c, encoding='utf-8') as fh:
+                with open(c, encoding='utf-8-sig') as fh:
                     full = json.load(fh)
             except (OSError, ValueError, RecursionError):
                 full = {}

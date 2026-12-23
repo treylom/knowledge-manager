@@ -31,7 +31,9 @@
 ② **별칭·표기 변형 재질의 (실행)** — 읽은 노트 frontmatter `aliases` + 영↔한 표기 변형으로 1회 재실행.
 ③ **wikilink 언급 탐색 (실행)**:
 ```bash
-grep -rln --include="*.md" -F "[[${KEYWORD}" "${VAULT_PATH}" | head -10
+KM_FTS_PY="${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY="./.claude/scripts/km_fts5_ws.py"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY="$(find "$HOME/.claude/plugins/cache" "$HOME/.codex/plugins" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY=""  # 색인에서 뺀 폴더 거르개(2.0.3)
+km_keep() { if [ -n "$KM_FTS_PY" ]; then python3 -I -B "$KM_FTS_PY" drop-excluded "$@" --vault "${VAULT_PATH}"; else command grep -qis '"excludeDirs"' "${VAULT_PATH}/km-config.json" || cat; fi; }
+grep -rln --include="*.md" -F "[[${KEYWORD}" "${VAULT_PATH}" | km_keep | head -10
 ```
 (노트 *제목*에는 없어도 다른 노트들이 `[[링크]]`로 언급하는 경우를 잡는다.)
 - **③이 히트하면 "없음"이 아니다** — "직접 노트는 없고 `[[링크]]` 언급으로 존재(N개 노트)"를 답하고 언급 노트를 출처로 제시한다.

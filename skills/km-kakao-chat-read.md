@@ -137,7 +137,7 @@ df = kmp.read("export.txt")
 ### readMethod 자동 감지
 
 ```
-km-config.json의 kakao.readMethod 확인:
+km-config.json의 kakao.readMethod 확인(파일을 열지 않고 km-storage-abstraction 의 show 블록으로 — 토큰이 화면에 안 나오게):
   "auto" → 플랫폼 자동 감지
     macOS: kmsg 사용
     Windows/WSL: 내보내기 TXT 파싱

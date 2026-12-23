@@ -7,6 +7,8 @@ description: Use when needing Knowledge Manager 이미지 파이프라인. 이�
 
 > 웹/PDF/로컬 소스에서 이미지/차트/그래프를 추출하여 Obsidian/Notion에 임베딩하는 절차
 
+> **받은 글은 명령에 적지 않는다** — 주소 · 파일 이름 · 찾을 낱말 · 노트 이름은 파일 쓰기 도구(Write)로 `<KM_SAVE>` 안의 파일에 적고 명령은 그 파일을 읽는다. `<KM_SAVE>` · `<KM_DIR>` 는 `commands/knowledge-manager.md` 0-2 의 블록이 찍은 값이다(아직 안 쳤으면 그 블록부터 한 번).
+
 ---
 
 ## 이미지 저장 컨벤션
@@ -160,10 +162,10 @@ Notion API는 파일 업로드를 지원하지 않으므로, 로컬 전용 이�
 ### B. PDF (kordoc 출력)
 
 ```
-1. kordoc 변환(`npx -y kordoc@latest "파일.pdf" -d <outdir>`) 때 그림이 있으면 <outdir>/images/{name}/ 가 함께 생긴다(manifest.json 포함)
-2. images/ 폴더 스캔: Glob("<outdir>/images/{name}/*")
+1. kordoc 변환(`npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"`) 때 그림이 있으면 <KM_SAVE>/doc/images/input/ 이 함께 생긴다(manifest.json 포함)
+2. images/ 폴더 스캔: ls "<KM_SAVE>/doc/images/input"
 3. 마크다운 내 이미지 참조와 매핑:
-   - ![image](images/{name}/image_001.png) → <outdir>/images/{name}/image_001.png
+   - ![image](images/input/image_001.png) → <KM_SAVE>/doc/images/input/image_001.png
 4. 각 이미지의 마크다운 위치(섹션) 기록
 5. Image Catalog 생성
 ```
@@ -174,7 +176,8 @@ Notion API는 파일 업로드를 지원하지 않으므로, 로컬 전용 이�
 1. Read 도구로 이미지 직접 분석 (Claude Vision)
 2. 이미지 설명 생성
 3. 원본 파일 경로 기록
-4. vault Resources/images/{topic-folder}/로 복사 필요 여부 판단
+4. vault Resources/images/{topic-folder}/로 복사 필요 여부 판단 — 필요하면 절대 경로를 file.txt 에 적고
+   cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/local-1.png" 로 가져온 뒤 images.json 의 from 에 local-1.png
 ```
 
 ---
@@ -248,19 +251,14 @@ convert "{input}" -resize 1920x1920\> -quality 85 "{output}"
 이미지 임베드가 포함된 노트를 Obsidian에 생성할 때의 도구 우선순위:
 
 ```bash
-OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
-
-# 1순위: Obsidian CLI create
-"$OBSIDIAN_CLI" create path="Library/Zettelkasten/[카테고리]/[노트명].md" content="[이미지 임베드 포함 마크다운]"
-
-# CLI 실패 시: Obsidian MCP fallback
+# 1순위: Obsidian MCP (설정돼 있을 때 · CLI 로는 만들지 않는다 — 본문이 명령에 들어간다)
 mcp__obsidian__create_note({ path: "Library/Zettelkasten/[카테고리]/[노트명].md", content: "[마크다운]" })
 
-# MCP 실패 시: Write 도구 fallback
+# MCP 가 없거나 실패 시: Write 도구
 Write(file_path="/path/to/your/vault/Library/Zettelkasten/[카테고리]/[노트명].md", content="[마크다운]")
 ```
 
-> **경로 규칙**: CLI/MCP는 vault root 기준 상대 경로. Write 도구는 절대 경로.
+> **경로 규칙**: MCP는 vault root 기준 상대 경로. Write 도구는 절대 경로.
 
 ---
 
@@ -276,24 +274,25 @@ Write(file_path="/path/to/your/vault/Library/Zettelkasten/[카테고리]/[노트
 
 ### Phase 5.25 저장 워크플로우
 
+먼저 받을 그림을 Write 로 `<KM_SAVE>/images.json` 에 적는다. 그림 주소는 이 파일에만 적는다 — 폴더 만들기 · 내려받기 · 복사 · 파일 이름(`{NN}-{desc}.{ext}`)은 대본이 한다.
+
+```json
+{"folder": "{topic-folder}", "images": [
+  {"from": "https://example.com/figure1.png", "name": "chatbot-vs-agent"},
+  {"from": "doc/images/input/image_001.png", "name": "five-core-concepts"}
+]}
+```
+
 ```bash
-# 1. 디렉토리 생성
-mkdir -p /path/to/your/vault/Resources/images/{topic-folder}/
-
-# 2. 웹 이미지 다운로드
-curl -sLo "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-{desc}.{ext}" "{url}"
-
-# 3. PDF 이미지 복사
-cp "<kordoc -d 폴더>/images/{name}/{file}" "/path/to/your/vault/Resources/images/{topic-folder}/{NN}-{desc}.{ext}"
-
-# 4. 다운로드 실패 시: 그 그림은 건너뛰고 원본 주소를 노트에 남긴다
+python3 -I -B "<KM_DIR>/km_get_images.py" "<KM_SAVE>/images.json" --vault "<VAULT_PATH>"
+# 그림마다 노트에 넣을 한 줄: ![[Resources/images/…]] 또는 > 못 받은 그림: 주소 — 까닭 (못 받은 그림의 줄도 빼지 않고 그 자리에 넣는다)
+# auto 모드는 끝에 --max-mb 2 · 까닭에 «한 번 더» 가 있으면(15장 넘음 · 시간 모자람) 그 그림만 images.json 에 새로 적어 다시 돌린다
 ```
 
 ### 저장 후 검증
 
 ```
-□ Glob("Second_Brain/Resources/images/{topic-folder}/*") → 파일 존재 확인
-□ 각 파일 크기 > 0 확인
+□ 대본의 끝 줄 «저장 N장 · 못 받은 그림 M장 — 까닭» 을 결과 보고에 옮겼는지 확인
 □ 노트 내 ![[Resources/images/...]] 구문과 실제 파일 1:1 매핑 확인
 ```
 
@@ -318,13 +317,9 @@ STEP 2 (콘텐츠 추출) 중:
      ]
 
 STEP 5 (노트 생성) 중:
-  1. mkdir -p Resources/images/{topic-folder}/
-  2. FOR each image in collected_images:
-     a. 파일명 생성: {NN}-{desc}.{ext}
-     b. 다운로드: curl -sLo "{path}" "{url}"
-     c. 실패 시: 그 그림은 건너뛰고 원본 주소를 남김
-     d. 본문 흐름에 맞춰 삽입: ![[Resources/images/{topic-folder}/{filename}]]
-  3. 검증: Glob + 파일 크기 > 0 확인
+  1. collected_images 를 <KM_SAVE>/images.json 에 적음(위 Phase 5.25 의 꼴)
+  2. km_get_images.py 한 번
+  3. 본문 흐름에 맞춰 삽입: 대본이 찍은 줄(![[Resources/images/…]] · > 못 받은 그림: 주소 — 까닭) 글자 그대로
 ```
 
 ### image_extraction 모드별 제한
@@ -349,7 +344,7 @@ STEP 5 (노트 생성) 중:
 | # | Type | Source | URL/Path | Context | Alt-text Hint | Placement |
 |---|------|--------|----------|---------|---------------|-----------|
 | 1 | chart | web | https://... | "Figure 1: Revenue" | Revenue growth chart | After 데이터 section |
-| 2 | diagram | pdf | <kordoc -d 폴더>/images/doc/image_005.png | "Architecture" | System architecture | In 아키텍처 note |
+| 2 | diagram | pdf | doc/images/input/image_005.png | "Architecture" | System architecture | In 아키텍처 note |
 | 3 | screenshot | web | https://... | "UI Preview" | Dashboard interface | After UI section |
 ```
 

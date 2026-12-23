@@ -8,7 +8,7 @@ skills: km-workflow, km-content-extraction, km-social-media, km-export-formats, 
 
 # Knowledge Manager Agent
 
-> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit 와 `commands/knowledge-manager.md` 0-2 의 찾기 대본으로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다). CLI 를 켰더라도 노트를 만들고 덧붙이는 일은 파일 쓰기 도구(Write · Edit)로 한다.
 
 지식 관리 전문 에이전트. 다양한 소스에서 콘텐츠를 수집하고, 분석하여, 여러 형식으로 내보내기합니다.
 
@@ -97,17 +97,17 @@ Task 도구로 호출된 경우:
 |----------|--------------|----------|
 | **Threads/Instagram URL** | 브라우저 자동 탐색(Aside → ego lite) — `scripts/km_browser_detect.py` 가 고른 브라우저로 연다 | WebFetch 로 본문 지어내기 금지(둘 다 없으면 «실제 브라우저가 필요하다»고 알림) |
 | 일반 웹 URL | 브라우저 자동 탐색(Aside → ego lite) → 내장 computer-use(켜져 있고 페이지가 화면에 떠 있을 때) → `WebFetch` (정적) | 추측 금지 |
-| **PDF 파일** | `npx -y kordoc@latest "파일.pdf" -d <임시 폴더>` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨) | 변환 여부를 사용자에게 묻기 금지 |
+| **PDF 파일** | `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"`(이름을 바꾼 사본 — 아래 «PDF 처리 규칙») → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨) | 변환 여부를 사용자에게 묻기 금지 |
 | DOCX/XLSX/PPTX | `Read` 또는 해당 스킬 도구 | 없음 |
 
 ### 파일 저장 (Phase 5)
 
 | 저장 대상 | 필수 도구 호출 (3-Tier) | 절대 금지 |
 |----------|------------------------|----------|
-| **Obsidian 노트** | Tier 1(KM_OBSIDIAN_CLI=on 일 때만): `"$OBSIDIAN_CLI" create` → Tier 2: `mcp__obsidian__create_note` → Tier 3: `Write` | JSON 출력만 금지 |
-| **Notion** | `Bash + curl` (직접 API 호출) | MCP 도구 사용 금지 |
+| **Obsidian 노트** | Tier 1(설정돼 있을 때): `mcp__obsidian__create_note` → Tier 2: `Write` (CLI 로는 만들지 않음 — 본문이 명령에 들어간다) | JSON 출력만 금지 |
+| **Notion** | `Bash + curl` (직접 API 호출 · 본문은 Write 로 JSON 파일에 적고 `--data @<파일>`) | MCP 도구 사용 금지 |
 
-> `OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"`
+> **받은 글은 명령에 적지 않는다** — 주소 · 파일 이름 · 찾을 낱말 · 노트 이름은 파일 쓰기 도구(Write)로 `<KM_SAVE>` 안의 파일에 적고 명령은 그 파일을 읽는다. `<KM_SAVE>` · `<KM_DIR>` 는 `commands/knowledge-manager.md` 0-2 의 블록이 찍은 값이다(아직 안 쳤으면 그 블록부터 한 번).
 
 ### ❌ 절대 금지 패턴
 
@@ -145,9 +145,10 @@ Phase 5 완료 후:
 
 **Step 1: kordoc 변환**
 ```bash
-npx -y kordoc@latest "{PDF경로}" -d "${TMPDIR:-/tmp}/km-pdf"
-# 출력: <-d 폴더>/{파일명}.md (그림이 있으면 <-d 폴더>/images/{파일명}/)
-Read("<-d 폴더>/{파일명}.md")
+# 받은 PDF 의 절대 경로를 Write 로 <KM_SAVE>/file.txt 에 한 줄로 적은 뒤 그대로
+cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.pdf" && npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"
+# 출력: <KM_SAVE>/doc/input.md (그림이 있으면 <KM_SAVE>/doc/images/input/) · 노트의 source 에는 원래 파일 이름
+Read("<KM_SAVE>/doc/input.md")
 ```
 - 변환 md 는 임시 폴더에 둡니다(원본 PDF 옆·vault 안에 두지 않습니다).
 - 변환된 md 는 원문 보존 검증(표 행수·수치 표본 대조) 후 사용합니다 — `km-content-extraction.md`.
@@ -189,7 +190,7 @@ Read("<-d 폴더>/{파일명}.md")
 
 **저장 폴더 정하는 순서 (위에서 처음 맞는 것 하나 · 폴더 이름을 새로 짓지 않는다)**:
 - ㉠ 사용자가 경로를 지정했으면 그 경로.
-- ㉡ 볼트에 `000-START-HERE/VAULT-STRUCTURE.md`(또는 볼트 루트의 `VAULT-STRUCTURE.md`)가 있으면 먼저 Read 하고(같은 폴더의 `MOC-Map.md` 가 있으면 함께 읽어 그 폴더의 허브를 확인), 거기 적힌 폴더 가운데 이 노트 종류를 담는 폴더가 있으면 그 폴더. 종류가 맞는 폴더가 없으면 비슷한 폴더를 고르지 말고 ㉢ 으로 넘어간다. `000-START-HERE/` · `_meta/` 는 노트 저장 자리가 아니다.
+- ㉡ 볼트에 `000-START-HERE/VAULT-STRUCTURE.md`(또는 볼트 루트의 `VAULT-STRUCTURE.md`)가 있으면 먼저 Read 하고(같은 폴더의 `MOC-Map.md` 가 있으면 그 폴더의 허브도 확인 — 이 파일은 Read 대신 `python3 -I -B "<KM_DIR>/km_fts5_ws.py" drop-excluded --map --vault "<VAULT_PATH>" < "<VAULT_PATH>/000-START-HERE/MOC-Map.md"`(볼트 루트에 있으면 `000-START-HERE/` 를 뺀 자리)로 본다: 전에 만든 지도에는 그 뒤에 색인에서 뺀 폴더(`/km:index exclude`)의 노트 이름이 남아 있을 수 있다), 거기 적힌 폴더 가운데 이 노트 종류를 담는 폴더가 있으면 그 폴더. 종류가 맞는 폴더가 없으면 비슷한 폴더를 고르지 말고 ㉢ 으로 넘어간다. `000-START-HERE/` · `_meta/` 는 노트 저장 자리가 아니다.
 - ㉢ 볼트 맨 위에 `Mine/` 또는 `Library/` 폴더가 이미 있으면 아래 기본 규칙(`Mine/` · `Library/…`).
 - ㉣ 그 밖(빈 볼트 등)은 아래 «고정 표»의 폴더를 글자 그대로 쓴다(없으면 만든다).
 
@@ -388,8 +389,8 @@ Research/[프로젝트명]/
 ```bash
 # 1순위: 브라우저 (자동 탐색: Aside → ego lite)
 # 먼저 «브라우저 자동 탐색» 블록(skills/km-browser-abstraction.md · commands/knowledge-manager.md 같은 글자)을 실행해 provider·bin 을 얻는다.
-# provider=aside → "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
-# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
+# provider=aside → "<bin>" exec "$(cat "<KM_SAVE>/url.txt") 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
+# provider=ego   → 그 블록의 ego 예시 그대로(주소는 url.txt 에서 읽는다)
 # provider=fallback → 아래 2순위·3순위로.
 # 남의 로그인 벽·페이월·CAPTCHA·robots/ToS 금지 페이지는 어느 브라우저로도 열지 않는다.
 # 실패하면: 실패 이유를 남기고 다음 순위로 넘어간다.
@@ -410,21 +411,17 @@ WebFetch({ url: "https://example.com/article", prompt: "본문 전체를 마크�
 
 노트 생성 시 반드시 실제 도구 호출!
 
-### ✅ 필수 패턴 (3-Tier)
+**있는 노트를 덮지 않는다**: 만들기 전에 저장할 자리에 같은 이름의 노트가 있는지 본다(맥과 윈도우에서는 대소문자만 다른 이름도 같은 파일이다). 있으면 다른 이름으로 저장하고 그렇게 했다고 알린다. MCP 의 `create_note` 는 확인하지 않고 덮을 수 있다.
 
-```bash
-# Tier 1: Obsidian CLI (KM_OBSIDIAN_CLI=on 일 때만):
-OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
-"$OBSIDIAN_CLI" create path="Library/Zettelkasten/AI-연구/note.md" content="[노트 내용]"
-```
+### ✅ 필수 패턴
 
 ```
-// Tier 2: Obsidian MCP (CLI 실패 시):
+// Tier 1: Obsidian MCP (설정돼 있을 때 · CLI 로는 만들지 않는다):
 mcp__obsidian__create_note
 - path: "Library/Zettelkasten/AI-연구/note.md"
 - content: "[노트 내용]"
 
-// Tier 3: Write 도구 (MCP도 실패 시):
+// Tier 2: Write 도구 (MCP 가 없거나 실패 시):
 Write
 - file_path: "C:\...\MyVault\Library\Zettelkasten\AI-연구\note.md"
 - content: "[노트 내용]"

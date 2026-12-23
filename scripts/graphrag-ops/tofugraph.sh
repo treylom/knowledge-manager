@@ -21,6 +21,7 @@ set -uo pipefail
 
 ENGINE_ENV="${GRAPHRAG_ENGINE_ENV:-$HOME/.cache/thiscode/graphrag/engine.env}"
 KM_CONFIG="${KM_CONFIG:-./km-config.json}"
+KM_FTS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/km_fts5_ws.py"
 E_SCRIPTS="" E_PY="" E_INSTALLER="" E_DB="" E_INDEX="" E_PORT=""
 
 read_engine_env() {
@@ -49,7 +50,7 @@ km_cfg() {
   python3 -I -c '
 import json, sys
 try:
-    d = json.load(open(sys.argv[1], encoding="utf-8"))
+    d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
 except Exception:
     sys.exit(0)
 for k in sys.argv[2].split("."):
@@ -65,6 +66,123 @@ model_env() {
   if [ -n "$e" ] && [ -z "${GRAPHRAG_EMBED_MODEL:-}" ]; then export GRAPHRAG_EMBED_MODEL="$e"; fi
   if [ -n "$r" ] && [ -z "${GRAPHRAG_RERANKER_MODEL:-}" ]; then export GRAPHRAG_RERANKER_MODEL="$r"; fi
   echo "models: embed=${GRAPHRAG_EMBED_MODEL:-<engine default>} reranker=${GRAPHRAG_RERANKER_MODEL:-<engine default>}"
+}
+
+search_probe() {
+  # One real search ("test"). Prints the HTTP code; a 200 that is not a search answer prints "200 no-results".
+  # The answer holds a note's name and text: it goes through this pipe and is never written to a file.
+  { curl -s -m 25 -w '\n%{http_code}' "$API/api/search?q=test&mode=hybrid&top_k=1" 2>/dev/null || echo ERR; } \
+    | python3 -I -c '
+import json, re, sys
+body, _, code = sys.stdin.buffer.read().rstrip(b"\n").rpartition(b"\n")
+code = code.decode("ascii", "replace")
+if not re.fullmatch("[0-9]{3}(ERR)?|ERR", code):  # curl was killed before it wrote the code: this is a piece of the answer
+    code = "ERR"
+if code == "200":
+    try:
+        d = json.loads(body)
+    except ValueError:
+        d = None
+    if not (isinstance(d, dict) and "results" in d):
+        code = "200 no-results"
+print(code)'
+}
+
+drop_old_probe() {
+  # Before 2.0.3 the answer of that search stayed in this file, readable by every user of the computer. Removes that one
+  # file and says so — only a plain file that belongs to this user, never a link.
+  local f=/tmp/tofugraph_probe.json
+  [ -f "$f" ] && [ ! -L "$f" ] && [ -O "$f" ] || return 0
+  rm -f "$f" 2>/dev/null && echo "removed $f (an older version left one search result in it)"
+}
+
+exclude_why() {
+  # 2.0.3: why it is not known which folders are left out (/km:index exclude); prints nothing when it is known. Not known =
+  # the list cannot be read, holds a line that cannot be understood, or the vault is not set (or is not there) while
+  # $KM_CONFIG or some vault on this computer leaves folders out.
+  local why
+  why="$(KM_CONFIG="$KM_CONFIG" python3 -I -B "$KM_FTS" drop-excluded --check --vault "$1")" || echo "${why:-뺀 폴더를 확인하지 못했습니다($KM_FTS)}"
+}
+
+exclude_absent() {
+  # A left-out folder that is not in the vault is allowed (it may come later), but its name may be a typing mistake.
+  [ -z "$1" ] || python3 -I -B "$(dirname "$KM_FTS")/km_index.py" exclude list --vault "$1" 2>/dev/null | sed -n 's/^- \(볼트에 없는 뺄 폴더 .*\)/\1/p'
+}
+
+exclude_known() {
+  # Before building, starting or asking the server. Says why and returns 1 — the caller stops; nothing that means
+  # "unknown" goes to the engine.
+  local why; why="$(exclude_why "$1")"
+  [ -n "$why" ] || return 0
+  echo "exclude: $why"
+  echo "exclude: 뺀 폴더의 노트가 검색 서버에 들어가거나 검색 결과로 나오지 않게 여기서 멈춥니다. 고친 뒤 다시 하세요(이번 한 번만 볼트를 정하려면 앞에 GRAPHRAG_VAULT_PATH=<볼트 폴더> 를 붙임)"
+  return 1
+}
+
+exclude_env() {
+  # 2.0.3: folders left out of the local body index (/km:index exclude add · vault km-config.json search.excludeDirs ∪ db_meta.exclude_dirs) are
+  # left out of the graph too. A non-empty GRAPHRAG_EXCLUDE_DIRS from the caller wins; a folder name with a comma cannot
+  # be passed (the engine splits the list on commas) and is named below as staying in the graph.
+  # The engine matches one folder NAME at any depth (vault_filter.is_excluded_path), never a path:
+  # a top-level name like 90-정답 also leaves out Other/90-정답, and a nested path like Projects/private
+  # matches nothing. Nested paths are not passed; each gets one line saying it stays in the graph.
+  # Engines up to 1.6.0 also compare names byte for byte, while the local index ignores letter case and NFC/NFD.
+  # So the names passed are the ones the top-level folders have on disk (every folder that matches; the name as
+  # it was typed when there is no such folder yet), each in both NFC and NFD forms — a Korean folder unpacked or
+  # downloaded on macOS can carry an NFD name (one entry when the forms are the same, as for plain ASCII names).
+  local vault="$1" ex="" km_index lines nested
+  if [ -n "${GRAPHRAG_EXCLUDE_DIRS:-}" ]; then
+    echo "exclude: $GRAPHRAG_EXCLUDE_DIRS (from GRAPHRAG_EXCLUDE_DIRS)"; return 0
+  fi
+  exclude_known "$vault" || exit 1
+  km_index="$(dirname "$KM_FTS")/km_index.py"
+  if [ -n "$vault" ] && [ -f "$km_index" ]; then
+    lines=$(python3 -I -B "$km_index" exclude list --vault "$vault" --format json 2>/dev/null | python3 -I -c '
+import json, os, sys, unicodedata
+try:
+    got = json.load(sys.stdin)
+except Exception:
+    sys.exit(9 if os.path.isdir(sys.argv[1]) else 0)
+d = [x for x in got.get("exclude_dirs") or [] if isinstance(x, str) and x and "\n" not in x]
+try:
+    here = sorted(e.name for e in os.scandir(sys.argv[1]) if e.is_dir())
+except OSError:
+    here = []
+fold = lambda s: unicodedata.normalize("NFC", s).casefold()   # km_fts5_ws.fold_path
+top = []
+for x in d:
+    if "/" in x or "," in x:
+        continue
+    for name in [n for n in here if fold(n) == fold(x)] or [x]:
+        for f in (unicodedata.normalize("NFC", name), unicodedata.normalize("NFD", name)):
+            if f not in top:
+                top.append(f)
+print(",".join(top))
+for x in d:
+    if "/" in x or "," in x:
+        print(x)' "$vault")
+    [ $? != 9 ] || { echo "exclude: 뺀 폴더 목록을 읽지 못했습니다($km_index). 뺀 폴더가 그래프에 들어가지 않게 여기서 멈춥니다"; exit 1; }
+    ex=$(printf '%s\n' "$lines" | sed -n '1p')
+    nested=$(printf '%s\n' "$lines" | sed -n '2,$p')
+  fi
+  if [ -n "$ex" ]; then export GRAPHRAG_EXCLUDE_DIRS="$ex"; fi
+  if [ -n "$ex" ] && [ "$(printf '%s' "$ex" | python3 -I -c 'import sys, unicodedata as u; s = sys.stdin.read(); print(int(s != u.normalize("NFC", s)))')" = 1 ]; then
+    echo "exclude: $ex (from the local index · 한글 이름은 NFC·NFD 두 꼴로 넘김)"
+  else
+    echo "exclude: ${ex:-<none>} (from the local index)"
+  fi
+  if [ -n "${nested:-}" ]; then
+    printf '%s\n' "$nested" | while IFS= read -r p; do
+      case "$p" in
+        "") ;;
+        *,*) echo "exclude: $p/ — 이 폴더는 그래프에서 빠지지 않습니다(이름에 쉼표가 든 폴더는 뺄 수 없음)" ;;
+        *) echo "exclude: $p/ — 이 폴더는 그래프에서 빠지지 않습니다(맨 위 폴더만 뺄 수 있음)" ;;
+      esac
+    done
+  fi
+  nested="$(exclude_absent "$vault")"
+  [ -z "$nested" ] || echo "exclude: $nested"
+  return 0
 }
 
 vault_path() {
@@ -98,10 +216,17 @@ resolve_service() {
   echo "$all" | grep -i -E 'serve|server' | head -1 || echo "$all" | head -1
 }
 
+can_heal() {
+  # heal and the hourly check restart a registered service; the public installer registers none — there `serve` starts the
+  # server again.
+  [ -n "$ROOT" ] || [ -n "$(resolve_service)" ]
+}
+
 restart_server() {
   local label; label=$(resolve_service)
   if [ -z "$label" ]; then
-    echo "  → cannot restart: no service registered (run install-daemon, or start the server manually)"
+    if can_heal; then echo "  → cannot restart: no service registered (run install-daemon, or start the server manually)"
+    else echo "  → cannot restart: no service registered. Start it: tofugraph.sh serve"; fi
     return 1
   fi
   if [[ "$OSTYPE" == darwin* ]]; then
@@ -137,7 +262,8 @@ doctor() {
   else
     echo "[FAIL] 1. server /health=$health — server down or hung."
     echo "       fix: re-check in 60s (transient hiccups self-recover);"
-    echo "            if still down, this tool can restart it: tofugraph.sh heal"
+    if can_heal; then echo "            if still down, this tool can restart it: tofugraph.sh heal"
+    else echo "            if still down, start it: tofugraph.sh serve"; fi
     fails=$((fails+1))
   fi
 
@@ -154,18 +280,23 @@ doctor() {
   # 3. real search round-trip (health can be false-green while search is wedged)
   if [ "$health" = "200" ]; then
     local probe
-    probe=$(curl -s -m 25 -o /tmp/tofugraph_probe.json -w '%{http_code}' \
-      "$API/api/search?q=test&mode=hybrid&top_k=1" 2>/dev/null || echo ERR)
-    if [ "$probe" = "200" ] && python3 -c \
-      "import json; d=json.load(open('/tmp/tofugraph_probe.json')); assert 'results' in d" 2>/dev/null; then
+    probe=$(search_probe)
+    if [ "$probe" = "200" ]; then
       echo "[OK]   3. search probe answered (results key present)"
     else
-      echo "[FAIL] 3. search probe http=$probe — 'wedge': health OK but search stuck."
-      echo "       fix: tofugraph.sh heal  (restarts only after a second confirmation — no false-positive kills)"
+      echo "[FAIL] 3. search probe http=${probe%% *} — 'wedge': health OK but search stuck."
+      if can_heal; then echo "       fix: tofugraph.sh heal  (restarts only after a second confirmation — no false-positive kills)"
+      else echo "       fix: re-check in 60s; if it is still stuck, start the server again: tofugraph.sh serve"; fi
       fails=$((fails+1))
     fi
   else
     echo "[SKIP] 3. search probe (server not answering)"
+  fi
+  local old; old=$(drop_old_probe)
+  if [ -n "$old" ]; then
+    echo "[WARN] 3. $old."
+    [ -z "$ROOT" ] || echo "       fix: if auto management is on, turn it on once more (tofugraph.sh install-daemon) — it keeps calling the version it was turned on with."
+    warns=$((warns+1))
   fi
 
   # 4. index freshness — $GRAPHRAG_ROOT/index, or the public installer's index (engine.env · 2.0.2)
@@ -186,6 +317,17 @@ doctor() {
   else
     echo "[WARN] 4. index db not found (\$GRAPHRAG_ROOT/index or $ENGINE_ENV) — not built yet?  fix: tofugraph.sh build"
     warns=$((warns+1))
+  fi
+
+  # 4b. left-out folders (/km:index exclude) — said only when there is something to look at
+  local left; left=$(exclude_why "$(vault_path)")
+  if [ -n "$left" ]; then
+    echo "[WARN] 4b. $left"
+    echo "       until then build · serve · search stop here, and /km:search shows no note."
+    warns=$((warns+1))
+  else
+    left=$(exclude_absent "$(vault_path)")
+    [ -z "$left" ] || echo "[INFO] 4b. $left"
   fi
 
   # 5. disk headroom (builds need transient space; low disk blocks everything)
@@ -226,8 +368,10 @@ except Exception: print('unknown')" 2>/dev/null || echo unknown)
   local label; label=$(resolve_service)
   if [ -n "$label" ]; then
     echo "[OK]   7. service registered: $label (auto-restart possible)"
-  else
+  elif [ -n "$ROOT" ]; then
     echo "[INFO] 7. no service registered — manual mode. For auto-heal: tofugraph.sh install-daemon"
+  else
+    echo "[INFO] 7. no service registered — manual mode. If the server is off: tofugraph.sh serve"
   fi
 
   # 8. semantic-label guard (a rebuild/merge bug can silently wipe enriched
@@ -319,7 +463,8 @@ heal() {
     if wait_ready; then echo "recovered: restart + /ready GREEN"; return 0
     else echo "partial: restarted but /ready timed out — wait another 1-2min (model warm-up) and run doctor"; return 1; fi
   else
-    echo "restart unavailable — start the server manually, then run doctor"; return 1
+    if can_heal; then echo "restart unavailable — start the server manually, then run doctor"; fi
+    return 1
   fi
 }
 
@@ -358,6 +503,8 @@ monitor() {
   mkdir -p "$LOGS"
   local heal_log="$LOGS/auto-heal.log" wedge_state="$LOGS/wedge-consecutive-count.state"
   local ts; ts=$(date '+%F %T')
+  local old; old=$(drop_old_probe)
+  [ -z "$old" ] || echo "[$ts] $old" >> "$heal_log"
 
   local health
   health=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$API/health" 2>/dev/null || echo ERR)
@@ -388,12 +535,8 @@ except Exception: print('idle')" 2>/dev/null || echo idle)
   fi
 
   local wedge="" probe
-  probe=$(curl -s -m 25 -o /tmp/tofugraph_probe.json -w '%{http_code}' \
-    "$API/api/search?q=test&mode=hybrid&top_k=1" 2>/dev/null || echo ERR)
-  if [ "$probe" != "200" ]; then wedge="probe_http=$probe"
-  elif ! python3 -c "import json; d=json.load(open('/tmp/tofugraph_probe.json')); assert 'results' in d" 2>/dev/null; then
-    wedge="probe_no_results_key"
-  fi
+  probe=$(search_probe)
+  case "$probe" in 200) ;; "200 "*) wedge="probe_no_results_key" ;; *) wedge="probe_http=$probe" ;; esac
 
   local count; count=$(cat "$wedge_state" 2>/dev/null || echo 0)
   if [ -n "$wedge" ]; then count=$((count+1)); else count=0; fi
@@ -413,6 +556,14 @@ except Exception: print('idle')" 2>/dev/null || echo idle)
 
 # ---------------------------------------------------------- install-daemon --
 install_daemon() {
+  if [ -z "$ROOT" ]; then      # the hourly check works only with GRAPHRAG_ROOT (monitor stops at once without it)
+    if [ -n "$E_SCRIPTS" ]; then
+      echo "이 설치 방식에서는 자동으로 되살리는 기능을 아직 쓸 수 없습니다. 꺼졌으면 tofugraph.sh serve"
+    else
+      echo ".team-os/graphrag 폴더를 찾지 못했습니다. 그 폴더가 있는 곳에서 다시 하거나 GRAPHRAG_ROOT 를 적으세요"
+    fi
+    return 1
+  fi
   local self; self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
   if [[ "$OSTYPE" == darwin* ]]; then
     local plist="$HOME/Library/LaunchAgents/com.km.tofugraph-monitor.plist"
@@ -470,6 +621,7 @@ delegate_engine() {
   local verb="$1"; shift
   if [ -n "$ROOT" ] && [ -f "$ROOT/scripts/cli.py" ]; then
     model_env
+    exclude_env "$(vault_path)"
     "$ROOT/.venv/bin/python3" "$ROOT/scripts/cli.py" "$verb" "$@"; return
   fi
   if [ -n "$ROOT" ] && [ -d "$ROOT/scripts" ]; then
@@ -484,6 +636,7 @@ delegate_engine() {
       return 1
     fi
     model_env
+    exclude_env "$vault"
     mkdir -p "$E_INDEX"
     (cd "$E_INDEX" && "$E_PY" "$E_SCRIPTS/cli.py" --db "$E_DB" --vault "$vault" "$verb" "$@") || return $?
     [ "$verb" = "build" ] && echo "next: tofugraph.sh serve   (starts the search server on this index)"
@@ -506,6 +659,10 @@ serve_engine() {
   fi
   local vault; vault=$(vault_path)
   model_env
+  exclude_env "$vault"   # the server's incremental updates read the same list
+  # 2.0.3: say which port this server uses before it starts — the search side must read this address
+  # (engine.env GRAPHRAG_PORT, else 8400), not assume 8400.
+  echo "serve: port=${E_PORT:-8400} api=http://127.0.0.1:${E_PORT:-8400}"
   GRAPHRAG_VAULT_PATH="$vault" GRAPHRAG_PORT="${E_PORT:-8400}" \
     GRAPHRAG_INDEX_DIR="$E_INDEX" GRAPHRAG_DB_PATH="$E_DB" bash "$E_INSTALLER" --serve
 }
@@ -521,7 +678,9 @@ case "${1:-help}" in
   build)   shift; delegate_engine build "$@" ;;
   serve)   serve_engine ;;
   search)  shift; q="${1:-}"; [ -z "$q" ] && { echo "usage: tofugraph.sh search <query>"; exit 1; }
+           vault="$(vault_path)"; exclude_known "$vault" || exit 1
            curl -s -m 30 "$API/api/search?q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$q")&mode=hybrid&top_k=5" \
+             | python3 -I -B "$KM_FTS" drop-excluded --json --vault "$vault" \
              | python3 -m json.tool ;;
   *) echo "tofugraph — GraphRAG ops adapter"
      echo "usage: tofugraph.sh {doctor|status|heal|monitor|install-daemon|uninstall-daemon|guard-set|build|serve|search <q>}"

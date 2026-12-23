@@ -3,6 +3,15 @@
   "_docs": "https://github.com/yourname/knowledge-manager#configuration",
   "_tip": "셋업 위저드를 사용하면 자동 생성됩니다: /km:setup",
 
+  "routing": {
+    "auto": true,
+    "_auto_help": "true = 말하는 상황에 맞는 /km: 명령 하나를 자동으로 권합니다(권하기만 · 실행은 하지 않음). false = 끄기. 환경 변수 KM_AUTO_ROUTE=off 로도 끌 수 있습니다."
+  },
+
+  "search": {
+    "_memoryBank_help": "지난 대화 검색(memory-bank 플러그인). 안 적으면 플러그인이 켜져 있을 때만 함께 찾습니다. \"memoryBank\": false = KM 에서는 찾지 않음 · \"ask\" = true 로 바꾸기 전에는 찾지 않고 켜는 법만 알림 · true = 플러그인을 꺼 두었어도 깔려 있으면 찾음"
+  },
+
   "storage": {
     "primary": "obsidian",
     "_primary_help": "기본 저장소 선택: obsidian, notion, local 중 하나",

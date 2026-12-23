@@ -1,6 +1,7 @@
 """Bounded map routing and path-bound note evidence. No network transport."""
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -140,11 +141,32 @@ def ambiguity(rows, keyword_count):
     return reasons
 
 
-def map_routes(path, keywords, runner=None):
+def shown_in(root):
+    """그 볼트에서 글 한 줄을 보여도 되는지 보는 함수(km_fts5_ws.ShownLines · 뺀 폴더의 경로나 그 안 노트의 이름이 적힌 줄이면 아니오) — 뺀 폴더가 없으면 None(모든 줄)."""
+    helper = Path(__file__).with_name("km_fts5_ws.py")
+    if not helper.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("km_fts5_ws_guard", helper)
+    fts = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fts)
+    return fts.shown_lines(root)
+
+
+def vault_of(map_path):
+    return os.path.dirname(os.path.dirname(os.path.abspath(map_path)))
+
+
+def visible(text, shown):
+    """보이면 안 되는 줄을 빈 줄로 바꾼 글(줄 번호는 그대로) — 허브 고르기 · 앞뒤 줄 · 메뉴 · 폴더 셈이 모두 이 글만 본다."""
+    return text if shown is None else "\n".join(line if shown(line) else "" for line in text.splitlines())
+
+
+def map_routes(path, keywords, runner=None, shown=None):
     runner = runner or subprocess.run
     try:
         raw = Path(path).read_bytes()
-        text = raw.decode("utf-8-sig")
+        whole = raw.decode("utf-8-sig")
+        text = visible(whole, shown)
     except (OSError, UnicodeError):
         return {"status": "unmeasured", "reason": "map_read_failed", "hub_count": None}
     try:
@@ -168,6 +190,9 @@ def map_routes(path, keywords, runner=None):
     evidence_lines = sorted({i for hub in hubs
                              for i in range(max(1, hub["line"] - 2),
                                             min(len(lines), hub["line"] + 2) + 1)})[:130]
+    if shown is not None:  # 가린 줄은 빈 줄로도 안 낸다
+        before = whole.splitlines()
+        evidence_lines = [i for i in evidence_lines if lines[i - 1] == before[i - 1]]
     reasons = ambiguity(rows, len([k for k in unique_keywords(keywords) if k]))
     return {"status": "ok", "hub_count": len(hubs), "hubs": hubs,
             "map_sha256": hashlib.sha256(raw).hexdigest(),
@@ -262,10 +287,10 @@ def with_note(hub):
     return item
 
 
-def descent_menu(path, keywords, folder=None, limit=MENU_MAX):
+def descent_menu(path, keywords, folder=None, limit=MENU_MAX, shown=None):
     try:
         raw = Path(path).read_bytes()
-        text = raw.decode("utf-8-sig")
+        text = visible(raw.decode("utf-8-sig"), shown)
     except (OSError, UnicodeError):
         return {"status": "unmeasured", "reason": "map_read_failed"}
     hubs = parse_map(text)
@@ -324,12 +349,15 @@ def read_nofollow(root, relative):
             os.close(fd)
 
 
-def hub_outlinks(root, hub, limit=OUTLINK_MAX):
-    """Links one hub note carries, in order, each with its line (≤160 chars)."""
+def hub_outlinks(root, hub, limit=OUTLINK_MAX, shown=None):
+    """Links one hub note carries, in order, each with its line (≤160 chars).
+    A link to a left-out note is not listed, and a line that names one is not quoted."""
     try:
         relative = relative_note(hub)
     except ValueError:
         return unavailable("invalid_source_note")
+    if shown is not None and not shown("[[%s]]" % relative):
+        return unavailable("note_left_out")
     if not no_follow_open_supported():
         return unavailable("local_read_unsupported")
     try:
@@ -345,13 +373,16 @@ def hub_outlinks(root, hub, limit=OUTLINK_MAX):
     limit = max(1, min(int(limit), OUTLINK_MAX))
     links, seen = [], set()
     for number, line in enumerate(text.splitlines(), 1):
-        for target in WIKILINK.findall(line):
+        targets = WIKILINK.findall(line)
+        whole = not targets or shown is None or shown(line)
+        for target in targets:
             target = target.strip()
             if not target or target in seen:
                 continue
             seen.add(target)
-            links.append({"name": target.rsplit("/", 1)[-1], "target": target,
-                          "line": number, "text": line.strip()[:DESC_MAX]})
+            if whole or shown("[[%s]]" % target):
+                links.append({"name": target.rsplit("/", 1)[-1], "target": target,
+                              "line": number, "text": line.strip()[:DESC_MAX] if whole else ""})
     return {"status": "ok", "hub": relative, "body_available": False,
             "links_total": len(links), "truncated": len(links) > limit,
             "links": links[:limit]}
@@ -381,13 +412,14 @@ def main():
     links.add_argument("--limit", type=int, default=OUTLINK_MAX)
     args = parser.parse_args()
     if args.mode == "route":
-        result = map_routes(args.map, args.keywords)
+        result = map_routes(args.map, args.keywords, shown=shown_in(vault_of(args.map)))
     elif args.mode == "menu":
-        result = descent_menu(args.map, args.keywords, args.folder, args.limit)
+        result = descent_menu(args.map, args.keywords, args.folder, args.limit, shown_in(vault_of(args.map)))
     elif args.mode == "outlinks":
-        result = hub_outlinks(args.root, args.hub, args.limit)
+        result = hub_outlinks(args.root, args.hub, args.limit, shown_in(args.root))
     elif args.mode == "local":
-        result = local_note(args.root, args.expected)
+        shown = shown_in(args.root)
+        result = local_note(args.root, args.expected) if shown is None or shown("[[%s]]" % args.expected) else unavailable("note_left_out")
     else:
         try:
             relative = relative_note(args.expected)

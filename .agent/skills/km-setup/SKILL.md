@@ -127,37 +127,25 @@ function configure_claude_mcp(vaultPath) {
 
 ## Step 4: Create km-config.json
 
-```javascript
-function create_km_config(options) {
-  config = {
-    "storage": {
-      "primary": options.storage || "obsidian",
-      "obsidian": {
-        "enabled": options.obsidianEnabled || true,
-        "vaultPath": options.vaultPath,
-        "defaultFolder": "Zettelkasten"
-      },
-      "local": {
-        "enabled": options.localEnabled || true,
-        "outputPath": "./km-notes"
-      }
-    },
-    "browser": {
-      // auto = browser auto-detect (Aside → ego lite), then WebFetch
-      "provider": "auto"
-    },
-    "defaults": {
-      "detailLevel": 2
-    }
-  }
+Do not write this file by hand: the script below does. It takes the `km-config.json` that is already in this folder as the base and changes only what the user answered now, so everything that was not asked (search server address, chosen models, things turned off, left-out folders, keys this document does not name) stays as it was. Do not move or delete the old file first. Replace only the `< >` places in the last line, and leave out an option that was not asked:
 
-  Write("km-config.json", JSON.stringify(config, null, 2))
-}
+```bash
+KM_CFG="${CLAUDE_PLUGIN_ROOT}/scripts/km_config.py"; [ -f "$KM_CFG" ] || KM_CFG="./.claude/scripts/km_config.py"; [ -f "$KM_CFG" ] || KM_CFG="./scripts/km_config.py"
+[ -f "$KM_CFG" ] || KM_CFG="$(find "$HOME/.claude/plugins/cache" "$HOME/.codex/plugins" -name km_config.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$KM_CFG" setup --backup --vault '<notes folder>' --obsidian <on|off>
 ```
+
+- `--vault` is the notes folder from Step 2: the vault, or for "Local Markdown files only" the folder the user wants the files in. If they name no folder, leave `--vault` out: the notes then go to `./km-notes`. Keep the single quotes (inside double quotes the shell would expand `$` and backticks); write a single quote in the path as `'\''`.
+- `--obsidian on` = notes are saved through the Obsidian MCP server · `off` = saved as files in that folder.
+- `--backup` keeps the old file next to the new one as `km-config.backup.<time>.json`.
+
+`CONFIG=ok` means it was written. On `CONFIG=failed` the old file was left as it is: tell the user the reason and run this block again once it is fixed; do not write the file another way. No `CONFIG=` line at all means `python3` is missing: say so, and run the block again once it is installed. Pass on each `CONFIG_NOTE=` line in one sentence. If the user wants to start from scratch, say that deleting `km-config.json` and running the setup again does that; do not delete it for them.
 
 ---
 
 ## Step 5: Verification & Next Steps
+
+If Step 4 printed `CONFIG_BACKUP=`, add one line to the screen below: `[OK] Your previous settings are kept in <that place>`. If it printed `CONFIG_KEPT=`, add `[OK] Settings left as they were: <those names>`.
 
 ### For Antigravity
 

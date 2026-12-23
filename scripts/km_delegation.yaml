@@ -56,6 +56,7 @@ commands:
       - 기록 파일(_km-log.md) · 구조 문서 갱신 · 이 대본 check · 끝 요약
     worker_does:
       - 원본 파일 하나를 읽고 발주 표가 정한 저장 자리(note_path · 파일 이름까지)에 노트 하나를 쓴다
+      - 노트를 쓰기 전에 낱말 파일을 쓰고 이 대본 related 로 이어 볼 만한 노트를 받아, 맞는 것만 최대 3개 잇는다
       - 노트 본문에 정해진 목차 노트 링크를 넣는다
       - 끝에 영수증 한 줄을 남긴다(이 대본 receipt)
     worker_must_not:
@@ -65,6 +66,7 @@ commands:
       - 다른 일꾼 띄우기
     worker_leaves:
       - 노트 하나(정해진 저장 폴더 안)
+      - 낱말 파일 하나(<기록 폴더>/words/<번호>.txt)
       - 영수증 한 줄 JSON(<기록 폴더>/receipts/<번호>.json)
     worker_returns: «ok <볼트 상대 경로> | <제목>» 또는 «skip <까닭>» 또는 «fail <까닭>» 한 줄
   setup:

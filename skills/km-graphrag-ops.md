@@ -28,7 +28,7 @@ scripts/graphrag-ops/tofugraph.sh {doctor|status|heal|monitor|install-daemon|uni
 | `heal` | 1회성 수리 — 60s 재확인 후에만 재시작(오탐 방지) + /ready 검증 | doctor가 FAIL을 짚었을 때 |
 | `monitor` | **자동 모드 핵심** — 데몬 1틱(아래 자가치유 로직) | install-daemon이 1시간마다 호출 |
 | `guard-set` | 의미 라벨 가드 기준선 재설정 (아래 가드 절) | 의도적으로 라벨이 줄었을 때만 |
-| `install-daemon` / `uninstall-daemon` | 자동 모드 등록/해제 (launchd·cron) | 자동 관리를 켜고 끌 때 |
+| `install-daemon` / `uninstall-daemon` | 자동 모드 등록/해제 (launchd·cron) | 자동 관리를 켜고 끌 때(`.team-os` 배치에서만) |
 
 ## build 끝 — GitHub 별 묻기 (한 번만)
 
@@ -46,12 +46,16 @@ scripts/graphrag-ops/tofugraph.sh {doctor|status|heal|monitor|install-daemon|uni
 
 ## 자동 모드 (install-daemon)
 
+auto 는 `.team-os` 배치에서만 됩니다. 설치 대본(`install-graphrag.sh`)으로 깐 경우에는 아직 쓸 수 없습니다(거절하고 끝 값 1). 이때는 `heal` 도 되살릴 서비스가 없으니, 서버가 꺼졌거나 막혔으면 `serve` 로 다시 켠다. 이미 켜 둔 자동 모드는 `uninstall-daemon` 으로 끈다.
+
 Mac = launchd(`com.km.tofugraph-monitor`, 1시간 틱) / Linux·WSL = crontab. 틱 로직은 실전에서 검증된 안전장치를 그대로 이식:
 
 1. **dead-server 이중 확인**: /health 무응답 1회 = 60s 대기 후 재확인 — 지속 시에만 재시작(일시 hiccup은 자연 회복).
 2. **wedge 감지**: /health 200이어도 실제 검색이 막힌 상태(false-green)를 search probe(25s)로 잡되, **연속 2틱 확인 후에만 재시작** — 단발 오탐이 정상 서버를 죽이는 kill-loop 방지(실측 사고에서 나온 규칙).
 3. **재구축 중 보호**: 인덱스 업데이트 진행 중(`update_in_progress`)엔 probe 자체를 쉬어 모니터가 가해자가 되는 걸 차단.
 4. **재시작 후 검증**: kickstart가 성공해도 /ready true까지 폴링으로 확인해야 "복구"로 기록.
+
+감시는 **켤 때의 판**을 계속 부른다. KM 을 업데이트한 뒤에는 `install-daemon` 을 한 번 더 실행해야 새 판으로 바뀐다.
 
 ## 고칠 수 있는 것 vs 알려만 주는 것 (best-effort 경계)
 

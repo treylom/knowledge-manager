@@ -10,6 +10,12 @@ description: Use when needing Archive Reorganization Mode (Mode R) - 대규모 v
 대규모 vault 폴더(50+ 파일)를 체계적으로 재편하는 워크플로우.
 얼룩소 아카이브 재편 프로젝트(587편, 8카테고리, 34시리즈)에서 검증된 패턴.
 
+> **push 는 따로 묻는다**: 묶음마다 하는 것은 커밋까지다. 정리가 모두 끝난 뒤 원격 저장소에도 올릴지 한 번 묻고, 원한다고 할 때만 `git push` 를 친다. push 한 것은 볼트를 되돌려도 원격 저장소에 남는다.
+>
+> **토큰이 든 설정 파일은 커밋하지 않는다**: `git add -A` 를 치기 전에 `git status --short --untracked-files=all` 을 보고, `km-config*.json` 이나 `.mcp*.json` 이 있으면 멈춘다. 토큰이 들어 있을 수 있으니 그 두 줄을 그 파일이 있는 폴더의 `.gitignore` 에 적으라고 알린다(파일은 열지 않는다 · 이미 git 에 들어 있으면 README 의 «토큰이 든 파일은 커밋하지 않기»).
+
+> **시작하기 전에 되돌릴 수 있게 해 둔다**: `/km:reform apply` 로 들어온 것이 아니면, Phase R0 을 시작하기 전에 `commands/reform.md` 의 «① 스냅샷» 블록을, 맨 앞에 `VAULT_PATH='<볼트 폴더>'` 한 줄만 더해 그대로 친다. 그 블록이 멈추면(볼트가 git 이 아님 · 커밋하지 않은 것이 있음 등) 찍힌 까닭을 보여 주고 이 작업도 여기서 끝낸다. 스냅샷 없이 시작하지 않는다. 그 블록이 «이번 정리에서 뺍니다»라고 한 노트는 이 작업의 대상에서도 뺀다. Phase R4 가 끝나면 같은 글의 «③-1 사라진 노트 확인»을 하고, 되돌리겠다고 하면 «⑥ 롤백»을 그대로 따른다.
+
 ## Obsidian 도구 우선순위 (3-Tier Fallback)
 
 ```bash
@@ -20,7 +26,7 @@ OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
 |------|---------------------|---------------------|-------------|
 | 노트 읽기 | `"$OBSIDIAN_CLI" read path="{path}"` | `mcp__obsidian__read_note` | `Read(file_path)` |
 | 노트 검색 | `"$OBSIDIAN_CLI" search query="{q}" format=json` | `mcp__obsidian__search_vault` | `Grep(pattern)` |
-| 파일 이동 | `"$OBSIDIAN_CLI" move path="{from}" to="{to}"` | `mcp__obsidian__move_note` | `Bash(mv)` |
+| 파일 이동 | `"$OBSIDIAN_CLI" move path="{from}" to="{to}"` | `mcp__obsidian__move_note` | `Bash(mv)` — 같은 이름이 있으면 옮기지 않는다(아래 «개별 파일 이동») |
 | 노트 생성 | `"$OBSIDIAN_CLI" create path="{path}" content="{content}"` | `mcp__obsidian__create_note` | `Write(file_path)` |
 | Frontmatter | `"$OBSIDIAN_CLI" property:set path="{path}" name="{key}" value="{val}"` | `mcp__obsidian__update_note` | `Edit(file_path)` |
 | Surgical edit | MCP 우선 | `mcp__obsidian__update_note` | `Edit(file_path)` |
@@ -62,7 +68,7 @@ AskUserQuestion({
       "question": "매 배치 후 auto-commit 할까요?",
       "header": "Auto-commit",
       "options": [
-        {"label": "예 (권장)", "description": "매 Python 배치 후 즉시 commit+push"},
+        {"label": "예 (권장)", "description": "매 Python 배치 후 즉시 commit (원격 저장소로 올리지는 않음)"},
         {"label": "아니오", "description": "모든 작업 완료 후 한 번에 커밋"}
       ]
     }
@@ -116,7 +122,7 @@ grep -rl "https://{dead_domain}" {target_folder}/ | wc -l
 
 ```bash
 # 매 정리 작업 후 즉시 커밋
-git add -A && git commit -m "Phase R0: pre-cleanup" && git push
+git add -A && git commit -m "Phase R0: pre-cleanup"
 ```
 
 > **Why**: Windows OneDrive/auto-sync 환경에서 지연 커밋 시 경합 발생.
@@ -287,7 +293,7 @@ DA에게 CATEGORY_DESIGN.md 제출
 1. /tmp/에 Python 스크립트 생성
 2. --dry-run으로 변경 예정 파일 수 확인
 3. 사용자 승인
-4. 실행 → 즉시 git add + commit + push
+4. 실행 → 즉시 git add + commit
 5. Glob/Read로 5개 랜덤 파일 spot-check
 6. 다음 스크립트로 진행
 ```
@@ -298,13 +304,13 @@ DA에게 CATEGORY_DESIGN.md 제출
 |---------|------|
 | `apply_footers.py` | 전체 파일에 관련 노트 푸터 삽입/교체 |
 | `update_mocs.py` | MOC 파일 생성/강화 |
-| `restructure.py` | 폴더 재구조화 (파일 이동) |
+| `restructure.py` | 폴더 재구조화 (파일 이동) — 같은 이름이 있으면 옮기지 않고 알린다(`km-batch-python.md` 의 본보기 그대로) |
 | `fix_frontmatter.py` | frontmatter 배치 수정 (태그, 카테고리) |
 | `remove_dead_links.py` | dead link 일괄 제거 |
 
 ### 개별 파일 이동 (소량, 비배치)
 
-소량 파일 이동 시 Python 스크립트 대신 CLI를 직접 사용할 수 있습니다:
+소량 파일 이동 시 Python 스크립트 대신 CLI를 직접 사용할 수 있습니다. 어느 길이든 옮길 자리에 같은 이름의 노트가 있는지 먼저 보고, 있으면 옮기지 않고 사용자에게 알립니다(덮어쓰면 한쪽이 사라집니다):
 
 ```bash
 OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
@@ -316,7 +322,7 @@ OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
 mcp__obsidian__move_note({ sourcePath: "Library/Zettelkasten/AI-연구/old-note.md", destinationPath: "Library/Zettelkasten/AI-도구/old-note.md" })
 
 # MCP 실패 시: Bash mv fallback (wikilink 수동 업데이트 필요!)
-mv "/path/to/your/vault/Library/Zettelkasten/AI-연구/old-note.md" "/path/to/your/vault/Library/Zettelkasten/AI-도구/old-note.md"
+A="/path/to/your/vault/Library/Zettelkasten/AI-연구/old-note.md"; B="/path/to/your/vault/Library/Zettelkasten/AI-도구/old-note.md"; if [ -e "$B" ]; then echo "같은 이름이 있어 안 옮김: $B"; else mv -n "$A" "$B"; fi
 ```
 
 ---

@@ -3,6 +3,8 @@
 
 원본 폴더를 훑어 «노트로 넣을 파일» 과 «건너뛸 파일(까닭 포함)» 을 나눠 보여 준다.
 넣을지 말지는 이름·크기·종류만으로 정한다. 원본은 어떤 경우에도 고치지 않는다.
+이름(원본 폴더 안쪽의 상위 폴더 이름까지)에 특수 글자(ODD)가 든 파일은 건너뛰고, 표와 JSON 어디에도 그 글자를 그대로 적지 않는다(□ 로 바꿔 적음).
+원본 폴더 자체의 경로에 그 글자가 있으면 시작하지 않는다.
 --json 일 때만 «넣기» 파일마다 머리글(head)을 싣는다 — 글 파일(.md .markdown .txt)의 앞 HEAD_BYTES 바이트만 읽어
 frontmatter 칸들 · 첫 제목 줄 · 본문 앞 HEAD_CHARS 자. PDF 처럼 글자를 바로 못 꺼내는 파일은 빈 값.
 /km:bulk 본 세션이 본문 전체를 읽지 않고 저장 폴더 종류를 정하는 재료다(표 출력에는 싣지 않는다).
@@ -30,10 +32,25 @@ R_BIG = "크기 초과"
 R_HIDDEN = "숨김 파일·폴더"
 R_LINK = "심볼릭 링크(따라가지 않음)"
 R_ERR = "읽을 수 없음"
+R_NAME = "이름에 특수 글자 — 이름을 바꾼 뒤 다시"
+# 이 명령이 다루지 않는 이름 글자: $ · 백틱 · 큰따옴표 · 역슬래시 · 제어 글자(줄바꿈 포함) · 깨진 글자
+ODD = re.compile("[$`\"\\\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]")
+ODD_WORDS = "$ · 백틱 · 큰따옴표 · 역슬래시 · 줄바꿈 같은 글자"
 TEXT_EXT = (".md", ".markdown", ".txt")
 HEAD_BYTES = 16384
 HEAD_CHARS = 400
 FM_VALUE_CHARS = 200
+
+
+def odd(path):
+    """경로에 특수 글자가 들었나. 노트 이름과 source 값은 NFC 로 맞춰 적으므로 그 꼴로도 본다. 윈도우의 경로 구분 역슬래시는 세지 않는다."""
+    path = path.replace(os.sep, "/")
+    return bool(ODD.search(path) or ODD.search(unicodedata.normalize("NFC", path)))
+
+
+def shown(path):
+    """화면과 JSON 에 적는 이름 — 특수 글자는 □ 로."""
+    return ODD.sub("□", unicodedata.normalize("NFC", path)) if odd(path) else path
 
 
 def read_head(full, ext):
@@ -244,9 +261,9 @@ def scan(source, max_bytes):
             rel = (rel_root + "/" + d) if rel_root else d
             full = os.path.join(root, d)
             if d.startswith("."):
-                skip.append({"path": rel + "/", "size": None, "reason": R_HIDDEN})
+                skip.append({"path": shown(rel) + "/", "size": None, "reason": R_HIDDEN})
             elif os.path.islink(full):
-                skip.append({"path": rel + "/", "size": None, "reason": R_LINK})
+                skip.append({"path": shown(rel) + "/", "size": None, "reason": R_LINK})
             else:
                 keep.append(d)
         dirs[:] = keep
@@ -257,13 +274,15 @@ def scan(source, max_bytes):
             try:
                 size = os.lstat(full).st_size
             except OSError:
-                skip.append({"path": rel, "size": None, "reason": R_ERR})
+                skip.append({"path": shown(rel), "size": None, "reason": R_ERR})
                 continue
             ok, why = classify(f, size, is_link, max_bytes)
+            if ok and odd(rel):
+                ok, why = False, R_NAME
             if ok:
                 include.append({"path": rel, "size": size, "ext": os.path.splitext(f)[1].lower()})
             else:
-                skip.append({"path": rel, "size": size, "reason": why})
+                skip.append({"path": shown(rel), "size": size, "reason": why})
     include.sort(key=lambda e: e["path"])
     skip.sort(key=lambda e: e["path"])
     return include, skip
@@ -284,10 +303,12 @@ def render(source, include, skip):
     for e in include:
         by_ext[e["ext"]] = by_ext.get(e["ext"], 0) + 1
     ext_text = " · ".join("%s %d" % (k, by_ext[k]) for k in sorted(by_ext)) or "없음"
+    named = sum(1 for e in skip if e["reason"] == R_NAME)
     lines = [
         "원본 폴더: %s" % source,
         "넣을 파일: %d건 (%s)" % (len(include), ext_text),
         "건너뛸 것: %d건" % len(skip),
+        *(["이름 때문에 뺀 것: %d건 — 파일이나 폴더 이름에 %s가 있어요. 이름을 바꾼 뒤 다시 해 주세요(아래 표에는 그 글자를 □ 로 적음)" % (named, ODD_WORDS)] if named else []),
         "지원 종류: %s" % " ".join(SUPPORTED),
         "",
         "| # | 처리 | 파일 | 크기 | 까닭 |",
@@ -317,6 +338,9 @@ def main(argv=None):
         except (AttributeError, ValueError):
             pass
     source = os.path.abspath(os.path.expanduser(args.source))
+    if odd(source):
+        print("측정 불가: 원본 폴더 경로에 %s가 있어 시작하지 않았습니다. 폴더 이름을 바꾼 뒤 다시 해 주세요 — %s" % (ODD_WORDS, shown(source)), file=sys.stderr)
+        return 2
     if not os.path.isdir(source):
         print("측정 불가: 폴더가 아니거나 없습니다 — %s" % source, file=sys.stderr)
         return 2

@@ -3,6 +3,8 @@
 > Knowledge Manager의 저장소 추상화 레이어
 > 설정에 따라 Obsidian, Notion, Local 중 선택
 
+> **뺀 폴더가 있는 볼트**: 뺀 폴더(`/km:index exclude`)가 있거나 어느 폴더를 뺐는지 모르는 볼트면 Obsidian MCP 로 노트를 찾지 않고 찾기 대본(`km_vault_find.py`)으로만 찾는다 — MCP 는 그 목록을 모른다. 대본을 먼저 치면 안다: 그런 볼트에서는 `뺀 폴더가 있는 볼트` 나 `KM_EXCLUDE_WARN=` 줄이 나온다(치는 법 = `commands/knowledge-manager.md` 0-2 · Codex 는 `km-workflow` 의 Step 2-2).
+
 ---
 
 ## 저장 대상과 설정 읽기 (CRITICAL)
@@ -11,13 +13,20 @@
 
 ```javascript
 target_root = options.target_root ? realpath(options.target_root) : null
-config = Read("km-config.json") || {}
+config = show("km-config.json") || {}   // 아래 블록
 storage = config.storage || {}
 
 primary = options.explicit_backend || (options.project_scoped ? "local" : storage.primary)
 obsidian = storage.obsidian
 notion = storage.notion
 local = storage.local
+```
+
+`km-config.json` 은 Read 나 `cat` 으로 열지 않는다 — 적어 둔 토큰이 그대로 화면에 나온다. 이 문서의 `show` 는 아래 블록이다(토큰 자리는 `***` = 적혀 있음 · `""` = 비어 있음). `KM_CONFIG=읽지 못함` 이 나오면 빈 설정으로 치지 말고 그 까닭을 사용자에게 말한다:
+
+```bash
+KM_FILE=./km-config.json; KM_CFG="${CLAUDE_PLUGIN_ROOT}/scripts/km_config.py"; [ -f "$KM_CFG" ] || KM_CFG="./.claude/scripts/km_config.py"; [ -f "$KM_CFG" ] || KM_CFG="./scripts/km_config.py"; [ -f "$KM_CFG" ] || [ -f ./.claude/scripts/km_cli_stage.py ] || KM_CFG="$(find "$HOME/.claude/plugins/cache" "$HOME/.codex/plugins" -name km_config.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_CFG" ]; then python3 -I -B "$KM_CFG" show "$KM_FILE" || echo "KM_CONFIG=읽지 못함 — python3 이 없거나 대본이 멈춤"; else echo "KM_CONFIG=읽지 못함 — 대본(km_config.py)을 찾지 못함 · km 플러그인을 최신으로 업데이트하거나, 이 폴더에 깐 옛 판을 install-to-project.sh 로 다시 깐 뒤 하세요"; fi
 ```
 
 ---
@@ -218,7 +227,7 @@ function resolve_within(canonical_root, relativePath) {
 }
 
 function save_note(relativePath, content, options = {}) {
-  config = Read("km-config.json") || {}
+  config = show("km-config.json") || {}
   primary = options.explicit_backend || (options.project_scoped ? "local" : config?.storage?.primary)
   target_root = options.target_root
 
@@ -459,7 +468,7 @@ Obsidian 사용 시:
 
 Notion 사용 시:
 □ config.storage.notion.enabled = true?
-□ config.storage.notion.token 설정됨?
+□ config.storage.notion.token 설정됨? (`***` 로 보이면 적혀 있는 것)
 □ 토큰이 유효? (만료 확인)
 □ notion MCP 서버 연결됨?
 

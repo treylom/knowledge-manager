@@ -13,10 +13,7 @@ description: How km opens web pages — browser auto-detect (Aside → ego lite)
 
 ## Provider Selection
 
-```javascript
-config = Read("km-config.json")
-provider = config?.browser?.provider || "auto"   // "auto" (default) | "aside" | "ego"
-```
+The setting is one field, `browser.provider` in `km-config.json`: `"auto"` (default) | `"aside"` | `"ego"`. Do not open that file (saved tokens would appear on screen) — the detector below reads the field itself.
 
 Configs that still carry some other value from an older version need no edit — the detector treats it as `auto`.
 
@@ -34,17 +31,18 @@ if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "
 - The script reads `browser.provider` from km-config.json itself (`--config`; missing or `auto` → auto order). `aside` / `ego` are tried first but fall through to the auto order when that tool is missing. Any other value from an older version is the same as `auto`.
 - If this file was read with Read and `${CLAUDE_PLUGIN_ROOT}` is still literal, replace it in the first line with this plugin's folder (this file's path up to `.agent/` / `skills/`).
 - Output = one JSON line. `provider` = `aside` | `ego` | `fallback` · `bin` = absolute path of the CLI.
+- Both ways below read the address from `<KM_SAVE>/url.txt`. Write the address there as one line with your file-writing tool (Codex `apply_patch` · Antigravity `write_to_file`) and never into a command — quoting it, or making the file with `echo` / `cat <<`, is still putting it into a command. `<KM_SAVE>` = the folder printed by `mktemp -d "${TMPDIR:-/tmp}/km-save.XXXXXX"`; run that once per job and put the printed path where `<KM_SAVE>` stands (shell variables do not carry over between calls).
 - **`provider=aside`** → open with Aside, using the printed `bin` absolute path as the command (works even when its folder is not on PATH).
   ```bash
-  "<bin>" exec "Open [URL] and return the page body text verbatim, without summarizing. Include title, author, date, and image descriptions."
+  "<bin>" exec "Open $(cat "<KM_SAVE>/url.txt") and return the page body text verbatim, without summarizing. Include title, author, date, and image descriptions."
   ```
-  Screenshots, form input and clicks use the same `exec` prompt (e.g. "…open and save a full-page capture to [path]").
+  Screenshots, form input and clicks use the same `exec` prompt (e.g. "…open and save a full-page capture to <KM_SAVE>/shot-1.png").
 - **`provider=ego`** → open with ego lite, using the printed `bin` absolute path as the command. If the ego lite app is closed, this command opens its window (measured on macOS; other OSes not yet checked). ego lite runs this work in a separate task space, so the first time in a conversation tell the user in one line: "Click the number button at the top right of the ego lite window, then the ‘km read’ space, to watch the page I am reading." (measured on macOS)
   ```bash
-  "<bin>" nodejs -e '
+  "<bin>" nodejs -e "const url = $(python3 -I -c 'import json,sys; print(json.dumps(open(sys.argv[1], encoding="utf-8").read().strip()))' "<KM_SAVE>/url.txt");"'
   const task = await taskSpace("km read");
   const page = task.page("p1");
-  await page.goto("[URL]");
+  await page.goto(url);
   console.log(await page.evaluate(() => document.title + "\n\n" + document.body.innerText));
   '
   ```
@@ -80,7 +78,7 @@ if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "
 function scrape_url(url) {
   const d = run_browser_detect()        // the block above — one JSON line
   switch (d.provider) {
-    case "aside":    return Bash(`"${d.bin}" exec "Open ${url} and return the page body text verbatim, without summarizing. Include title, author, date, and image descriptions."`)
+    case "aside":    return aside_read(d.bin)            // the aside line above — url is what you wrote to url.txt
     case "ego":      return ego_read(d.bin, url)       // the taskSpace("km read") block
     case "fallback": return computer_use_enabled() && page_is_on_screen(url)
                        ? read_from_screen()            // view only

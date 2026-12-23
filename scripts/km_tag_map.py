@@ -130,6 +130,10 @@ def load_counts(counts_json, cli, vault, local_vault=""):
             die("local_reader_missing", detail="km_cli_stage.py 가 같은 폴더에 없음")
         lv = stage.LocalVault(local_vault, stage.load_module("km_wikilink_resolver"),
                               stage.load_module("km_search_guard"), stage.load_module("km_fts5_ws"))
+        if lv.fts is not None:  # 색인에서 뺀 폴더(/km:index exclude)의 노트에만 달린 태그는 지도에도 안 적는다
+            lv.excludes, why = lv.fts.exclude_state(local_vault)
+            if why:
+                die("exclude_list_unreadable", detail="어느 폴더를 빼야 하는지 모름 — " + why)
         counts = lv.tag_counts()
         if lv.partial:
             print("⚠ 볼트를 다 못 훑음(%s) — 앞쪽 노트만 셌다" % lv.partial, file=sys.stderr)
@@ -485,9 +489,25 @@ def rank(index, kw, extra):
     return ranked
 
 
+def used_outside(map_path):
+    """그 지도의 볼트에서 뺀 폴더(/km:index exclude) 밖의 노트에 달린 태그인지 보는 함수 — 뺀 폴더가 없으면 None(지도 그대로)."""
+    stage, vault = load_stage(), os.path.dirname(os.path.dirname(os.path.abspath(map_path)))
+    fts = stage.load_module("km_fts5_ws") if stage else None
+    excludes = fts.exclude_dirs_for_vault(vault) if fts else []
+    if not excludes:
+        return None
+    lv = stage.LocalVault(vault, stage.load_module("km_wikilink_resolver"), stage.load_module("km_search_guard"), fts)
+    lv.excludes = excludes
+    live = [fold(t) for t in lv.tag_counts()]
+    return lambda tag: any((t + "/").startswith(fold(tag) + "/") for t in live)
+
+
 def suggest(args):
     map_entries, order = read_map(args.map)
     entries, indexed = read_index(args.map, map_entries)
+    used = None if args.unfiltered else used_outside(args.map)
+    if used:
+        map_entries, entries = [e for e in map_entries if used(e["tag"])], [e for e in entries if used(e["tag"])]
     top = max(1, args.top)
     kw = words(args.keywords)
     extra = [w for w in words(args.query) if w not in kw]
@@ -558,6 +578,7 @@ def main():
     s.add_argument("--query", default="")
     s.add_argument("--top", type=int, default=3)
     s.add_argument("--pick", default="", help="메뉴에서 고른 태그(공백·쉼표 구분) — 색인에 있는 것만 받는다")
+    s.add_argument("--unfiltered", action="store_true", help="뺀 폴더의 노트에만 달린 태그도 낸다 — 받은 쪽이 바로 거르는 km_cli_stage.py 만 쓴다(볼트를 두 번 훑지 않게)")
     args = p.parse_args()
     return build(args) if args.mode == "build" else suggest(args)
 

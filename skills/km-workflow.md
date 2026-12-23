@@ -1,8 +1,10 @@
 # Knowledge Manager 워크플로우 스킬
 
-> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit 와 `commands/knowledge-manager.md` 0-2 의 찾기 대본으로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다). CLI 를 켰더라도 노트를 만들고 덧붙이는 일은 파일 쓰기 도구(Write · Edit)로 한다.
 
 > Knowledge Manager 에이전트의 6단계 워크플로우 정의
+
+> **뺀 폴더가 있는 볼트**: 뺀 폴더(`/km:index exclude`)가 있거나 어느 폴더를 뺐는지 모르는 볼트면 Obsidian MCP 로 노트를 찾지 않고 찾기 대본(`km_vault_find.py`)으로만 찾는다 — MCP 는 그 목록을 모른다. 대본을 먼저 치면 안다: 그런 볼트에서는 `뺀 폴더가 있는 볼트` 나 `KM_EXCLUDE_WARN=` 줄이 나온다(치는 법 = `commands/knowledge-manager.md` 0-2 · Codex 는 `km-workflow` 의 Step 2-2).
 
 ---
 
@@ -64,21 +66,19 @@ Phase 6: 검증 및 보고 [Main 통합 검증]
 
 | Phase | Basic 모드 | Standard 모드 | Advanced 모드 |
 |-------|-----------|--------------|---------------|
-| **Phase 2** (검색) | search_vault + Grep | + Chroma 벡터 검색 | + Neo4j 그래프 순회 |
-| **Phase 5.5** (연결) | 키워드 + wikilink Grep | + 벡터 유사도 추천 | + 그래프 경로 연결 |
+| **Phase 2** (검색) | search_vault + 찾기 대본(`word`) | + Chroma 벡터 검색 | + Neo4j 그래프 순회 |
+| **Phase 5.5** (연결) | 키워드 + 찾기 대본(`link`) | + 벡터 유사도 추천 | + 그래프 경로 연결 |
 
 ### Vault 구조 참조 규칙
 
 **CRITICAL**: vault 탐색 시 반드시 다음 순서를 따릅니다:
 1. 저장 대상 root의 `VAULT-STRUCTURE.md`가 있으면 먼저 읽어 폴더 구조·소유 경계를 확인
-2. `MOC-Map.md`가 있으면 읽어 기존 허브·관련 문서를 확인 (`MOC-Map.md`는 연결 지도, 폴더 구조의 기준 문서는 `VAULT-STRUCTURE.md`)
+2. `MOC-Map.md`가 있으면 기존 허브·관련 문서를 확인 — read 대신 `python3 -I -B "<KM_DIR>/km_fts5_ws.py" drop-excluded --map --vault "<target_root>" < "<target_root>/MOC-Map.md"`(`000-START-HERE/` 안에 있으면 그 자리)로 본다: 전에 만든 지도에는 그 뒤에 색인에서 뺀 폴더(`/km:index exclude`)의 노트 이름이 남아 있을 수 있다 (`MOC-Map.md`는 연결 지도, 폴더 구조의 기준 문서는 `VAULT-STRUCTURE.md`)
 3. CLAUDE.md에 "Vault 구조 네비게이션 맵"이 있으면 보조 지침으로 참조한 뒤 targeted 검색
-4. Obsidian CLI/MCP 연결 root와 `target_root`가 같을 때만(CLI 는 KM_OBSIDIAN_CLI=on 일 때만) CLI backlinks/links로 기존 관계를 확인:
+4. `target_root` 내부에서만 기존 링크 관계를 확인 — 노트 이름을 `<KM_SAVE>/title.txt` 에 적고(`<KM_SAVE>` · `<KM_DIR>` = `commands/knowledge-manager.md` 0-2 · 노트 이름은 명령에 적지 않는다):
    ```bash
-   "$OBSIDIAN_CLI" backlinks path="{노트}" format=json
-   "$OBSIDIAN_CLI" links path="{노트}"
+   python3 -I -B "<KM_DIR>/km_vault_find.py" link --vault "<target_root>" --from "<KM_SAVE>/title.txt"
    ```
-   root 불일치·확인 불가 또는 CLI 실패 시: `target_root` 내부에서만 Wikilink Grep 패턴(`\[\[키워드\]\]`)으로 기존 관계 확인
 5. 그 후 키워드 검색으로 보완
 
 ---
@@ -222,16 +222,16 @@ else:
 |----------|------------------|
 | **소셜 미디어 (Threads/Instagram)** | 브라우저 자동 탐색(Aside → ego lite) ⭐ — 둘 다 없으면 «실제 브라우저가 필요하다»고 알림 |
 | **일반 웹 페이지** | 브라우저 자동 탐색(Aside → ego lite) → 내장 computer-use(켜져 있을 때) → `WebFetch` |
-| **한글 (HWP/HWPX)** | `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` (자동 — 사용자에게 수동 변환을 요구하지 않는다 · 실패하면 km-content-extraction 에 적힌 확인된 판으로 한 번 더) |
-| PDF | `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않는다 · 실패하면 km-content-extraction 의 «실패했을 때» 순서) |
-| DOCX | `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → 실패 시 `Read` · 표가 깨지면 kordoc |
+| **한글 (HWP/HWPX)** | `npx -y kordoc@latest "<KM_SAVE>/input.hwp" -d "<KM_SAVE>/doc"` → 변환 md 를 `Read` (자동 — 사용자에게 수동 변환을 요구하지 않는다 · 실패하면 km-content-extraction 에 적힌 확인된 판으로 한 번 더) |
+| PDF | `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않는다 · 실패하면 km-content-extraction 의 «실패했을 때» 순서) |
+| DOCX | `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.docx"` → 실패 시 `Read` · 표가 깨지면 kordoc |
 | TXT/MD | `Read` 도구 |
-| Excel (XLSX) | `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` (수식 없는 표) → 수식·분석은 `xlsx` 스킬 |
+| Excel (XLSX) | `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.xlsx"` (수식 없는 표) → 수식·분석은 `xlsx` 스킬 |
 | CSV | `Read` 도구 |
 | PowerPoint | `Read` 도구 |
 | 이미지 | `Read` 도구 (Vision) |
 | Notion | `mcp__notion__API-get-block-children` |
-| Vault 종합 | CLI search → `mcp__obsidian__search_vault` 폴백 → `read_multiple_notes` |
+| Vault 종합 | 찾기 대본(`word`) 또는 `mcp__obsidian__search_vault` → `Read` · `read_multiple_notes` |
 
 ### Phase 2 완료 검증 (필수!)
 
@@ -423,7 +423,7 @@ Research/[프로젝트명]/
 
 1. **`target_root` 확정**: 사용자 명시 대상 폴더 > host가 제공한 primary project/workspace root > project-scoped 요청이 아닐 때만 `km-config.json` backend 순이다. ChatGPT Work 로컬 프로젝트는 primary 연결 폴더, Codex CLI는 대화를 시작한 작업 디렉터리, IDE는 선택한 workspace root를 쓴다. host가 cwd와 project root를 구분하면 cwd를 추측값으로 쓰지 않는다. 로컬 폴더 접근이 없는 ChatGPT 프로젝트에서는 저장 root를 추측하지 않고 사용자에게 연결 폴더를 요청한다.
 2. **canonicalize·봉쇄**: `target_root = realpath(host_project_root)`. 정규화한 후보 경로가 `target_root 밖`이면 저장 금지(`..`, 절대경로, symlink escape 포함).
-3. **구조 선독 (MUST-read)**: `${target_root}/VAULT-STRUCTURE.md`가 있으면 경로 결정 전에 read하고 구조에 맞는 폴더를 정한다. 있으면 `${target_root}/MOC-Map.md`도 read하여 기존 허브·관련 문서 연결에 쓴다. 사용자 지시 경로가 우선이다. 부재·read 실패 시 새 최상위 폴더를 추정 생성하지 말고, 명시 경로가 없으면 root 저장 + fallback 보고로 처리한다.
+3. **구조 선독 (MUST-read)**: `${target_root}/VAULT-STRUCTURE.md`가 있으면 경로 결정 전에 read하고 구조에 맞는 폴더를 정한다. 있으면 `${target_root}/MOC-Map.md`도 위 «Vault 구조 참조 규칙» 2의 명령으로 보고 기존 허브·관련 문서 연결에 쓴다. 사용자 지시 경로가 우선이다. 부재·read 실패 시 새 최상위 폴더를 추정 생성하지 말고, 명시 경로가 없으면 root 저장 + fallback 보고로 처리한다.
 4. **도구 일치**: Obsidian CLI/MCP는 연결 볼트를 canonicalize하여 `target_root`와 동일함을 확인한 때만 사용한다. 불일치·확인 불가면 Write 도구로 target root 안에 저장한다. 설정 경로가 project root를 덮어쓰면 안 된다.
 5. **frontmatter 형식 강제**: 파일 첫 줄 = `---`(그 앞에 빈 줄·제목·BOM ❌), `---`로 닫고 유효 YAML(탭 ❌), 노트 전체 코드펜스 감싸기 ❌. **값에 콜론(`:`)·`#`·따옴표가 들어가면 값 전체를 `"…"` 로 감싼다**(예: `title: "보고서: 8월분"` — 무인용이면 파싱이 깨져 속성 전체 미적용, 실측 최다 원인). 저장 후 첫 3바이트 `---` 확인.
 6. **사후 실측**: `actual_saved_path = realpath(저장 결과 경로)`를 구하고 존재 및 `target_root` containment를 확인한다. 성공 응답만으로 성공 판정 금지.
@@ -448,21 +448,18 @@ Research/[프로젝트명]/
 
 각 형식에 맞는 스킬을 사용하여 콘텐츠를 변환하고 저장합니다.
 
-### 파일 저장 필수 프로토콜 (🚨 MUST CALL! — Root-Gated 3-Tier)
+### 파일 저장 필수 프로토콜 (🚨 MUST CALL! — Root-Gated)
 
-**Tier 1: Obsidian CLI(KM_OBSIDIAN_CLI=on 일 때만) — 연결 볼트와 `target_root`가 `same_path`일 때만:**
-```bash
-"$OBSIDIAN_CLI" create path="Zettelkasten/카테고리/파일명.md" content="노트 전체 내용"
-```
+**있는 노트를 덮지 않는다**: 만들기 전에 저장할 자리에 같은 이름의 노트가 있는지 본다(맥과 윈도우에서는 대소문자만 다른 이름도 같은 파일이다). 있으면 다른 이름으로 저장하고 그렇게 했다고 알린다. MCP 의 `create_note` 는 확인하지 않고 덮을 수 있다.
 
-**Tier 2: Obsidian MCP — CLI 실패 + 연결 볼트와 `target_root`가 `same_path`일 때만:**
+**Tier 1: Obsidian MCP — 설정돼 있고 연결 볼트와 `target_root`가 `same_path`일 때만** (Obsidian CLI 로는 만들지 않는다 — 본문이 명령에 들어간다):
 ```tool-call
 mcp__obsidian__create_note
 - path: "Zettelkasten/카테고리/파일명.md" (vault root 기준 상대경로)
 - content: "노트 전체 내용"
 ```
 
-**Tier 3: Write 도구 — 불일치·확인 불가 시 project root 보존 경로:**
+**Tier 2: Write 도구 — 불일치·확인 불가 시 project root 보존 경로:**
 ```tool-call
 Write 도구
 - file_path: "{target_root}/Zettelkasten/카테고리/파일명.md"
@@ -488,8 +485,8 @@ Write 도구
 ### Phase 5 완료 검증 (필수!)
 
 ```
-□ CLI, mcp__obsidian__create_note, 또는 Write 도구를 실제로 호출했는가?
-□ 도구 응답에서 성공 메시지 확인했는가? (CLI exit 0 / MCP success / Write 정상)
+□ mcp__obsidian__create_note 또는 Write 도구를 실제로 호출했는가(또는 draft 를 옮겼는가)?
+□ 도구 응답에서 성공 메시지 확인했는가? (MCP success / Write 정상)
 □ `actual_saved_path`를 realpath로 관측하고 파일 존재를 확인했는가?
 □ `actual_saved_path`가 canonical `target_root` 안인가?
 □ 모든 생성해야 할 노트에 대해 도구 호출을 완료했는가?
@@ -519,12 +516,10 @@ Write 도구
 
 ```
 1. STEP 2에서 수집한 이미지 URL/경로 리스트 사용
-2. Resources/images/{topic-folder}/ 디렉토리 생성
-3. curl/cp로 다운로드 (실패 시 그 그림은 건너뛰고 원본 주소를 남김)
-4. 본문 흐름에 맞춰 ![[Resources/images/{topic-folder}/{filename}]] 삽입
+2. 목록을 images.json 에 적고 km_get_images.py 로 저장 (km-image-pipeline Phase 5.25)
+3. 본문 흐름에 맞춰 대본이 찍은 줄(![[Resources/images/…]] · > 못 받은 그림: 주소 — 까닭) 삽입
    - 개념 설명 → (빈 줄) → 이미지 → (빈 줄) → 상세 설명
    - 연속 배치 금지 (텍스트로 분리)
-5. Glob으로 파일 존재 검증
 ```
 
 ---
@@ -552,10 +547,8 @@ Write 도구
    - 본문 주요 개념
     ↓
 2. Vault 전체 검색으로 관련 노트 탐색
-   - Tier 1: CLI backlinks + search(KM_OBSIDIAN_CLI=on 일 때만 · 끔이면 Grep)
-     "$OBSIDIAN_CLI" backlinks path="{새노트}" format=json
-     "$OBSIDIAN_CLI" search query="{키워드}" format=json
-   - CLI 실패 시: mcp__obsidian__search_vault 사용
+   - km_vault_find.py 의 link(새 노트 이름) · word(키워드) — commands/knowledge-manager.md 0-2
+   - 또는 mcp__obsidian__search_vault 사용
    - 관련성 점수 계산
     ↓
 3. 관련 노트 필터링 (최대 5개)
@@ -567,9 +560,7 @@ Write 도구
    - 연결 이유 표시
     ↓
 5. 관련 노트에 역방향 링크 추가
-   - Tier 1: CLI append (섹션 추가용 · KM_OBSIDIAN_CLI=on 일 때만 · 끔이면 Edit)
-     "$OBSIDIAN_CLI" append path="{기존노트}" content="{링크텍스트}"
-   - CLI 실패 시: mcp__obsidian__update_note 사용 (surgical edit)
+   - Edit (CLI 가 켜져 있어도) 또는 mcp__obsidian__update_note (surgical edit)
    - 양방향 연결 완성
     ↓
 6. 연결 결과 보고
@@ -649,8 +640,8 @@ Write 도구
 □ 사용자에게 모든 출력이 안내되었는가?
 
 ## 파일 저장 검증 (필수!)
-□ CLI, mcp__obsidian__create_note, 또는 Write 도구를 실제로 호출했는가?
-□ 도구 호출 결과에서 성공 확인했는가? (CLI exit 0 / MCP "created successfully" / Write 정상)
+□ mcp__obsidian__create_note 또는 Write 도구를 실제로 호출했는가(또는 draft 를 옮겼는가)?
+□ 도구 호출 결과에서 성공 확인했는가? (MCP "created successfully" / Write 정상)
 □ `actual_saved_path`가 존재하고 `target_root` 밖으로 벗어나지 않았는가?
 □ JSON 출력만 하고 끝내지 않았는가?
 ```

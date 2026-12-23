@@ -51,6 +51,8 @@ CONFIG_SECTION, CONFIG_KEY = "graphrag", "deepQueryBackend"
 CONSENT_KEY = "deepQueryConsent"   # {"agreed": 참/거짓, "mode": 길 이름, "notice": 고지문 지문}
 SAMPLE_VAULTS = ("~/inflearn-wiki", "/mnt/c/inflearn-wiki")
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from km_config import read_config, reason, write_config  # noqa: E402 — 같은 폴더의 대본(-I 로 돌면 이 폴더가 길에 없다)
 
 
 def item(level, name, text, fix=""):
@@ -171,16 +173,6 @@ def check_server(api, probe=server_alive):
                 "그래프 검색을 쓰려면 구축 뒤 서버를 켜세요(/km:tofugraph status)")
 
 
-def read_config(path):
-    if not path or not os.path.isfile(path):
-        return {}
-    with open(path, encoding="utf-8") as f:
-        data = json.load(f)
-    if not isinstance(data, dict):
-        raise ValueError("설정 파일의 맨 위가 객체가 아닙니다")
-    return data
-
-
 def get_backend(cfg):
     sec = cfg.get(CONFIG_SECTION)
     v = sec.get(CONFIG_KEY) if isinstance(sec, dict) else None
@@ -201,21 +193,13 @@ def set_backend(path, mode):
     return cfg
 
 
-def write_config(path, cfg):
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(cfg, f, ensure_ascii=False, indent=2)
-        f.write("\n")
-    os.replace(tmp, path)
-
-
 def check_backend(cfg):
     b = get_backend(cfg)
     if b:
-        ok, reason = consent_state(cfg)
+        ok, why = consent_state(cfg)
         if ok:
             return item("OK", "backend", "심층 검색 보충 질의의 길: %s (고지에 동의함)" % b)
-        return item("INFO", "backend", "심층 검색 보충 질의의 길: %s — %s. 심층 검색의 모델 호출은 꺼져 있습니다" % (b, CONSENT_TEXT[reason]),
+        return item("INFO", "backend", "심층 검색 보충 질의의 길: %s — %s. 심층 검색의 모델 호출은 꺼져 있습니다" % (b, CONSENT_TEXT[why]),
                     "쓰려면 마법사 4단계에서 고지를 읽고 동의합니다(동의하지 않아도 기본 검색은 동작)")
     return item("INFO", "backend", "심층 검색 보충 질의의 길을 아직 고르지 않았습니다",
                 "마법사 3단계에서 subscription-cli 또는 api-sdk 를 고릅니다(안 골라도 기본 검색은 동작)")
@@ -374,7 +358,7 @@ def main(argv=None):
         try:
             cfg = set_backend(a.config, a.mode) if a.mode else read_config(a.config)
         except (OSError, ValueError) as e:
-            print("설정을 다루지 못했습니다: %s" % type(e).__name__)
+            print("설정을 다루지 못했습니다: %s" % reason(e))
             return 2
         print("%s.%s = %s" % (CONFIG_SECTION, CONFIG_KEY, get_backend(cfg) or "(아직 안 고름)"))
         return 0
@@ -387,13 +371,13 @@ def main(argv=None):
             else:
                 cfg = read_config(a.config)
         except OSError as e:
-            print("설정을 다루지 못했습니다: %s" % type(e).__name__)
+            print("설정을 다루지 못했습니다: %s" % reason(e))
             return 2
         except ValueError as e:
-            print("적지 않았습니다: %s" % (e if isinstance(e, ConsentRefused) else type(e).__name__))
+            print("적지 않았습니다: %s" % (e if isinstance(e, ConsentRefused) else reason(e)))
             return 2
-        ok, reason = consent_state(cfg)
-        print("%s.%s = %s (%s)" % (CONFIG_SECTION, CONSENT_KEY, "on" if ok else "off", CONSENT_TEXT[reason]))
+        ok, why = consent_state(cfg)
+        print("%s.%s = %s (%s)" % (CONFIG_SECTION, CONSENT_KEY, "on" if ok else "off", CONSENT_TEXT[why]))
         return 0
     for line in notice(a.mode):
         print("- " + line)

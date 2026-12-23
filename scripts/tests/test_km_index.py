@@ -144,7 +144,7 @@ class KmIndex(unittest.TestCase):
         for bad in ("/etc", "../밖", "비공개/../.."):
             rc, out = self.run_idx("exclude", "add", bad, "--vault", self.vault)
             self.assertEqual(rc, 2, (bad, out))
-            self.assertIn("상대 폴더", out)
+            self.assertIn("볼트 안 폴더 이름", out)
         self.assertEqual(self.status()["meta"]["note_count"], before)
         rc, out = self.run_idx("status")  # 볼트 인자도 km-config.json 도 없음
         self.assertEqual(rc, 3, out)
@@ -228,18 +228,22 @@ class KmIndex(unittest.TestCase):
             self.wait_refresh(db)
 
     def test_l_queued_request_runs_again(self):
-        """짓는 동안 .again 이 생기면 끝난 뒤 한 번 더 짓고(최대 3회), 끝나면 잠금을 지운다 — 짓는 쪽(run_worker)을 직접."""
+        """짓는 동안 .again 이 생기면 끝난 뒤 한 번 더 짓고(최대 3회), 끝나면 잠금을 지운다 — 짓는 쪽(run_worker)을 직접.
+        뺄 폴더를 모르면 그 까닭도 짓는 쪽에 넘긴다(빠뜨리면 뺀 폴더까지 넣고 짓는다)."""
         spec = importlib.util.spec_from_file_location("km_index_under_test", IDX)
         mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(mod)
         db = os.path.join(self.cache, "t.db")
         os.makedirs(self.cache)
         lock, again, _log = mod.refresh_paths(db)
-        for asks, want in ((1, 2), (0, 1), (9, 3)):
+        config = os.path.join(self.vault, "km-config.json")
+        for asks, want, unknown in ((1, 2, False), (0, 1, False), (9, 3, False), (1, 2, True)):
             calls = []
+            if unknown:
+                write(config, "{깨진 설정")
 
-            def fake_build(fts, vault, dbp, excludes, fmt, head="", asks=asks):
-                calls.append(dbp)
+            def fake_build(fts, vault, dbp, excludes, fmt, head="", why="", asks=asks):
+                calls.append((dbp, excludes, config in why))
                 if len(calls) <= asks:
                     open(again, "w").close()  # 짓는 사이 들어온 새 요청
                 return 0
@@ -252,7 +256,7 @@ class KmIndex(unittest.TestCase):
                     self.assertEqual(mod.run_worker(mod.load_fts(), self.vault, db), 0)
             finally:
                 mod.do_build = orig
-            self.assertEqual(len(calls), want, (asks, calls))
+            self.assertEqual(calls, [(db, [], unknown)] * want, asks)
             self.assertFalse(os.path.exists(lock))
             if os.path.exists(again):
                 os.unlink(again)

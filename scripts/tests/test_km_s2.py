@@ -111,6 +111,46 @@ class S2Tests(unittest.TestCase):
                 self.assertEqual(searches, ['root question'])
                 self.assertEqual(ranks, [])
 
+    def test_stop_reason_separates_model_stop_from_every_other_zero_hop_end(self):
+        """2.0.3: 0홉으로 끝난 까닭을 가른다 — model_stop 은 한 줄 STOP 뿐(양성) · 나머지는 다른 까닭(음성)."""
+        cases = [
+            ({'state': 'ok', 'text': 'STOP'}, 'model_stop'),
+            ({'state': 'ok', 'text': '  stop \n'}, 'model_stop'),
+            ({'state': 'ok', 'text': ''}, 'bad_format'),
+            ({'state': 'ok', 'text': '1. first'}, 'bad_format'),
+            ({'state': 'ok', 'text': '{"q": "first"}'}, 'bad_format'),
+            ({'state': 'ok', 'text': 'first\nSTOP'}, 'bad_format'),
+            ({'state': 'ok', 'text': 'first\nsecond\nthird'}, 'bad_format'),
+            ({'state': 'ok', 'text': None}, 'bad_format'),
+            ({'state': 'ok', 'text': 'root question'}, 'dup_only'),
+            ({'state': 'ok', 'text': 'ROOT  question\nroot question'}, 'dup_only'),
+            ({'state': 'error'}, 'transport'),
+            (None, 'transport'),
+            (RuntimeError('boom'), 'transport'),
+        ]
+        for reply, want in cases:
+            with self.subTest(reply=reply):
+                result, calls, searches, ranks = self.run_s2(reply)
+                self.assertEqual((result['actual_hops'], result['stop_reason']), (0, want))
+                self.assertEqual((len(calls), searches, ranks), (1, ['root question'], []))
+
+    def test_stop_reason_no_new_disabled_no_excerpt_and_rounds(self):
+        # no_new: 보충 질의는 꼴이 맞고 서버도 찾았지만 풀에 없는 새 노트가 0
+        result = km_s2.run('q', search=lambda q: ['x.md'], rerank=lambda q, ids: dict.fromkeys(ids, 1),
+                           config={'graphrag': {'deepQueryBackend': 'api-sdk'}}, allow=True, consent=True, s2=True,
+                           approved_excerpt=lambda ids: 'clue', transport=lambda *a: {'state': 'ok', 'text': 'first'})
+        self.assertEqual((result['actual_hops'], result['stop_reason']), (0, 'no_new'))
+        result, calls, _, _ = self.run_s2({'state': 'ok', 'text': 'STOP'}, s2=False)
+        self.assertEqual((result['stop_reason'], calls), ('disabled', []))
+        for source in (None, lambda ids: '', lambda ids: 'x' * 12001):
+            result, calls, _, _ = self.run_s2(approved_excerpt=source)
+            self.assertEqual((result['stop_reason'], calls),
+                             ('disabled' if source is None else 'no_excerpt', []))
+        result, calls, _, _ = self.run_s2([{'state': 'ok', 'text': 'first'}, {'state': 'ok', 'text': 'second'}])
+        self.assertEqual((result['actual_hops'], result['stop_reason']), (2, 'rounds'))
+        result, calls, _, _ = self.run_s2([{'state': 'ok', 'text': 'first'}, {'state': 'ok', 'text': 'STOP'}])
+        self.assertEqual((result['actual_hops'], result['stop_reason']), (1, 'model_stop'))
+
     def test_canonical_paths_and_invalid_paths(self):
         result = km_s2.run(chr(113), search=lambda q: [chr(100)+chr(105)+chr(114)+chr(92)+chr(101)+chr(769)+chr(46)+chr(109)+chr(100), chr(100)+chr(105)+chr(114)+chr(47)+chr(233)+chr(46)+chr(109)+chr(100)], rerank=None, s2=False)
         self.assertEqual(result['ranked_ids'], ['dir/é.md'])

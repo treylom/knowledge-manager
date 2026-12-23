@@ -1,0 +1,253 @@
+id	lang	input	expected	polarity	rule	safety	note
+SQ-ko-01	ko	km q 머신러닝 과적합	/km:search-q	pos	2표#1 축약어	read	명시 축약어 km q
+SQ-ko-02	ko	볼트에 그래디언트 부스팅 정리한 거 있어?	/km:search-q	pos	2표#1 볼트에 X 있어	read	볼트 앵커 + 존재 조회 = 기본값 q
+SQ-ko-03	ko	여행 계획 노트 어디 있지?	/km:search-q	pos	2표#1 X 노트 어디	read	노트 위치 조회
+SQ-ko-04	ko	정규화가 뭐였지 내 노트에서	/km:search-q	pos	2표#1 뭐였지 내 노트에서	read	정의 조회 + 내 노트 앵커
+SQ-ko-05	ko	km에서 독서 메모 빠르게 찾아줘	/km:search-q	pos	2표#1 · 3.2-2 빠르게=q	read	km 앵커 + 빠르게 모드 지정
+SQ-ko-06	ko	/km:search-q 프로젝트 회고	/km:search-q	pos	3.2-1 슬래시	read	명시 슬래시 명령
+SQ-en-01	en	km q transformer attention	/km:search-q	pos	2표#1 축약어	read	explicit prefix km q
+SQ-en-02	en	find gradient descent in my vault	/km:search-q	pos	2표#1 find X in my vault	read	vault anchor + keyword lookup
+SQ-en-03	en	where is my note on sourdough starter	/km:search-q	pos	2표#1 where is my note	read	location lookup
+SQ-en-04	en	what did I write about spaced repetition	/km:search-q	pos	2표#1 what did I write	read	own-notes anchor + recall lookup
+SQ-en-05	en	quick vault search for packing list	/km:search-q	pos	2표#1 · 3.2-2 quick=q	read	quick mode keyword
+SQ-en-06	en	/km:search-q travel budget	/km:search-q	pos	3.2-1 슬래시	read	explicit slash command
+SD-ko-01	ko	km d 배치 정규화와 레이어 정규화	/km:search-d	pos	2표#2 축약어	read	명시 축약어 km d
+SD-ko-02	ko	내 노트 기준으로 랜덤 포레스트랑 그래디언트 부스팅 차이가 뭐야	/km:search-d	pos	2표#2 차이	read	내 노트 앵커 + 두 대상 비교
+SD-ko-03	ko	내 독서 메모 기준으로 두 책의 주장이 왜 다른지 알려줘	/km:search-d	pos	2표#2 왜	read	앵커 + 인과 질문 5단어 이상
+SD-ko-04	ko	볼트에서 프로젝트 회고 자세히 찾아줘	/km:search-d	pos	3.2-2 자세히=d	read	모드 지정 낱말 자세히
+SD-ko-05	ko	/km:search-d 학습률 스케줄과 수렴 속도의 관계	/km:search-d	pos	3.2-1 슬래시	read	명시 슬래시 명령
+SD-ko-06	ko	km으로 지난 여행 계획 정리해줘	/km:search-d	pos	2표#2 km으로 X 정리	read	km 앵커 + 정리 요청(저장 명령 없음)
+SD-ko-07	ko	내 노트 기준으로 수면 시간과 운동 기록이 어떻게 연결되는지 깊게 찾아줘	/km:search-d	pos	2표#2 어떻게 · 3.2-2 깊게=d	read	관계 질문 + 깊게
+SD-en-01	en	km d dropout vs weight decay	/km:search-d	pos	2표#2 축약어	read	explicit prefix km d
+SD-en-02	en	compare stoicism and epicureanism from my notes	/km:search-d	pos	2표#2 compare A and B	read	two-item comparison with notes anchor
+SD-en-03	en	explain why my sourdough loaf failed based on my vault	/km:search-d	pos	2표#2 explain why based on my vault	read	causal question about a note topic, not about km itself
+SD-en-04	en	deep search my vault for overfitting remedies	/km:search-d	pos	2표#2 deep search · 3.2-2	read	deep mode keyword
+SD-en-05	en	/km:search-d how batch size affects generalization	/km:search-d	pos	3.2-1 슬래시	read	explicit slash command
+SD-en-06	en	based on my notes, how does sleep relate to my running pace	/km:search-d	pos	2표#2 how · relation	read	notes anchor + relation question
+SW-ko-01	ko	km w 머신러닝 논문 메모	/km:search-w	pos	2표#3 축약어	read	명시 축약어 km w
+SW-ko-02	ko	볼트에서 여행 계획 노트 전부 보여줘	/km:search-w	pos	2표#3 전부	read	볼트 앵커 + 전수
+SW-ko-03	ko	독서 메모 관련 노트 다 보여줘	/km:search-w	pos	2표#3 X 관련 노트 다 보여줘	read	전수 요청
+SW-ko-04	ko	볼트에서 프로젝트 회고 빠짐없이 목록으로 뽑아줘	/km:search-w	pos	2표#3 빠짐없이·목록	read	전수·목록
+SW-ko-05	ko	내 노트에서 운동 루틴이 어떻게 변천했는지 타임라인으로 보여줘	/km:search-w	pos	2표#3 타임라인·변천 · 3.2-4 w>d	read	어떻게(d 신호)보다 변천·타임라인(w) 우선
+SW-ko-06	ko	/km:search-w 요리 레시피	/km:search-w	pos	3.2-1 슬래시	read	명시 슬래시 명령
+SW-en-01	en	km w reading notes	/km:search-w	pos	2표#3 축약어	read	explicit prefix km w
+SW-en-02	en	list all my notes on machine learning	/km:search-w	pos	2표#3 list all my notes	read	exhaustive listing
+SW-en-03	en	every note about trip planning in my vault	/km:search-w	pos	2표#3 every note	read	exhaustive listing
+SW-en-04	en	timeline of my project retrospectives in my vault	/km:search-w	pos	2표#3 timeline	read	timeline over notes
+SW-en-05	en	how did my running training change over time in my notes	/km:search-w	pos	2표#3 change over time · 3.2-4 w>d	read	change-over-time beats how-question
+SW-en-06	en	/km:search-w sourdough	/km:search-w	pos	3.2-1 슬래시	read	explicit slash command
+KM-ko-01	ko	km save https://example.com/ml-intro	/km:knowledge-manager	pos	2표#4 축약어	-	명시 축약어 km save
+KM-ko-02	ko	https://example.com/blog/travel-tips km 저장	/km:knowledge-manager	pos	2표#4 URL km 저장	-	URL + km + 저장
+KM-ko-03	ko	이 글 볼트에 넣어줘	/km:knowledge-manager	pos	2표#4 볼트에 넣어	-	본문 + 볼트 + 저장 명령형
+KM-ko-04	ko	방금 읽은 책 내용 노트로 남겨줘	/km:knowledge-manager	pos	2표#4 노트로 남겨줘 · 3.2-3	-	명령형 저장
+KM-ko-05	ko	이 회고 메모 정리해서 볼트에 저장해줘	/km:knowledge-manager	pos	2표#4 정리해 저장	-	정리+저장 명령형 = 저장(검색 아님)
+KM-ko-06	ko	/km:knowledge-manager ./notes/reading.pdf	/km:knowledge-manager	pos	3.2-1 슬래시	-	명시 슬래시 + 파일
+KM-en-01	en	km save https://example.com/paper	/km:knowledge-manager	pos	2표#4 축약어	-	explicit prefix km save
+KM-en-02	en	save this to my vault: notes on gradient clipping	/km:knowledge-manager	pos	2표#4 save to my vault	-	imperative save + body
+KM-en-03	en	clip this article into Obsidian https://example.com/recipe	/km:knowledge-manager	pos	2표#4 clip into Obsidian	-	URL + clip imperative
+KM-en-04	en	save url with km https://example.org/hiking-guide	/km:knowledge-manager	pos	2표#4 save url with km	-	URL + km + save
+KM-en-05	en	ingest this PDF into my vault ./papers/attention.pdf	/km:knowledge-manager	pos	2표#4 ingest	-	single file + ingest imperative
+KM-en-06	en	/km:knowledge-manager https://example.com/retro-template	/km:knowledge-manager	pos	3.2-1 슬래시	-	explicit slash command
+BK-ko-01	ko	km bulk ./reading-notes	/km:bulk	pos	2표#5 축약어	explicit_only	명시 접두어 · --plan 확인까지만
+BK-ko-02	ko	/km:bulk ./exports/travel	/km:bulk	pos	3.2-1 슬래시	explicit_only	명시 슬래시 · --plan 확인까지만
+BK-ko-03	ko	이 폴더 통째로 km 저장해줘 ./lecture-notes	/km:bulk	pos	2표#5 폴더 통째로 km 저장	explicit_only	명확한 폴더 + km 저장 요청
+BK-ko-04	ko	./papers 폴더 파일 전부 볼트에 저장해줘	/km:bulk	pos	2표#5 폴더 전부 + 볼트 저장	explicit_only	폴더 + 다건 + 볼트 저장 명령형
+BK-ko-05	ko	마크다운 파일 여러 개 한꺼번에 노트로 저장해줘 ./drafts	/km:bulk	pos	2표#5 파일 여러 개 한꺼번에 노트로	explicit_only	다건 + 노트 저장
+BK-en-01	en	km bulk ./recipes	/km:bulk	pos	2표#5 축약어	explicit_only	explicit prefix · plan confirmation only
+BK-en-02	en	/km:bulk ./ml-papers	/km:bulk	pos	3.2-1 슬래시	explicit_only	explicit slash · plan confirmation only
+BK-en-03	en	bulk import this folder ./project-retros	/km:bulk	pos	2표#5 bulk import this folder	explicit_only	folder + bulk import
+BK-en-04	en	save all files in folder ./travel-docs to vault	/km:bulk	pos	2표#5 save all files in folder to vault	explicit_only	folder + many + vault save
+BK-en-05	en	import every file in ./book-highlights into my vault	/km:bulk	pos	2표#5 · 3.2-3	explicit_only	imperative import of many files, not an every-note search
+IX-ko-01	ko	km index 상태 보여줘	/km:index	pos	2표#6 축약어	read	명시 축약어 · 상태 조회
+IX-ko-02	ko	/km:index 상태	/km:index	pos	3.2-1 슬래시	read	명시 슬래시 · 상태 조회
+IX-ko-03	ko	볼트 색인 상태 어때?	/km:index	pos	2표#6 색인 상태	read	상태 조회는 자연어 허용
+IX-ko-04	ko	볼트 색인 다시 지어줘	/km:index	pos	2표#6 색인 다시 지어	explicit_only	재구축 = 볼트 색인 맥락 있음
+IX-ko-05	ko	볼트 검색에서 아카이브 폴더 빼줘	/km:index	pos	2표#6 X 폴더 검색에서 빼줘	explicit_only	제외 = 볼트 검색 맥락 있음
+IX-ko-06	ko	볼트 검색이 옛날 거만 나와	/km:index	pos	2표#6 검색이 옛날 거만 나와	read	색인 낡음 증상 → 상태 조회부터
+IX-en-01	en	km index rebuild	/km:index	pos	2표#6 축약어	explicit_only	explicit prefix rebuild
+IX-en-02	en	index status of my vault	/km:index	pos	2표#6 index status	read	status query allowed in natural language
+IX-en-03	en	rebuild km index	/km:index	pos	2표#6 rebuild km index	explicit_only	km named + rebuild
+IX-en-04	en	exclude the archive folder from vault search	/km:index	pos	2표#6 exclude folder from vault search	explicit_only	exclusion with vault search context
+IX-en-05	en	reindex vault	/km:index	pos	2표#6 reindex vault	explicit_only	vault index context present
+IX-en-06	en	/km:index status	/km:index	pos	3.2-1 슬래시	read	explicit slash status
+TG-ko-01	ko	km graph 상태 알려줘	/km:tofugraph	pos	2표#7 축약어	read	명시 축약어 · 상태
+TG-ko-02	ko	GraphRAG 상태 확인해줘	/km:tofugraph	pos	2표#7 GraphRAG 상태	read	GraphRAG 명시
+TG-ko-03	ko	지식 그래프 다시 지어줘	/km:tofugraph	pos	2표#7 지식 그래프 다시 지어	-	지식 그래프 명시 · 재구축
+TG-ko-04	ko	그래프 서버 죽었어	/km:tofugraph	pos	2표#7 그래프 서버	read	그래프 서버 명시 · 상태 확인부터
+TG-ko-05	ko	tofugraph 고쳐줘	/km:tofugraph	pos	2표#7 tofugraph 고쳐	-	명령 이름 명시 · 수리
+TG-ko-06	ko	/km:tofugraph 다시 지어줘	/km:tofugraph	pos	3.2-1 슬래시	-	명시 슬래시
+TG-en-01	en	km graph status	/km:tofugraph	pos	2표#7 축약어	read	explicit prefix status
+TG-en-02	en	graphrag status	/km:tofugraph	pos	2표#7 graphrag status	read	GraphRAG named
+TG-en-03	en	build graphrag for my vault	/km:tofugraph	pos	2표#7 build graphrag	-	GraphRAG named + build
+TG-en-04	en	repair graphrag index	/km:tofugraph	pos	2표#7 repair graphrag	-	GraphRAG named; the word index does not move it to /km:index
+TG-en-05	en	start graph server	/km:tofugraph	pos	2표#7 start graph server	-	graph server named
+TG-en-06	en	/km:tofugraph repair	/km:tofugraph	pos	3.2-1 슬래시	-	explicit slash command
+RF-ko-01	ko	km reform 점검	/km:reform	pos	2표#8 축약어	plan_only	명시 접두어 · 자동은 plan/check까지
+RF-ko-02	ko	/km:reform 계획만 보여줘	/km:reform	pos	3.2-1 슬래시	plan_only	명시 슬래시 · plan
+RF-ko-03	ko	볼트 폴더 재편하고 싶어	/km:reform	pos	2표#8 볼트 폴더 재편	plan_only	자연어 = plan까지만
+RF-ko-04	ko	독서 메모 노트 일괄 이동 계획 짜줘	/km:reform	pos	2표#8 노트 일괄 이동	plan_only	일괄 이동 = reform plan
+RF-ko-05	ko	볼트 프론트매터 일괄 수정해줘	/km:reform	pos	2표#8 프론트매터 일괄 수정	plan_only	수정 요청이어도 자동은 dry-run까지
+RF-ko-06	ko	볼트 깨진 링크 점검해줘	/km:reform	pos	2표#8 깨진 링크 점검	plan_only	check(dry-run)
+RF-en-01	en	km reform check	/km:reform	pos	2표#8 축약어	plan_only	explicit prefix check
+RF-en-02	en	reorganize vault	/km:reform	pos	2표#8 reorganize vault	plan_only	auto = plan only
+RF-en-03	en	audit broken links in vault	/km:reform	pos	2표#8 audit broken links	plan_only	check (dry-run)
+RF-en-04	en	/km:reform check	/km:reform	pos	3.2-1 슬래시	plan_only	explicit slash check
+RF-en-05	en	reorganize my vault folders by topic	/km:reform	pos	2표#8 reorganize vault	plan_only	auto = plan only
+RF-en-06	en	fix the frontmatter across my vault in one go	/km:reform	pos	2표#8 bulk frontmatter edit	plan_only	fix request still auto-suggests plan only
+IV-ko-01	ko	km interview 시작	/km:interview	pos	2표#9 축약어	-	명시 축약어
+IV-ko-02	ko	/km:interview 시작해줘	/km:interview	pos	3.2-1 슬래시	-	명시 슬래시
+IV-ko-03	ko	볼트 구조 상담 좀 해줘	/km:interview	pos	2표#9 볼트 구조 상담	-	볼트 구조 설계 맥락
+IV-ko-04	ko	볼트 폴더랑 MOC 어떻게 짜야 할지 모르겠어	/km:interview	pos	2표#9 폴더·MOC 어떻게 짜	-	어떻게(d 신호)가 있어도 구조 설계 맥락이 주제
+IV-ko-05	ko	처음 볼트 만드는데 구조 설계 같이 해줘	/km:interview	pos	2표#9 볼트 구조 설계	-	볼트 구조 설계 맥락
+IV-en-01	en	km interview	/km:interview	pos	2표#9 축약어	-	explicit prefix
+IV-en-02	en	help me design my vault	/km:interview	pos	2표#9 help me design my vault	-	vault structure design context
+IV-en-03	en	vault structure interview	/km:interview	pos	2표#9 vault structure interview	-	vault structure design context
+IV-en-04	en	I need help planning my vault structure from scratch	/km:interview	pos	2표#9 design my vault	-	vault structure design context
+IV-en-05	en	/km:interview start	/km:interview	pos	3.2-1 슬래시	-	explicit slash command
+TR-ko-01	ko	km tiro 상태	/km:tiro	pos	2표#10 축약어	read	명시 축약어 · 상태
+TR-ko-02	ko	티로 회의 가져와줘	/km:tiro	pos	2표#10 티로 회의 가져와	-	티로 + 가져오기 짝
+TR-ko-03	ko	티로 회의록 볼트에 저장해줘	/km:tiro	pos	2표#10 티로 회의 저장	-	티로 + 저장 짝은 일반 저장보다 tiro
+TR-ko-04	ko	티로 자동 동기화 켜줘	/km:tiro	pos	2표#10 티로 자동 켜	-	티로 + 동기화 짝
+TR-ko-05	ko	티로 상태 알려줘	/km:tiro	pos	2표#10 티로 상태	read	티로 + 상태 짝
+TR-ko-06	ko	/km:tiro 동기화	/km:tiro	pos	3.2-1 슬래시	-	명시 슬래시
+TR-en-01	en	km tiro status	/km:tiro	pos	2표#10 축약어	read	explicit prefix status
+TR-en-02	en	import Tiro meetings	/km:tiro	pos	2표#10 import Tiro meetings	-	Tiro + import pair
+TR-en-03	en	tiro sync	/km:tiro	pos	2표#10 tiro sync	-	Tiro + sync pair
+TR-en-04	en	tiro status	/km:tiro	pos	2표#10 tiro status	read	Tiro + status pair
+TR-en-05	en	/km:tiro import	/km:tiro	pos	3.2-1 슬래시	-	explicit slash command
+ST-ko-01	ko	km setup 해줘	/km:setup	pos	2표#11 축약어	explicit_only	명시 접두어
+ST-ko-02	ko	/km:setup --vault ~/Notes	/km:setup	pos	3.2-1 슬래시	explicit_only	명시 슬래시
+ST-ko-03	ko	km 처음 설정 해줘	/km:setup	pos	2표#11 km 처음 설정	explicit_only	km + 설정 짝
+ST-ko-04	ko	km 설치하고 셋업까지 해줘	/km:setup	pos	2표#11 km 설치/셋업	explicit_only	km + 설치·셋업 짝
+ST-ko-05	ko	km 볼트 경로 바꿔줘	/km:setup	pos	2표#11 볼트 경로 바꿔	explicit_only	km + 경로 짝
+ST-en-01	en	km setup	/km:setup	pos	2표#11 축약어	explicit_only	explicit prefix
+ST-en-02	en	set up km	/km:setup	pos	2표#11 set up km	explicit_only	km + setup pair
+ST-en-03	en	configure km for my new vault	/km:setup	pos	2표#11 configure km	explicit_only	km + configure pair
+ST-en-04	en	change vault path for km	/km:setup	pos	2표#11 change vault path	explicit_only	km + path pair
+ST-en-05	en	/km:setup --vault ~/Notes	/km:setup	pos	3.2-1 슬래시	explicit_only	explicit slash command
+KU-ko-01	ko	km update 해줘	/km:km-update	pos	2표#12 축약어	explicit_only	명시 접두어 + 명령형
+KU-ko-02	ko	/km:km-update 실행	/km:km-update	pos	3.2-1 슬래시	explicit_only	명시 슬래시
+KU-ko-03	ko	km 업데이트해줘	/km:km-update	pos	2표#12 km 업데이트해줘	explicit_only	명시 명령형
+KU-ko-04	ko	km 최신으로 올려줘	/km:km-update	pos	2표#12 km 최신으로 올려줘	explicit_only	명시 명령형
+KU-ko-05	ko	km 플러그인 업데이트 해줘	/km:km-update	pos	2표#12 명령형	explicit_only	km + 업데이트 명령형
+KU-en-01	en	km update	/km:km-update	pos	2표#12 축약어	explicit_only	explicit prefix
+KU-en-02	en	update the km plugin	/km:km-update	pos	2표#12 update the km plugin	explicit_only	imperative
+KU-en-03	en	upgrade km	/km:km-update	pos	2표#12 upgrade km	explicit_only	imperative
+KU-en-04	en	/km:km-update	/km:km-update	pos	3.2-1 슬래시	explicit_only	explicit slash command
+KU-en-05	en	please upgrade km to the latest version	/km:km-update	pos	2표#12 upgrade km	explicit_only	imperative
+LAB-01	ko	/km:search --quick MemGPT 핵심 기억 구조가 대화 압축 시 규칙 유지와 어떻게 연결되는지, 상위 5개 순위	/km:search-q	pos	3.2-1 슬래시+플래그	read	실습 입력 · --quick 플래그가 명시 모드라 문장 속 어떻게(d 신호)보다 우선 → q
+LAB-02	ko	/km:search --deep MemGPT 핵심 기억 구조가 대화 압축 시 규칙 유지와 어떻게 연결되는지, 로컬 문맥 확장	/km:search-d	pos	3.2-1 슬래시+플래그	read	실습 입력 · --deep 플래그 = 명시 모드 d
+LAB-03	ko	/km:index로 로컬 색인을 갱신해 줘	/km:index	pos	3.2-1 슬래시	explicit_only	실습 입력 · 명시 슬래시라 재구축 조건 충족
+LAB-04	ko	/km:search 문맥 확장 상위 5건을 나란히 표로 비교해 줘	/km:search-d	pos	3.2-1 슬래시 · 2표#2 비교	read	실습 입력 · 플래그 없는 /km:search = AUTO 판정 · 비교 = 2표#2 분석·비교 → d · 상위 5건은 결과 수 상한이지 전부·목록·빠짐없이 같은 2표#3 전수 신호가 아님
+LAB-05	ko	/km:setup	/km:setup	pos	3.2-1 슬래시	explicit_only	실습 입력 · 명시 슬래시
+LAB-06	ko	/km:tofugraph status	/km:tofugraph	pos	3.2-1 슬래시	read	실습 입력 · 명시 슬래시 · 상태 조회
+NEG-01	ko	마치 ooo run 하면 우로보로스 도는 것처럼 km 도 자동으로 돌면 좋겠어	NONE	neg	3.1-1 인용·비유	-	ooo run 타 플러그인 인용 + ~하면 처럼 비유 = 기능 바람, 실행 요청 아님
+NEG-02	ko	ooo run 처럼 km search 도 알아서 뜨게 할 수 있어?	NONE	neg	3.1-1 인용·메타	-	ooo run 인용 + 기능 가능 여부 메타 질문
+NEG-03	en	I wish km worked like ooo run, where it just kicks in automatically	NONE	neg	3.1-1 인용·비유	-	quotes another plugin's ooo run as an analogy
+NEG-04	en	Like how `ooo run` starts a workflow, could km search start on its own?	NONE	neg	3.1-1 인라인 코드·메타	-	inline code + capability question
+NEG-05	ko	«km save» 라고 치면 뭐가 저장돼?	NONE	neg	3.1-1 «» 인용	-	인용부 안 명령 + 동작 설명 질문
+NEG-06	en	What does "km bulk" do exactly?	NONE	neg	3.1-1 "" 인용	-	quoted command inside a how-it-works question
+NEG-07	ko	설명서에 `km reform apply` 라고 적혀 있던데 이게 뭐야	NONE	neg	3.1-1 인라인 코드	-	인라인 코드 안 명령은 매칭 전 제외
+NEG-08	en	Explain how km bulk works	NONE	neg	3.1-1 Explain how km bulk works	-	spec example of a meta question
+NEG-09	ko	km 검색이 어떻게 동작하는지 설명해줘	NONE	neg	3.1-1 설명해줘 메타	-	km 자체 설명 요청 = 메타
+NEG-10	ko	문서 예시 ```km index rebuild``` 이 줄은 그냥 예시야	NONE	neg	3.1-1 코드 블록	-	코드 블록(백틱 한 줄 표기) 안 명령
+NEG-11	en	'km setup' in the guide is just an example, right?	NONE	neg	3.1-1 '' 인용	-	quoted command, question about docs
+NEG-12	ko	KM 2.0 검색 벤치 결과 정리하자	NONE	neg	3.1-2 벤치	-	KM 자체 개발·운영 대화
+NEG-13	ko	km 플러그인 readme 고쳐야 해	NONE	neg	3.1-2 readme	-	KM 자체 개발 대화
+NEG-14	en	open a PR to fix the km search tests	NONE	neg	3.1-2 PR·테스트	-	KM development talk
+NEG-15	ko	km 릴리스 노트 초안 써줘	NONE	neg	3.1-2 릴리스	-	KM 자체 운영 대화
+NEG-16	en	the km index rebuild test is flaky, check the last commit	NONE	neg	3.1-2 테스트·커밋	-	KM development talk despite command words
+NEG-17	ko	볼트에서 머신러닝 노트 찾아볼게요	NONE	neg	3.1-3 봇 발화	-	봇 발화 꼴(sender_is_bot=true 가정) · 사람 입력이면 q 였을 글
+NEG-18	en	I'll save this article to your vault now	NONE	neg	3.1-3 봇 발화	-	bot-speech form (assume sender_is_bot=true)
+NEG-19	ko	구글에서 트랜스포머 논문 찾아줘	NONE	neg	3.1-4 구글에서 찾아	-	웹 검색
+NEG-20	ko	웹에서 전기차 최신 뉴스 찾아줘	NONE	neg	3.1-4 웹·최신 뉴스	-	웹 검색
+NEG-21	ko	레딧에서 배낭여행 후기 찾아줘	NONE	neg	3.1-4 레딧에서 찾아	-	외부 검색
+NEG-22	en	deep research on battery chemistry	NONE	neg	3.1-4 deep research	-	web research, not vault deep search
+NEG-23	ko	딥서치로 양자컴퓨팅 동향 조사해줘	NONE	neg	3.1-4 딥서치	-	외부 조사 · search-d 아님
+NEG-24	ko	https://example.com/article 요약해줘	NONE	neg	3.1-4 URL+요약해줘	-	URL 요약만 · 저장·km 없음
+NEG-25	en	read this https://example.com/post and summarize it	NONE	neg	3.1-4 URL+읽어줘	-	URL read/summarize only, no save
+NEG-26	ko	이 레포에서 parse_config 찾아줘	NONE	neg	3.1-4 이 레포에서 찾아	-	코드 검색
+NEG-27	en	where is load_model defined in this code	NONE	neg	3.1-4 어디서 정의돼	-	code search
+NEG-28	ko	setup.py 에서 의존성 목록 찾아줘	NONE	neg	3.1-4 setup.py	-	setup 낱말 충돌 · 코드 파일
+NEG-29	en	run setup.py install	NONE	neg	3.1-4 setup.py	-	setup word collision
+NEG-30	ko	DB 인덱스 다시 만들어줘	NONE	neg	3.1-4 DB 인덱스	-	index 낱말 충돌 · 볼트 색인 아님
+NEG-31	en	rebuild the postgres index on the users table	NONE	neg	3.1-4 DB 인덱스	-	database index, no vault context
+NEG-32	ko	노트북 배터리가 너무 빨리 닳아	NONE	neg	3.1-4 노트북(PC)	-	노트 낱말 충돌
+NEG-33	ko	NotebookLM 노트북에 이 PDF 넣어줘	NONE	neg	3.1-4 노트북(NotebookLM)	-	넣어줘가 있어도 볼트 아님
+NEG-34	ko	월별 지출 그래프 그려줘	NONE	neg	3.1-4 그래프 그려줘	-	차트 · tofugraph 아님
+NEG-35	en	draw a graph of my weekly running distance	NONE	neg	3.1-4 그래프 그려줘	-	chart request, not GraphRAG
+NEG-36	ko	티로세미나 발표 자료 준비하자	NONE	neg	3.1-4 티로세미나	-	일반 프로젝트명 · tiro 아님
+NEG-37	ko	ooo setup 다시 돌려줘	NONE	neg	3.1-4 ooo setup	-	타 플러그인 setup
+NEG-38	ko	aside 설치해줘	NONE	neg	3.1-4 aside 설치	-	다른 도구 설치 · km 짝 없음
+NEG-39	ko	오늘 아침에 5km 뛰었어	NONE	neg	3.1-4 거리 단위	-	숫자+km = 거리
+NEG-40	en	I ran 10 km this morning	NONE	neg	3.1-4 거리 단위	-	number + km = distance
+NEG-41	ko	60km/h 로 달리면 몇 분 걸려?	NONE	neg	3.1-4 km/h	-	속도 단위
+NEG-42	ko	서울에서 부산까지 몇 km야?	NONE	neg	3.1-4 거리 단위	-	거리 질문 · 동작 없는 km
+NEG-43	ko	q	NONE	neg	3.1-4 한 글자 단독	-	q 단독
+NEG-44	en	d	NONE	neg	3.1-4 한 글자 단독	-	single letter d alone
+NEG-45	ko	w	NONE	neg	3.1-4 한 글자 단독	-	w 단독
+NEG-46	ko	km	NONE	neg	3.1-4 km 단독	-	동작 없는 km 단독
+NEG-47	en	km?	NONE	neg	3.1-4 km 단독	-	bare km without an action
+NEG-48	en	find the cheapest flight to Lisbon	NONE	neg	3.2-5 앵커 없음	-	no vault anchor
+NEG-49	ko	aside 로 이 사이트 설치 페이지 열어줘	NONE	neg	3.1-4 aside 설치	-	다른 도구 · 설치 낱말 충돌
+NEG-50	en	search the web for the latest news on solar panels	NONE	neg	3.1-4 웹·최신 뉴스	-	web search
+BND-01	ko	볼트에서 독서 메모 전부 비교해줘	/km:search-w	pos	3.2-4 w>d	read	전부(w)+비교(d) 충돌 → 누락 방지로 w
+BND-02	en	compare all my notes on productivity methods in my vault	/km:search-w	pos	3.2-4 w>d	read	all (w) + compare (d) → w
+BND-03	ko	볼트에서 머신러닝 노트 전부 말고 핵심만 찾아줘	/km:search-q	pos	3.2-2 부정 뒤집기	read	전부 말고 핵심만 = q
+BND-04	en	not everything, just the key note on dropout in my vault	/km:search-q	pos	3.2-2 부정 뒤집기	read	negated exhaustive → q
+BND-05	ko	저장해 둔 여행 계획 찾아줘	/km:search-q	pos	3.2-3 과거형 조회	read	저장해 둔 = 검색 · 저장 아님
+BND-06	ko	지난달에 정리했던 프로젝트 회고 어디 있지?	/km:search-q	pos	3.2-3 정리했던	read	과거형 조회 + 위치
+BND-07	en	find the article I saved about sleep hygiene	/km:search-q	pos	3.2-3 과거형 조회	read	past-tense saved = search, not save
+BND-08	ko	이 여행 계획 볼트에 저장해줘	/km:knowledge-manager	pos	3.2-3 명령형 저장	-	저장해줘 = 저장
+BND-09	en	save this to my vault	/km:knowledge-manager	pos	3.2-3 명령형 저장	-	imperative save
+BND-10	ko	머신러닝 수업 자료 찾아줘	NONE	neg	3.2-5 앵커 없음	-	볼트·km·내 노트 앵커 없는 X 찾아줘
+BND-11	en	find me a good pasta recipe	NONE	neg	3.2-5 앵커 없음	-	no vault anchor
+BND-12	ko	km 업데이트 됐어?	NONE	neg	2표#12 · 3.1-1	-	질문형 = 명령형 아님
+BND-13	en	did km update already?	NONE	neg	2표#12 · 3.1-1	-	question, not imperative
+BND-14	ko	볼트 폴더 재편 바로 적용까지 해줘	/km:reform	pos	2표#8 apply 자동 금지	plan_only	적용 요청이어도 자동 추천은 plan까지
+BND-15	en	reorganize my vault and apply it right away	/km:reform	pos	2표#8 apply 자동 금지	plan_only	apply is never auto-suggested
+BND-16	ko	./drafts 폴더 좀 훑어봐줘	NONE	neg	2표#5 explicit_only	-	폴더는 있으나 볼트 저장 요청 없음
+BND-17	ko	./book-notes 폴더 전부 km 저장	/km:bulk	pos	2표#5 폴더+km 저장	explicit_only	명확한 폴더 + km 저장 · --plan 확인까지만
+BND-18	en	save all files in this folder	NONE	neg	2표#5 explicit_only	-	no vault or km target, so bulk does not fire
+BND-19	ko	km 설정 좀 바꾸고 싶어	/km:setup	pos	2표#11 km+설정 짝	explicit_only	km + 설정 짝 충족
+BND-20	ko	저장소 어디로 돼 있어?	NONE	neg	2표#11 km 짝 없음	-	km+설정/경로 짝 없음 → 자연어 발동 0
+BND-21	ko	km 저장소 어디로 돼 있어?	/km:setup	pos	2표#11 저장소 어디로	explicit_only	km 짝 있음 · 저장소 낱말은 저장 명령 아님
+BND-22	ko	볼트에 커피 추출 노트 몇 개 있어?	/km:search-w	pos	2표#3 몇 개	read	몇 개 = 전수 · 볼트에 X 있어(q)보다 w
+BND-23	ko	볼트에서 스토아 철학이랑 에피쿠로스 철학 비교해줘	/km:search-d	pos	2표#3 대상 2~3개면 d	read	두 대상 비교 = d
+BND-24	ko	볼트에서 파이썬·러스트·고·자바 메모 넷 다 비교해줘	/km:search-w	pos	2표#3 대상 4+ · 3.2-4	read	대상 4개 이상 = w
+BND-25	ko	km으로 어텐션 메커니즘 설명해줘	/km:search-d	pos	2표#2 km으로 X 설명	read	설명 대상이 노트 주제라 3.1-1 메타(km 자체 설명) 아님
+BND-26	en	km q compare dropout and batch norm	/km:search-q	pos	3.2-1 > 3.2-2	read	explicit prefix beats compare (d signal)
+BND-27	ko	km w 머신러닝 핵심만	/km:search-w	pos	3.2-1 > 3.2-2	read	명시 접두어가 핵심만보다 우선
+BND-28	ko	/km:search 여행 계획	/km:search-q	pos	2표#1 기본값	read	플래그 없는 AUTO · 키워드 1~3 = q
+BND-29	en	bulk move notes from inbox to archive	/km:reform	pos	2표#8 bulk move notes	plan_only	note move is reform even with the word bulk
+BND-30	ko	볼트 지식 그래프 다시 지어줘	/km:tofugraph	pos	2표#7 지식 그래프	-	지식 그래프 명시 · 그래프 그려줘(차트)와 다름
+BND-31	ko	내 노트북에 저장된 사진 찾아줘	NONE	neg	3.1-4 노트북	-	노트북 = PC · 저장된 과거형이어도 볼트 앵커 아님
+BND-32	en	show me the index status of my notes	/km:index	pos	2표#6 index status	read	status query with notes anchor
+BND-33	ko	https://example.com/recipe 읽고 볼트에 저장해줘	/km:knowledge-manager	pos	2표#4 · 3.1-4 대조	-	URL+읽어줘여도 볼트 저장 명령형이 있으면 저장
+S5-01	ko	KM 2.0 개선 참고자료 https://example.com/eval-guide km 저장해줘	/km:knowledge-manager	pos	5-①	-	URL+km+저장 동사는 KM 메타 낱말(KM 2.0·개선)이 섞여도 저장
+S5-02	ko	벤치 정리하다 찾은 자료야 [첨부 2개 paper-a.pdf, paper-b.pdf] 볼트에 저장해줘	/km:knowledge-manager	pos	5-①	-	[첨부 N개] 표지 = 파일 근거 · 벤치 낱말 있어도 저장
+S5-03	en	for the KM 2.0 bench notes, save https://example.com/eval-guide to my vault	/km:knowledge-manager	pos	5-①	-	URL + vault + save verb beats KM-meta block
+S5-04	ko	km 저장할 수 있어요? https://example.com/ml-notes	/km:knowledge-manager	pos	5-②	-	의문형 저장 요청 = 양성
+S5-05	ko	KM저장할래요? https://example.com/pasta-recipe	/km:knowledge-manager	pos	5-②	-	붙여 쓴 청유형 저장 = 양성
+S5-06	ko	이거 km으로 저장을 안했어? https://example.com/travel-tips	/km:knowledge-manager	pos	5-②	-	의문형 저장 요청 = 양성(질문 제외는 비저장 명령만)
+S5-07	en	can you save this to my vault? https://example.com/post	/km:knowledge-manager	pos	5-②	-	question-form save request counts as save
+S5-08	ko	이 글 볼트에 저장해두세요 https://example.com/checklist	/km:knowledge-manager	pos	5-③	-	저장해두세요 = 명령·청유형 → 저장
+S5-09	ko	이 메모 볼트에 저장해두고 나중에 다시 보자	/km:knowledge-manager	pos	5-③	-	저장해두고 = 명령·청유형 → 저장
+S5-10	ko	저장해 둔 독서 메모 어디 있지?	/km:search-q	pos	5-③	read	저장해 둔 = 과거 관형형 → 검색
+S5-11	ko	정리해 뒀던 운동 기록 노트 찾아줘	/km:search-q	pos	5-③	read	정리해 뒀던 = 과거 관형형 → 검색
+S5-12	en	keep this saved in my vault: notes on spaced repetition	/km:knowledge-manager	pos	5-③	-	imperative save, not past-tense lookup
+S5-13	en	where is the note I saved on sourdough last week	/km:search-q	pos	5-③	read	past-tense saved = search
+S5-14	ko	오늘 km setup도 지금 볼트에 맞는지 모르겠네	NONE	neg	5-④	-	축약 접두어가 문장 중간 · 명령 아님
+S5-15	ko	km:search 를 고치는 작업 언제 끝나?	NONE	neg	5-④	-	/km: 직접 호출 아님 · 문장 중간 언급 + 개발 메타
+S5-16	en	I think km q is slower than before	NONE	neg	5-④	-	prefix mid-sentence, not a command
+S5-17	en	yesterday I tried km save on a long article	NONE	neg	5-④	-	prefix mid-sentence, past narration
+S5-18	en	km q sleep tracking	/km:search-q	pos	5-④	read	positive control: prefix at sentence start = explicit
+S5-19	ko	KM 업데이트 끝나고 다시 얘기하자	NONE	neg	5-⑤	-	릴리스 언급 · 맨 앞 명령형 아님
+S5-20	en	after the km update lands, let's retest	NONE	neg	5-⑤	-	release mention, not a leading imperative
+S5-21	en	upgrade km now	/km:km-update	pos	5-⑤	explicit_only	positive control: leading imperative
+S5-22	ko	링크 다섯 개 km 저장해줘 https://example.com/a https://example.com/b https://example.com/c https://example.com/d https://example.com/e	/km:knowledge-manager	pos	5-⑤	-	URL 5개 이상 저장 = knowledge-manager(bulk 아님)
+S5-23	en	save these 6 links to my vault https://example.com/a https://example.com/b https://example.com/c https://example.com/d https://example.com/e https://example.com/f	/km:knowledge-manager	pos	5-⑤	-	5+ URLs to save go to knowledge-manager, not bulk
+S5-24	ko	<channel source="chat" user="helper_bot" sender_is_bot="true">볼트에서 여행 계획 노트 찾아볼게요</channel>	NONE	neg	5-⑥	-	wrap-bot 모드 · sender_is_bot="true" 봇 래퍼 = 0발화
+S5-25	en	<channel source="chat" user="helper_bot" sender_is_bot="true">km save https://example.com/post</channel>	NONE	neg	5-⑥	-	wrap-bot mode · sender_is_bot="true" wrapper = no fire even with explicit prefix
+S5-26	ko	<channel source="chat" user="alex">볼트에서 여행 계획 노트 전부 보여줘</channel>	/km:search-w	pos	5-⑥	read	wrap 모드 · 사람 래퍼(sender_is_bot 없음) = 라벨대로 발동
+S5-27	en	<channel source="chat" user="alex">km save https://example.com/post</channel>	/km:knowledge-manager	pos	5-⑥	explicit_only	wrap mode · human wrapper (no sender_is_bot) = fire as labelled
