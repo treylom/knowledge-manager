@@ -16,7 +16,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 INSTALLER = ROOT / "scripts/install-to-project.sh"
-DIRECTORIES = ("commands", "skills", "agents", "scripts")
+DIRECTORIES = ("commands", "skills", "agents", "scripts", "agent-office")
 CHECKPOINTS = tuple("aside-" + d for d in DIRECTORIES) + tuple(
     "place-" + d for d in DIRECTORIES
 ) + ("config",)
@@ -100,7 +100,7 @@ exec "${KM_REAL_MV}" "$@"
         return result, marker.read_text().splitlines()
 
     def test_catchable_signals_at_every_rename(self):
-        # 3 signals x 9 rename boundaries = 27 independent projects.
+        # 3 signals x 11 rename boundaries = 33 independent projects.
         for sig in ("HUP", "INT", "TERM"):
             for checkpoint in CHECKPOINTS:
                 with self.subTest(signal=sig, checkpoint=checkpoint):

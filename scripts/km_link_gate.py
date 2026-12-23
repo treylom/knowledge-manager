@@ -4,6 +4,9 @@
 노트마다 (1) wikilink >= 1 (2) 그 중 MOC 로 가는 링크 >= 1 을 요구한다.
 노트 자신이 MOC 면 면제(PASS, reason=moc-self).
 
+--notes 와 세 값(--consistency · --suggestions · --coverage)을 주면 표 아래에 품질 점수를 한 줄 더 찍는다.
+점수는 표와 exit 번호를 바꾸지 않는다. 못 매기면 «못 매김 — 까닭» 한 줄이고, 노트는 읽기만 한다.
+
 exit 0 = 전건 통과 / 1 = 미통과 1건 이상 / 2 = 측정 불가(통과 취급 금지).
 표준 라이브러리만 사용한다.
 """
@@ -12,12 +15,20 @@ import fnmatch
 import json
 import os
 import re
+import signal
+import subprocess
 import sys
+import time
 
 DEFAULT_EXCLUDE = "_meta/*,templates/*"
 LINK_RE = re.compile(r"\[\[([^\]\|#]+)(?:#[^\]\|]*)?(?:\|[^\]]*)?\]\]")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 SKIP_DIRS = {".git", ".obsidian", ".trash", "node_modules"}
+DRAFTS = "_meta/drafts/"
+SCORE_TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "agent-office", "km-tools", "km-tools.py")
+SCORE_VALUES = {"consistency": "일관성", "suggestions": "제안", "coverage": "커버리지"}
+SCORE_SECONDS = 5.0  # 노트가 몇 장이든 모두 합쳐서
 
 
 def read_text(path):
@@ -132,6 +143,92 @@ def die_unmeasurable(msg):
     return 2
 
 
+def read_values(args):
+    """점수에 넣을 세 값. 하나라도 없거나 0~1 의 수가 아니면 ValueError(까닭)."""
+    raw = {name: getattr(args, name) for name in SCORE_VALUES}
+    if not any(raw.values()):
+        raise ValueError("세 값이 없음. 이 줄 끝에 --consistency 0~1 --suggestions 0~1 --coverage 0~1 을 붙여 한 번 더")
+    values = []
+    for name, text in raw.items():
+        try:
+            value = float(text or "")
+        except ValueError:
+            value = -1.0
+        if not 0.0 <= value <= 1.0:
+            raise ValueError("--%s 값이 0~1 의 수가 아님" % name)
+        values.append(value)
+    return values
+
+
+def score_note(path, values, deadline):
+    """점수 도구의 결과. 셸을 거치지 않고 부르고, 시한이 지나면 도구가 띄운 자식까지 끝낸다."""
+    late = ValueError("점수 도구가 %g초 안에 끝나지 않음" % SCORE_SECONDS)
+    if not os.path.isfile(SCORE_TOOL):
+        raise ValueError("점수 도구가 없음")
+    if time.monotonic() >= deadline:
+        raise late
+    cmd = [sys.executable or "python3", "-I", "-B", "-X", "utf8", SCORE_TOOL, "lint", path]
+    for name, value in zip(SCORE_VALUES, values):
+        cmd += ["--" + name, repr(value)]
+    posix = os.name == "posix"
+    p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, start_new_session=posix)
+    try:
+        out = p.communicate(timeout=max(0.0, deadline - time.monotonic()))[0]
+    except subprocess.TimeoutExpired:
+        raise late
+    finally:
+        if p.returncode is None:  # 아직 거두지 않은 번호라 다른 프로세스의 것일 수 없다
+            try:
+                os.killpg(p.pid, signal.SIGKILL) if posix else p.kill()
+            except OSError:
+                pass
+            p.stdout.close()
+            p.wait(timeout=1)
+    try:
+        got = json.loads(out.decode("utf-8"))
+        return got["lint_score"], got["passed"], got["threshold"], got["breakdown"]
+    except (ValueError, KeyError, TypeError):
+        raise ValueError("점수 도구가 점수를 내지 못함(끝 번호 %s)" % p.returncode)
+
+
+def lacking(parts):
+    """점수를 깎은 것들."""
+    fields = [k for k, ok in parts["completeness"]["detail"].items() if not ok]
+    out = ["앞머리 " + " · ".join(fields)] if fields else []
+    if parts["connections"]["value"] < 1:
+        out.append("링크 %d개(3~8개가 알맞음)" % parts["connections"]["detail"]["count"])
+    return out + ["%s %g" % (label, parts[name]["value"])
+                  for name, label in SCORE_VALUES.items() if parts[name]["value"] < 0.7]
+
+
+def score_lines(vault, targets, args, failed):
+    """품질 점수 줄. 세 값을 안 주면 초안에만 «못 매김»을 알린다 — 볼트의 노트를 검사하는 다른 명령에서는 나오는 글이 그대로다.
+    고쳐서 다시 매기라는 말은 초안에만 한다. 볼트에 있는 노트는 사용자가 쓴 것일 수 있다.
+    링크 검사에 걸린 초안(failed)에는 점수와 상관없이 링크부터 고치라고만 한다."""
+    asked = any(getattr(args, name) is not None for name in SCORE_VALUES)
+    deadline = time.monotonic() + SCORE_SECONDS
+    for rel in targets:
+        draft = rel.startswith(DRAFTS)
+        if not (asked or draft):
+            continue
+        name = "" if len(targets) == 1 else " · " + re.sub(r"[\x00-\x1f\x7f]", "?", rel)
+        try:
+            score, passed, bar, parts = score_note(os.path.join(vault, rel), read_values(args), deadline)
+            line = "품질 점수 %s%s (통과 기준 %s" % (score, name, bar)
+            if not draft:
+                yield line + " · 볼트에 있는 노트라 참고만, 이 점수로 노트를 고치지 않음)"
+                continue
+            line += ")" if passed else " 아래 · 모자란 것: %s)" % ", ".join(lacking(parts))
+            if rel in failed:
+                line += " — 링크 검사부터 고치고 이 줄을 한 번 더"
+            elif not passed:
+                line += " — 초안을 고치고 이 줄을 한 번 더(고치는 것은 최대 3번). 그래도 아래면 남은 문제를 답에 적고 저장"
+            yield line
+        except Exception as e:
+            yield "품질 점수는 못 매김%s — %s" % (name, e if type(e) is ValueError else type(e).__name__)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(
         description="노트별 MOC 링크>=1 · 링크>=1 게이트 (exit 0/1/2)")
@@ -141,6 +238,9 @@ def main(argv=None):
     ap.add_argument("--exclude", default=None,
                     help="제외 글롭 쉼표 목록(기본 %s · '' 로 해제)" % DEFAULT_EXCLUDE)
     ap.add_argument("--json", action="store_true", help="JSON 만 출력")
+    for name, label in SCORE_VALUES.items():  # 글로 받는다 — 값이 틀려도 링크 검사는 그대로 돈다
+        ap.add_argument("--" + name, nargs="?", const="",
+                        help="품질 점수에 넣을 %s 0~1 (--notes 와 함께 · --json 이면 안 찍음)" % label)
     args = ap.parse_args(argv)
 
     raw_exclude = DEFAULT_EXCLUDE if args.exclude is None else args.exclude
@@ -188,6 +288,13 @@ def main(argv=None):
                      r["verdict"], r["reason"]))
         print("checked=%d passed=%d failed=%d"
               % (payload["checked"], payload["passed"], len(failed)))
+        if args.notes.strip():
+            sys.stdout.flush()
+            for line in score_lines(vault, targets, args, {r["note"] for r in failed}):
+                try:
+                    print(line)
+                except UnicodeEncodeError:  # 한글을 못 찍는 창
+                    print(line.encode("ascii", "backslashreplace").decode())
     return 1 if failed else 0
 
 

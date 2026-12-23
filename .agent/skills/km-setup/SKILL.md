@@ -195,7 +195,7 @@ Configuration:
 
 You can now use Knowledge Manager:
 
-  /knowledge-manager https://example.com/article
+  /km:knowledge-manager https://example.com/article
 
 =================================================
 ```

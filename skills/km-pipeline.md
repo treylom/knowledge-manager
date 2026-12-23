@@ -195,7 +195,7 @@ lint_score = (
 
 > Layer 4: Wiki (.md) — Backlinks, Concepts, Categories
 
-**lint 통과된 노트만 저장한다.** (기존 KM은 draft를 바로 저장했음)
+**lint 를 거친 노트만 저장한다.** 3회 고쳐도 0.7 아래면 남은 문제를 경고로 적고 저장한다. (기존 KM은 draft를 바로 저장했음)
 
 기존 KM STEP 5 (저장) + STEP 6 (연결 강화) + STEP 7 (동기화).
 

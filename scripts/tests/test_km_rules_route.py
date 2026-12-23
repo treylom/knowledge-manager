@@ -156,7 +156,7 @@ class AutoGate(Base):
         self.assertIn('[rules:', p.stdout)
 
     def test_config_graphrag_false_sends_zero_requests(self):
-        """이순신 재현 1797433545 ①: search.graphrag false 면 규칙 검색도 /api/search 시도 0(끔 파일과 같은 길) ·
+        """search.graphrag false 면 규칙 검색도 /api/search 시도 0(끔 파일과 같은 길) ·
         켬(키 없음 · true)이면 예전처럼 1번 · 끔 파일도 실제 서버에 0번."""
         def cfg_with(flag):
             p = self.config(srv.url)

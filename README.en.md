@@ -302,13 +302,14 @@ You do not need to memorize commands. Mention your vault or notes when you ask (
 
 ## Good to Know (Safety and Limits)
 
-Before getting started, keep these six points in mind.
+Before getting started, keep these seven points in mind.
 
 - **Using 2.0.2 or earlier? Update first**: 2.0.3 fixes issues where notes could disappear during vault reforms. See [Install and Update](docs/guide.en.md#install-and-update) (if you cloned the repository, see [Updating a Cloned Repository](docs/guide.en.md#updating-a-cloned-repository)).
 - **Commit before bulk cleanup**: `/km:reform apply` and large vault reorganizations only run on a git-tracked vault with no uncommitted changes. Asking in chat to move a few notes does not go through this check, so commit first. Do not edit notes while a reform is running (rolling back discards changes made after it starts).
 - **Excluded folders are not secret protection**: Folders left out with `/km:index exclude` stay out of KM's search, saving, indexing, and maps, but Claude can still open them if you ask directly. Link checks, the Markdown syntax check, and `/km:reform` also inspect excluded folders, so note names there can show up.
 - **Keep files with tokens out of git**: Keep `km-config.json` (when it holds your Notion token), its backups, and `.mcp.json` in `.gitignore` and out of git. See [Managing Files with Tokens](docs/guide.en.md#managing-files-with-tokens) for step-by-step commands.
 - **The search server is optional**: Without the search server (`/km:tofugraph`), KM works right away using the local body index (SQLite FTS5) and fallback engines. Installing the search server requires Python 3.10+ and 5 GB of free disk space, and installation stops if the machine has less than 8 GB of memory. Because it uses significant memory while running, it is not recommended on 8 GB machines — use KM without the search server on those. A dedicated GPU is not required: without one it runs in regular memory (RAM), and on a Mac the integrated GPU shares that memory. With an NVIDIA GPU it may use graphics memory (VRAM); we have not measured how much. It uses about 3.4 GB of memory while running and up to about 4.8 GB with deep search, and it hardly goes down until you stop the server (default model, a vault of 1,000 notes, measured on a Mac). A larger vault can use more, and a different model can use much more while building the index. For details, see [Run the GraphRAG Search Engine](docs/guide.en.md#kmtofugraph--run-the-graphrag-search-engine).
+- **Creating or editing Word, Excel, and PowerPoint files takes one more plugin**: KM reads these documents and saves them as notes. To create or edit the files themselves, also install the document-skills plugin published by Anthropic: enter `/plugin marketplace add anthropics/skills` and then `/plugin install document-skills@anthropic-agent-skills` in the Claude Code chat, one line at a time.
 - **Supported environments**: macOS · Linux · Windows (WSL recommended — some Bash scripts have not been verified on native Windows PowerShell yet).
 
 ---
@@ -344,4 +345,4 @@ Thank you to everyone who shared ideas, tools, and feedback.
 
 - **Feedback**: If something did not work or you have a suggestion, open an issue with the **[Feedback form](https://github.com/treylom/knowledge-manager/issues/new?template=kit-feedback.yml)** (a GitHub account is needed; no email or real name). Accepted feedback is linked by issue number in pull requests, commits, and CHANGELOG ([CONTRIBUTING.md](CONTRIBUTING.md)).
 - **Contributing**: Fork → branch → commit → pull request.
-- **License**: MIT License — use, modify, and redistribute freely.
+- **License**: MIT License — use, modify, and redistribute freely. The sources and licenses of three texts written by others are in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

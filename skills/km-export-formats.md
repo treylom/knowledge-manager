@@ -69,7 +69,8 @@ Write
 | Obsidian | zettelkasten-note | 개인 지식 관리, 연결 노트 |
 | Notion | notion-knowledge-capture | 팀 협업, 데이터베이스 |
 | Markdown | 기본 | 범용, 이식성 |
-| PDF | pdf | 공유, 보관, 인쇄 |
+| PDF | 기본(5D) | 공유, 보관, 인쇄 |
+| Word · Excel · PowerPoint | document-skills 플러그인(5D) | 문서 파일로 주고받기 |
 | 블로그 | 기본 | Medium, WordPress 게시 |
 | 다이어그램 | drawio-diagram | 시각화, 아키텍처 |
 
@@ -86,7 +87,7 @@ Write
 ```
 Write 도구 사용:
 - file_path: "C:\km-temp\notion_payload.json"
-- content: JSON 형식의 Notion API 페이로드
+- content: JSON 형식의 Notion API 페이로드(`parent` = `{ "type": "database_id", "database_id": "<NOTION_DB>" }` — 아래 «데이터베이스 번호»)
 ```
 
 **Step 2: PowerShell 스크립트 생성**
@@ -118,11 +119,15 @@ powershell -ExecutionPolicy Bypass -File "C:\km-temp\notion_upload.ps1"
 curl -s -X POST https://api.notion.com/v1/pages -H "Authorization: Bearer $NOTION_API_KEY" -H "Notion-Version: 2022-06-28" -H "Content-Type: application/json" --data @"<임시 폴더>/notion_payload.json"
 ```
 
-### 데이터베이스 ID 참조
+### 데이터베이스 번호 (`<NOTION_DB>`)
 
-| 용도 | Database ID (UUID 형식!) |
-|------|--------------------------|
-| **AI Second Brain** | `2a6e5818-0d0e-80ae-a6e3-cc8853fda844` |
+`<NOTION_DB>` 자리에는 사용자의 데이터베이스 번호를 넣는다. 설정에 적어 둔 것이 있는지 이 줄로 그 칸만 본다(설정 파일은 열지 않는다 — 적어 둔 토큰이 화면에 나온다):
+
+```bash
+python3 -I -c 'import json; print(json.load(open("km-config.json", encoding="utf-8-sig")).get("storage", {}).get("notion", {}).get("defaultDatabaseId") or "적힌 번호 없음")' 2>/dev/null || echo "적힌 번호 없음"
+```
+
+`적힌 번호 없음` 이면 어느 데이터베이스에 넣을지 사용자에게 묻는다. Notion 에서 그 데이터베이스를 연 주소를 받아 `?v=` 앞의 32자리를 쓴다. 짐작한 번호를 넣지 않는다.
 
 ### Notion 블록 타입
 
@@ -832,12 +837,20 @@ Step 3: 파일 경로 보고
 
 ---
 
-## 5D. PDF 내보내기
+## 5D. PDF · Word · Excel · PowerPoint 내보내기
 
-### 사용 스킬
-`pdf.md` 참조 (reportlab)
+### Word · Excel · PowerPoint 파일을 만들거나 고칠 때
 
-### 생성 절차
+KM 에는 이 파일들을 만드는 안내가 들어 있지 않다. 스킬 목록에 `document-skills:docx` · `document-skills:xlsx` · `document-skills:pptx` 가 있으면 그것을 쓴다. 없으면 Anthropic 이 공개한 플러그인을 설치하는 두 줄을 사용자에게 알린다(대화 창에 한 줄씩 · 설치는 사용자가 정한다).
+
+```
+/plugin marketplace add anthropics/skills
+/plugin install document-skills@anthropic-agent-skills
+```
+
+설치하지 않겠다고 하면 아는 방법으로 만들고, 만든 파일을 열어 확인하지 못했으면 그렇다고 적는다. 그림으로 된 슬라이드면 `baoyu-slide-deck` 을 쓴다.
+
+### PDF — 생성 절차
 
 ```
 Step 1: PDF용 콘텐츠 포맷팅
@@ -1017,10 +1030,10 @@ Write(file_path="{{VAULT_PATH}}\\{{RESEARCH_ROOT}}\\note.md", content="...")
 ### 예시 3: Excel 분석 → 리포트 + PDF
 
 ```
-1. xlsx 스킬로 데이터 분석
+1. Excel 파일 읽기(km-content-extraction.md «Excel 파일») → 데이터 분석
 2. 트렌드 및 인사이트 도출
 3. 분석 노트 생성
-4. pdf 스킬로 PDF 리포트 생성
+4. PDF 리포트 생성(5D)
 ```
 
 ### 예시 4: Notion 리서치 → 다중 포맷
@@ -1029,8 +1042,8 @@ Write(file_path="{{VAULT_PATH}}\\{{RESEARCH_ROOT}}\\note.md", content="...")
 1. notion-research-documentation으로 리서치 수행
 2. 종합 문서 생성
 3. Obsidian 노트로 저장
-4. pdf 스킬로 PDF 버전 생성
-5. pptx 스킬로 요약 프레젠테이션 생성
+4. PDF 버전 생성(5D)
+5. 요약 프레젠테이션 생성(5D)
 ```
 
 ---
@@ -1065,10 +1078,6 @@ Write(file_path="{{VAULT_PATH}}\\{{RESEARCH_ROOT}}\\note.md", content="...")
 ## 스킬 참조
 
 - **zettelkasten-note.md**: Obsidian 노트 형식 상세
-- **pdf.md**: PDF 처리 상세
-- **xlsx.md**: Excel 처리 상세
-- **docx.md**: Word 처리 상세
-- **pptx.md**: PowerPoint 처리 상세
 - **drawio-diagram.md**: 다이어그램 생성 상세
 - **notion-knowledge-capture.md**: Notion 지식 캡처
 - **notion-research-documentation.md**: Notion 리서치 문서화

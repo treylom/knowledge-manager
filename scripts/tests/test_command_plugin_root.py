@@ -4,6 +4,7 @@ Claude Code 는 문서 본문의 글자 ${CLAUDE_PLUGIN_ROOT} 만 플러그인 �
 그런데 셸에는 CLAUDE_PLUGIN_ROOT 가 없어서 `:-` 꼴은 기본값(.claude · .)으로 풀리고, 플러그인 설치에서는 «파일 없음»이 된다
 (2.0.2 /km:tofugraph 의 마법사·build·status·동사 줄 8곳).
 그 경로를 읽어 할 일을 가르는 /km:km-update 블록도 여기서 친다(네트워크 0 · claude 는 부르지 않음).
+사용자에게 알려 주는 명령 이름도 본다: 플러그인으로 깔면 이름 앞에 `km:` 이 붙어 `/knowledge-manager …` 는 «Unknown command» 가 된다.
 """
 import os
 import pathlib
@@ -69,6 +70,33 @@ class UpdateCommand(unittest.TestCase):
             for shell, code, out in self.run_block(root, top):
                 self.assertEqual((code, says(out)), (0, [("knowledge-manager",) * 2, ("tofukyung-plugins",) * 2]), out)
         self.assertEqual(here(), before)
+
+
+class CommandNames(unittest.TestCase):
+    """글에는 플러그인으로 깐 분의 이름(`/km:…`)을 적고, 프로젝트에만 깐 분의 이름(`km:` 을 뺀 것)은 그렇다고 밝힌 줄에만 적는다."""
+    NAMES = sorted((p.stem for p in (ROOT / "commands").glob("*.md")), key=len, reverse=True)
+    BARE = re.compile(r"(?<![\w:.\-/}])/(?:%s)(?![\w./-])" % "|".join(map(re.escape, NAMES)))
+    SAID = re.compile(r"프로젝트에만 (?:깐|깔|설치)")
+    SHOWN = ("commands/knowledge-manager-setup.md", "commands/km-update.md", "commands/tofugraph.md", "commands/search.md", "commands/knowledge-manager.md", "agents/knowledge-manager.md")
+
+    def bare(self, text):
+        return [(i, x.strip()[:90]) for i, x in enumerate(text.splitlines(), 1) if self.BARE.search(x) and not self.SAID.search(x)]
+
+    def test_detector_pair(self):
+        for bad in ("    /knowledge-manager https://example.com/article", "`/knowledge-manager-setup` 먼저 실행", "최신 버전을 받으려면: /km-update", "«이 볼트에서 `/tofugraph build` 를 실행하면»"):
+            self.assertEqual(len(self.bare(bad)), 1, bad)
+        for good in ("    /km:knowledge-manager https://example.com/article", "`commands/knowledge-manager.md` 참조", "https://github.com/treylom/knowledge-manager", '"${KM}/api/search?q="', "/km:tofugraph build(프로젝트에만 깔았으면 /tofugraph build)"):
+            self.assertEqual(self.bare(good), [], good)
+
+    def test_a_plugin_user_can_type_what_the_documents_show(self):
+        files = sorted([*(ROOT / "commands").rglob("*.md"), *(ROOT / "commands").rglob("*.txt"), *(ROOT / "agents").glob("*.md"), *(ROOT / "skills").rglob("*.md"), *(ROOT / ".agent/skills").glob("*/SKILL.md")])
+        self.assertGreater(len(files), 40)
+        self.assertEqual({str(p.relative_to(ROOT)): self.bare(p.read_text(encoding="utf-8")) for p in files if self.bare(p.read_text(encoding="utf-8"))}, {})
+
+    def test_a_project_user_is_told_to_drop_the_prefix(self):
+        for rel in self.SHOWN:
+            said = [x for x in (ROOT / rel).read_text(encoding="utf-8").splitlines() if self.SAID.search(x)]
+            self.assertTrue([x for x in said if "`km:` 을 " in x or self.BARE.search(x)], rel)
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ class ServePort(unittest.TestCase):
         self.assertTrue(has_port_line(serve_body(read("scripts/graphrag-ops/tofugraph.sh"))))
 
     def test_usage_lists_serve_and_points_at_that_line(self):
-        self.assertRegex(read("commands/tofugraph.md"), r"\n/tofugraph serve +→ .*serve: port=")
+        self.assertRegex(read("commands/tofugraph.md"), r"\n/km:tofugraph serve +→ .*serve: port=")
 
     def test_old_body_has_no_port_line(self):
         self.assertFalse(has_port_line(OLD_BODY))

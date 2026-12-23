@@ -388,7 +388,7 @@ class CommandDocument(unittest.TestCase):
 
     def test_old_verbs_still_documented(self):
         for verb in ("build", "search", "status", "heal", "auto", "guard-set", "doctor"):
-            self.assertIn("/tofugraph " + verb, self.doc, verb)
+            self.assertIn("/km:tofugraph " + verb, self.doc, verb)
 
     def test_document_does_not_tell_anyone_to_use_bare_or_store_a_key(self):
         for line in self.doc.splitlines():

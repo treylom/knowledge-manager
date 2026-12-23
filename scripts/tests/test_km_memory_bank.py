@@ -4,7 +4,7 @@
 Every case builds a throw-away HOME that looks like what `claude plugin install|update|disable|uninstall` leaves behind
 (plugins/installed_plugins.json + settings.json enabledPlugins + the cache folder, `.orphaned_at` on a removed version)
 with a small fake CLI, then runs the Tier 0 block taken verbatim from commands/search.md under bash and zsh.
-Shapes were copied from real installs of memory-bank 1.10.0 (2026-12-22); nothing here touches the real HOME.
+Shapes were copied from real installs of memory-bank 1.10.0 (2026-12-22) and 1.11.0 (2026-12-23); nothing here touches the real HOME.
 
 The same file run against the block of 2.0.2 fails on the name, location, state and consent cases — that is the bug.
 Needs node (missing node = failure, not a skip). Standard library only.
@@ -30,6 +30,9 @@ OFFICIAL_ID = "memory-bank@memory-bank-dev"
 
 # Same output shape as memory-bank 1.6.0 / 1.10.0. Behaviour is chosen by files next to the CLI, so each installed
 # version can differ: the compiled part missing = the import error of an unfinished install · `exchanges` = index size.
+# As 1.11.0 does: `no-index` = a search without an index file is an error · `one-line` = it names one line of the turn ·
+# `no-bindings` · `other-node` · `no-sharp` = what it says when a package is there and its compiled file is not, or does not fit.
+# In its order too: a search looks for the index file first and loads the compiled files after that, `stats` loads them at once.
 FAKE = r"""#!/usr/bin/env node
 'use strict';
 const fs = require('fs'), path = require('path');
@@ -41,6 +44,10 @@ if (!has('node_modules/better-sqlite3/build/Release/better_sqlite3.node')) {
   process.exit(1);
 }
 const a = process.argv.slice(2), n = Number(read('exchanges'));
+const part = root + '/node_modules/better-sqlite3/build/Release/better_sqlite3.node', broken = (text) => { process.stderr.write('Error: ' + text + '\n'); process.exit(1); };
+if (a[0] === 'search' && has('no-index')) broken('There is no conversation index yet: ' + root + '/db.sqlite — the first sync creates it\nUsage: memory-bank search [OPTIONS] <query>');
+if (has('no-bindings')) broken('Could not locate the bindings file. Tried:\n → ' + part);
+if (has('other-node')) broken("The module '" + part + "'\nwas compiled against a different Node.js version using\nNODE_MODULE_VERSION 141. This version of Node.js requires\nNODE_MODULE_VERSION 137. Please try re-compiling or re-installing\nthe module (for instance, using `npm rebuild` or `npm install`).");
 if (a[0] === 'stats' && has('stats-broken')) { process.stderr.write('SqliteError: database disk image is malformed\n'); process.exit(1); }
 if (a[0] === 'stats' && has('stats-hang')) { require('child_process').spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 40000)'], { stdio: 'inherit' }); process.exit(0); }
 if (a[0] === 'stats') { console.log('Episodic Memory Index Statistics\n\nTotal Conversations: ' + n + '\nTotal Exchanges: ' + n.toLocaleString('en-US') + '\n'); process.exit(0); }
@@ -51,6 +58,7 @@ if (has('slow-' + mode)) {
   require('child_process').spawnSync(process.execPath, ['-e', 'require("fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 40000)', path.join(root, 'pid')], { stdio: 'inherit' });
   process.exit(0);
 }
+if (has('no-sharp') && mode === 'vector') broken('\nSomething went wrong installing the "sharp" module\n\nCannot find module \'../build/Release/sharp-darwin-arm64v8.node\'\nRequire stack:\n- ' + root + '/node_modules/sharp/lib/sharp.js');
 if (has('locked')) { process.stderr.write('Error searching: SqliteError: database is locked\n'); process.exit(1); }
 const q = [];
 for (let i = 1; i < a.length; i++) {
@@ -65,8 +73,9 @@ const talks = n === 0 ? [] : JSON.parse(read('talks.json'));
 const hits = a.includes('--vector') ? talks.slice(0, 2) : talks.filter((t) => words.every((w) => t.text.includes(w))).slice(0, 1);
 if (hits.length === 0) { console.log('No results found.'); process.exit(0); }
 console.log('Found ' + hits.length + ' relevant conversations:\n');
+const at = (t) => has('one-line') ? [mode === 'vector' ? '2-2' : '1-1', 'whole turn: 1-2'] : [t.lines || '1-2', '1.1KB, 2 lines'];
 hits.forEach((t, i) => console.log((i + 1) + '. [-proj, 2026-11-0' + (3 + i) + ']' + (a.includes('--vector') ? ' - ' + (90 - i) + '% match' : ' - keyword match')
-  + '\n   "' + t.text.slice(0, 40) + '"\n   Lines ' + (t.lines || '1-2') + ' in ' + t.file + ' (1.1KB, 2 lines)\n'));
+  + '\n   "' + t.text.slice(0, 40) + '"\n   Lines ' + at(t)[0] + ' in ' + t.file + ' (' + at(t)[1] + ')\n'));
 """
 # The memory-bank part of the Tier 0 block of km 2.0.2 (43aae9c), verbatim: what everybody saw before this script existed.
 OLD_BLOCK = r'''# 6.4판: km-config.json 의 search.memoryBank 가 JSON false 면 조회 0회(파일 없음·깨짐·키 없음 = 켜짐 · 셸 변수는 호출 사이에 안 남아 여기서 다시 읽는다)
@@ -324,14 +333,27 @@ class Attach(Base):
 
     def test_local_folder_without_parts_uses_the_installed_copy(self):
         pid = "memory-bank-fork@fork-local"
-        h = Home(self.tmp); h.install(pid, version="1.6.0"); h.local_market(pid, parts=False); h.save()
-        self.expect(h, state="ok", bait=True, called=[pid + "#1.6.0"])
+        h = Home(self.tmp); h.install(pid, version="1.6.0"); place = h.local_market(pid, parts=False); h.save()
+        self.expect(h, note_has=f'npm --prefix "{place}" install', state="ok", bait=True, called=[pid + "#1.6.0"])
 
     def test_updated_version_without_parts_uses_the_previous_one(self):
         # `claude plugin update` leaves a new folder without node_modules and marks the old one orphaned
-        h = Home(self.tmp); old = h.install(version="1.10.0"); h.registry.clear(); h.install(version="1.11.0", parts=False)
+        h = Home(self.tmp); old = h.install(version="1.10.0"); h.registry.clear(); new = h.install(version="1.11.0", parts=False)
         open(os.path.join(old, ".orphaned_at"), "w").close(); h.save()
-        self.expect(h, state="ok", bait=True)
+        note = self.expect(h, state="ok", bait=True)["note"]
+        # until its parts are there the new version indexes nothing, and the answers from the old one do not show that
+        self.assertIn("1.10.0", note); self.assertIn("1.11.0", note)
+        self.assertTrue(note.endswith(f'npm --prefix "{new}" install'), note)
+        with self.subTest("setup screen"):
+            out = self.script(h, "--status").communicate(timeout=60)[0]
+            self.assertIn("MB_STATE=ok", out); self.assertIn(f'npm --prefix "{new}" install\n', out)
+        with self.subTest("a question no conversation answers"):
+            note = self.expect(h, query="토성 고리 관측 망원경", state="ok", weak=2)["note"]
+            self.assertIn("맞는 지난 대화 없음", note); self.assertTrue(note.endswith(f'npm --prefix "{new}" install'), note)
+        with self.subTest("the old version does not run either"):   # Node was updated too: repairing the one nobody starts any more helps nobody
+            open(os.path.join(old, "other-node"), "w").close()
+            self.assertTrue(self.expect(h, state="notready", hits=0)["note"].endswith(f'npm --prefix "{new}" install'))
+            os.remove(os.path.join(old, "other-node"))
         h.registry.clear(); h.install(version="1.12.0", parts="npm is still at it"); h.save()   # some parts are there, others come later
         self.expect(h, state="ok", bait=True, called=[OFFICIAL_ID + "#1.10.0"])
 
@@ -712,12 +734,67 @@ class States(Base):
         self.expect(h, state="absent", hits=0)
 
     def test_just_installed(self):
-        h = Home(self.tmp); h.install(parts=False); h.save()
-        self.expect(h, note_has="npm --prefix", state="notready", hits=0)
+        h = Home(self.tmp); root = h.install(parts=False); h.save()
+        note = self.expect(h, state="notready", hits=0)["note"]
+        # 1.11.0 does not finish installing by itself when that takes longer than Claude Code waits for a server: the line is what helps
+        self.assertTrue(note.endswith(f'npm --prefix "{root}" install'), note)
+        self.assertNotRegex(note, r"저절로|\d분")
+
+    def test_while_it_installs_itself_nobody_is_told_to_run_npm(self):
+        # Since 1.11.0 a prompt that finds the parts missing starts an npm in the background. Two at once in one folder make both fail.
+        gone = subprocess.Popen([sys.executable, "-c", ""]); gone.wait()
+        for what, pid, minutes, busy in (("at work", os.getpid(), 0, True), ("at work for a while", os.getpid(), 4, True), ("may not be asked", 1, 0, True),
+                                         ("its process is gone", gone.pid, 0, False), ("left behind long ago", os.getpid(), 11, False), ("names nobody", "", 0, False)):
+            with self.subTest(what):
+                h = Home(os.path.join(self.tmp, what.replace(" ", "-"))); old = h.install(version="1.10.0"); h.registry.clear(); root = h.install(version="1.11.0", parts=False)
+                open(os.path.join(old, ".orphaned_at"), "w").close(); h.save()
+                lock = os.path.join(root, ".npm.lock")
+                with open(lock, "w", encoding="utf-8") as f:
+                    f.write(str(pid))
+                then = time.time() - 60 * minutes; os.utime(lock, (then, then))
+                line, later = f'npm --prefix "{root}" install', "그 답에 나온 한 줄을 실행하세요"   # that npm may be ended midway, so «wait» alone would be wrong
+                got = self.expect(h, state="ok", bait=True)   # the version used before still answers
+                self.assertIn("1.10.0", got["note"]); self.assertEqual((line in got["note"], later in got["note"]), (not busy, busy), got["note"])
+                shutil.rmtree(old)
+                got = self.expect(h, state="notready", hits=0)
+                self.assertEqual((line in got["note"], later in got["note"]), (not busy, busy), got["note"])
+                self.assertEqual(got["tail"], "+ 메모리뱅크 준비 중(부품 까는 중)" if busy else "+ 메모리뱅크 준비 중(부품 없음)")
+                out = self.script(h, "--status").communicate(timeout=60)[0]   # the setup screen says the same
+                self.assertEqual(line in out, not busy, out)
+
+    def test_packages_that_are_there_without_their_compiled_file(self):
+        # npm was cut off before its last step, or Node was updated since: `install` passes over a package that is there already
+        for how in ("no-bindings", "other-node", "no-sharp"):
+            for parts, npm in ((True, "rebuild"), ("npm is still at it", "install")):
+                with self.subTest(how=how, npm=npm):
+                    h = Home(os.path.join(self.tmp, f"{how}-{npm}")); root = h.install(version="1.11.0", parts=parts, files=(how,)); h.save()
+                    got = self.expect(h, state="notready", hits=0)
+                    self.assertTrue(got["note"].endswith(f'npm --prefix "{root}" {npm}'), got["note"])
+                    self.assertEqual(got["tail"], "+ 메모리뱅크 준비 중(부품 없음)")
+
+    def test_no_index_file_and_parts_that_do_not_load(self):
+        # A first install that was cut off. The search only says that there is no index yet; which part is missing, `stats` says.
+        for how in ("no-bindings", "other-node"):
+            for parts, npm in ((True, "rebuild"), ("npm is still at it", "install")):
+                with self.subTest(how=how, npm=npm):
+                    h = Home(os.path.join(self.tmp, f"{how}-{npm}")); root = h.install(version="1.11.0", parts=parts, exchanges=0, files=(how, "no-index")); h.save()
+                    got = self.expect(h, state="notready", hits=0)
+                    self.assertTrue(got["note"].endswith(f'npm --prefix "{root}" {npm}'), got["note"])
+                    self.assertEqual(got["tail"], "+ 메모리뱅크 준비 중(부품 없음)")
+                    self.assertNotIn("There is no", got["text"])
+                    out = self.script(h, "--status").communicate(timeout=60)[0]   # the setup screen says the same
+                    self.assertIn("MB_STATE=notready ", out); self.assertIn(f'npm --prefix "{root}" {npm}\n', out)
 
     def test_index_empty(self):
         h = Home(self.tmp); h.install(exchanges=0); h.save()
         self.expect(h, note_has="sync", state="empty", hits=0)
+
+    def test_no_index_file_yet(self):
+        # the parts were installed by hand and Claude Code has not been started since
+        h = Home(self.tmp); h.install(version="1.11.0", exchanges=0, files=("no-index",)); h.save()
+        got = self.expect(h, note_has="sync", state="empty", hits=0)
+        self.assertEqual(got["tail"], "+ 메모리뱅크 준비 중(색인 빔)")
+        self.assertNotIn("There is no", got["text"])
 
     def test_locked_database_says_why(self):
         h = Home(self.tmp); h.install(files=("locked",)); h.save()
@@ -753,6 +830,13 @@ class States(Base):
         h = Home(self.tmp); h.install(); h.save()   # particles attached to the words on purpose
         got = self.expect(h, query="보라고래의 정산을 배치로 왜 옮겼지", state="ok", hits=2, weak=1, note="")
         self.assertNotIn(WEAK, got["text"].split("[mb:의미]")[1])
+
+    def test_one_line_of_a_turn_stands_for_the_whole_turn(self):
+        # The words of the question are in line 1 and the best passage is in line 2 of the same turn; the other search points at line 1.
+        h = Home(self.tmp); h.install(version="1.11.0", files=("one-line",)); h.save()
+        got = self.expect(h, state="ok", hits=2, weak=1)
+        self.assertNotIn(WEAK, got["text"].split("[mb:의미]")[1])
+        self.assertIn("Lines 2-2 in ", got["text"])   # what is shown is still the line to read
 
     def test_the_lines_named_are_read_the_way_the_memory_bank_counts_them(self):
         # Node's readline also ends a line at U+2028, so «Lines 4-5» are the 2nd and 3rd line of this file. The 2nd is a message sent

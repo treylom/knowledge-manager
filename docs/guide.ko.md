@@ -102,7 +102,7 @@ Claude Code에서는 말로 부탁해도 알맞은 `/km:` 명령 **하나**를 C
 /plugin install memory-bank@memory-bank-dev
 ```
 
-깐 뒤 Claude Code를 새로 켜고 `/km:search`로 아무 질문이나 해 보세요. 답의 마지막 줄 끝에 나오는 `+ 메모리뱅크 …`가 지금 상태예요(`ok` = 찾음 · `준비 중` = 아직 준비가 덜 됨 · `absent` = 안 깔림 · `꺼짐` = 꺼 둠). `준비 중(부품 없음)`이면 답의 «🧠 메모리뱅크» 칸에 `npm --prefix`로 시작하는 한 줄이 함께 나와요. 그 줄을 복사해 터미널에서 한 번 실행하고, 끝나면 Claude Code를 다시 켜세요. 지난 대화는 그때부터 색인돼요. 다시 켠 뒤에도 `부품 없음`이 나오면, 같은 줄의 `install`을 `rebuild`로 바꿔 한 번 더 실행하세요. `준비 중(색인 빔)`이면 아직 색인 전이니, Claude Code를 한 번 더 켜고 조금 뒤에 다시 찾아보세요.
+깐 뒤 Claude Code를 새로 켜고 `/km:search`로 아무 질문이나 해 보세요. 답의 마지막 줄 끝에 나오는 `+ 메모리뱅크 …`가 지금 상태예요(`ok` = 찾음 · `준비 중` = 아직 준비가 덜 됨 · `absent` = 안 깔림 · `꺼짐` = 꺼 둠). `준비 중(부품 없음)`이면 답의 «🧠 메모리뱅크» 칸에 `npm --prefix`로 시작하는 한 줄이 함께 나와요. 그 줄을 복사해 터미널에서 한 번 실행하고, 끝나면 Claude Code를 다시 켜세요. 지난 대화는 그때부터 색인돼요. 다시 켠 뒤에도 `부품 없음`이 나오면, 그때 답에 새로 나온 한 줄을 한 번 더 실행하세요. `준비 중(부품 까는 중)`이면 메모리뱅크가 설치하는 중이니 `npm` 줄을 실행하지 말고 그대로 두세요. 몇 분 뒤에 다시 찾아보고, 그때도 `부품 없음`이 나오면 그 답에 나온 한 줄을 실행하세요. `준비 중(색인 빔)`이면 아직 색인 전이니, Claude Code를 한 번 더 켜고 조금 뒤에 다시 찾아보세요.
 
 지난 대화 조각이 처음 답에 들어갈 때 이 안내가 한 번 나와요: «지난 대화도 함께 찾습니다. 찾기는 내 PC 안에서 하고, 찾은 조각은 답을 쓸 때 Claude에게 전달됩니다. 메모리뱅크는 대화를 정리할 때도 Claude(Haiku)를 씁니다.» 그 뒤에 끄는 법이 내 컴퓨터의 실제 파일 경로로 붙어요.
 
@@ -127,7 +127,7 @@ Claude Code에서는 말로 부탁해도 알맞은 `/km:` 명령 **하나**를 C
 
 받는 입력: 일반 웹 URL · YouTube · Threads/Instagram 포스트 · PDF · 한글(HWP·HWPX) 문서 · Word·Excel·PowerPoint 문서 · Notion 페이지 · 「vault 에 있는 것 종합해줘」.
 
-한글 문서와 PDF는 [kordoc](https://github.com/chrisryugj/kordoc)으로 Markdown 변환을 거쳐 정리하고(PDF는 쪽수·크기와 상관없이 늘 · 따로 묻지 않아요), 표가 복잡한 Excel/Word 문서도 기본 방법으로 잘 안 읽히면 kordoc을 써요(아래 «한글 문서 변환 — kordoc»).
+한글 문서·PDF·PowerPoint(PPTX)는 [kordoc](https://github.com/chrisryugj/kordoc)으로 Markdown 변환을 거쳐 정리하고(PDF는 쪽수·크기와 상관없이 늘 · 따로 묻지 않아요), 표가 복잡한 Excel/Word 문서도 기본 방법으로 잘 안 읽히면 kordoc을 써요(아래 «한글 문서 변환 — kordoc»).
 
 웹 페이지와 SNS 글은 깔려 있는 브라우저(Aside → ego lite)를 km이 알아서 골라 열어요. 둘 다 없으면 Claude Code 내장 computer-use(맥에서 켜 둔 경우 · 화면에 떠 있는 페이지를 보기만 해요)나 기본 읽기(WebFetch)로 읽어요 — 브라우저 도구를 따로 설치하라고 하지 않아요. 그림까지 담으려면 링크 뒤에 «이미지도 함께»라고 적으세요.
 
@@ -277,7 +277,7 @@ Your-Vault/
 
 ## 한글 문서 변환 — kordoc
 
-km은 한글(HWP·HWPX) 문서와 PDF를 Markdown으로 바꿀 때(PDF는 쪽수·크기와 상관없이 늘), 그리고 표가 복잡한 Excel/Word 문서가 기본 방법으로 잘 안 읽힐 때 **[kordoc](https://github.com/chrisryugj/kordoc)**을 써요. km 저장소에는 kordoc 코드를 복사하거나 고쳐 넣지 않았어요. 변환할 때마다 원본 패키지([npm `kordoc`](https://www.npmjs.com/package/kordoc))의 최신판을 확인해 그대로 실행해요(`npx -y kordoc@latest` · 새 판이 나왔을 때만 내려받아요).
+km은 한글(HWP·HWPX) 문서·PDF·PowerPoint(PPTX)를 Markdown으로 바꿀 때(PDF는 쪽수·크기와 상관없이 늘), 그리고 표가 복잡한 Excel/Word 문서가 기본 방법으로 잘 안 읽힐 때 **[kordoc](https://github.com/chrisryugj/kordoc)**을 써요. km 저장소에는 kordoc 코드를 복사하거나 고쳐 넣지 않았어요. 변환할 때마다 원본 패키지([npm `kordoc`](https://www.npmjs.com/package/kordoc))의 최신판을 확인해 그대로 실행해요(`npx -y kordoc@latest` · 새 판이 나왔을 때만 내려받아요).
 
 - 글자 인식(OCR)도 kordoc이 맡아요 — 이미지 파일은 OCR이 자동으로 적용되고, 글자가 안 뽑히는 스캔 PDF는 km이 `--ocr-mode on`을 붙여 한 번 더 돌려요(수식은 `--formula-ocr`). 따로 깔아야 하는 OCR 도구는 없어요.
 - 만든 사람: 딴짓하는 류주임 — Threads [@chris_gomdori](https://www.threads.com/@chris_gomdori) · GitHub [@chrisryugj](https://github.com/chrisryugj)

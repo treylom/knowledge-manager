@@ -21,7 +21,7 @@ done
 
 # ─── Step 1: Validate km-config.json ──────────────────────────────
 if [ ! -f km-config.json ]; then
-  echo "❌ km-config.json not found. Run '/knowledge-manager-setup' first." >&2
+  echo "❌ km-config.json not found. Run '/km:setup' first." >&2
   exit 1
 fi
 
@@ -36,7 +36,7 @@ RESEARCH_ROOT=$(config_get "storage.obsidian.researchRoot" "Research")
 # ─── Step 3: Validate required fields ─────────────────────────────
 if [ -z "$VAULT_PATH" ]; then
   echo "❌ storage.obsidian.vaultPath is empty in km-config.json" >&2
-  echo "   Run '/knowledge-manager-setup' to configure." >&2
+  echo "   Run '/km:setup' to configure." >&2
   exit 1
 fi
 

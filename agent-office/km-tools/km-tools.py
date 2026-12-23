@@ -1,7 +1,10 @@
 """KM Tools v2 - knowledge-manager pipeline enforcement tools."""
 import argparse
+import os
 import sys
 import json
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # `python3 -I` leaves this folder out, and lib/ is here
 
 
 def main():

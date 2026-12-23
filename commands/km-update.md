@@ -3,7 +3,7 @@ description: Knowledge Manager 업데이트 — 마켓에서 설치했으면 업
 allowed-tools: Bash
 ---
 
-# /km-update — Knowledge Manager 업데이트
+# /km:km-update — Knowledge Manager 업데이트
 
 마켓에서 설치한 KM 이면 업데이트하는 명령을 알려 주고 끝냅니다. 저장소를 클론해 쓰면 최신 버전을 받고, 기존 vault 설정을 자동으로 재적용합니다.
 
@@ -44,9 +44,10 @@ fi
 
 ## 주의사항
 
+- 아래 이름은 플러그인으로 깐 분이 치는 이름입니다. 프로젝트에만 깔았으면 `km:` 을 뺍니다.
 - km-config.json 이외의 파일을 수동 편집했다면 stash 또는 commit 후 실행
-- vault 경로를 **변경**하고 싶다면 `/km-update` 대신 `/knowledge-manager-setup` 재실행
-- `/km-update` 실행 전 권장: `git status` 로 예상치 못한 로컬 변경 확인
+- vault 경로를 **변경**하고 싶다면 `/km:km-update` 대신 `/km:knowledge-manager-setup` 재실행
+- `/km:km-update` 실행 전 권장: `git status` 로 예상치 못한 로컬 변경 확인
 
 ## 에러 대응
 
@@ -54,4 +55,4 @@ fi
 |---|---|---|
 | "Uncommitted changes detected" | skip-worktree 바깥에서 수동 편집함 | `git stash` 또는 `git commit` 후 재실행 |
 | "Merge conflict" | upstream이 치환 구간을 수정했음 | `git mergetool` 또는 수동 해결 후 `bash scripts/configure-vault-paths.sh` |
-| "km-config.json not found" | setup 미실행 | `/knowledge-manager-setup` 먼저 실행 |
+| "km-config.json not found" | setup 미실행 | `/km:knowledge-manager-setup` 먼저 실행 |

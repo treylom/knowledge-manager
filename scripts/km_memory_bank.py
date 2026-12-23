@@ -37,6 +37,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 sys.dont_write_bytecode = True
 CLI = os.path.join("cli", "memory-bank.js")
@@ -181,15 +182,15 @@ def in_place(pid, markets):
 
 
 def runnable(place, cached):
-    """The folder to run: where Claude Code runs it, unless its compiled parts are missing there and another copy has them — right
-    after an update the previous version does."""
+    """(the folder to run, the folder Claude Code runs). The second one, unless its compiled parts are missing there and another copy has
+    them — right after an update the previous version does."""
     others = [d for c in cached for d in glob.glob(os.path.join(glob.escape(os.path.dirname(c)), "*"))]
     tries = [d for d in [place, *cached, *sorted(filter(has_cli, others), key=version_key, reverse=True)] if has_cli(d)]
-    return next((d for d in tries if all(os.path.isfile(os.path.join(d, x)) for x in PARTS)), tries[0])
+    return next((d for d in tries if all(os.path.isfile(os.path.join(d, x)) for x in PARTS)), tries[0]), tries[0]
 
 
 def installs():
-    """[(on, plugin id, folder to run)] of every memory-bank on this computer, best first."""
+    """[(on, plugin id, folder to run, folder Claude Code runs)] of every memory-bank on this computer, best first."""
     lists = [(p, e) for p, e in ((p, load(p).get("enabledPlugins")) for p in settings_files()) if isinstance(e, dict)]
     switches = [e for _, e in lists]
     markets = load(os.path.join(plugins_dir(), "known_marketplaces.json"))
@@ -210,7 +211,7 @@ def installs():
     for pid, cached in copies.items():
         place, cached = in_place(pid, markets), sorted(filter(has_cli, cached), key=version_key, reverse=True)
         if has_cli(place) or cached:
-            found.append((next((bool(e[pid]) for e in switches if pid in e), unsaid), pid, runnable(place, cached)))
+            found.append((next((bool(e[pid]) for e in switches if pid in e), unsaid), pid, *runnable(place, cached)))
     return sorted(found, key=lambda x: (x[0], x[1] == OFFICIAL, version_key(x[2])), reverse=True)
 
 
@@ -258,7 +259,8 @@ def ask(node, root, *args):
 
 
 def blocks(out, label):
-    """[(where, text)] of a result list. `where` = the «Lines A-B in <file>» line without its size suffix."""
+    """[(where, text)] of a result list. `where` = the «Lines A-B in <file>» line without its size suffix, and with all lines of the turn:
+    since 1.11.0 the line shown is the one to read, «Lines 131-131 in <file> (whole turn: 120-140)»."""
     found, cur = [], None
     for line in out.splitlines():
         if re.match(r"\d+\. \[", line):
@@ -266,7 +268,10 @@ def blocks(out, label):
             found.append(cur)
         elif cur and line.strip():
             if re.match(r"\s*Lines \d+-\d+ in ", line):
+                whole = re.search(r" \(whole turn: (\d+-\d+)\)$", line)
                 cur[0] = re.sub(r" \([^()]*\)$", "", line.strip())
+                if whole:
+                    cur[0] = re.sub(r"^Lines \d+-\d+", "Lines " + whole[1], cur[0])
             cur[1].append(line)
     return [(w, "\n".join(t)) for w, t in found]
 
@@ -303,8 +308,32 @@ def shares_a_word(query, talk):
     return False
 
 
-def no_parts(err):
-    return bool(re.search(r"ERR_MODULE_NOT_FOUND|Cannot find (package|module)|Could not locate the bindings file|ERR_DLOPEN_FAILED", err))
+def lacking(err, root):
+    """What npm has to do when memory-bank could not load one of its parts: "install" · "rebuild" · None = something else is wrong.
+    All packages there and a compiled file missing (npm was cut off before its last step, --ignore-scripts) or made for another version
+    of Node: `rebuild` makes every one of them. `install` passes over a package that is there, so sharp would stay as it is."""
+    file = re.search(r"Could not locate the bindings file|ERR_DLOPEN_FAILED|compiled against a different Node|Cannot find module '[^']*\.node'", err)
+    if file and os.path.isfile(os.path.join(root, PARTS[1])):
+        return "rebuild"
+    return "install" if file or re.search(r"ERR_MODULE_NOT_FOUND|Cannot find (package|module)", err) else None
+
+
+def installing(node, root):
+    """Is memory-bank installing its parts there by itself right now? Since 1.11.0 it does when a prompt finds them missing, and .npm.lock names the
+    process that does it. A second npm in the same folder makes both of them fail more often than not, so nobody is to be told to start one.
+    A lock whose process is gone, or that is older than npm is ever left running (5 minutes a go), was left behind.
+    «At work» does not promise that it gets to the end: the npm of a prompt goes on, the npm of the server is ended with the server (30 s)."""
+    try:
+        with open(os.path.join(root, ".npm.lock"), encoding="utf-8", errors="replace") as f:
+            pid = re.search(r"[1-9]\d*", f.read())
+            if not pid or time.time() - os.fstat(f.fileno()).st_mtime > 600:
+                return False
+        # Node only looks, on every system; os.kill(pid, 0) ends the process on Windows. EPERM = it is there: somebody else's, or this runs in a sandbox
+        look = "try { process.kill(+process.argv[1], 0) } catch (e) { process.exit(e.code === 'EPERM' ? 0 : 1) }"
+        return subprocess.run([node, "-e", look, pid[0]], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                              timeout=time_limit()).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def reason(err):
@@ -371,7 +400,7 @@ def main():
     found = installs()
     if not found:
         return quiet("absent", " 없음")
-    on, pid, root = found[0]
+    on, pid, root, newest = found[0]
     if not on and not wanted:
         return quiet("disabled(plugin)", " 꺼짐(플러그인)", f"메모리뱅크 플러그인이 꺼져 있어 지난 대화를 찾지 않았습니다 — 켜기: claude plugin enable {pid} · "
                      f'KM 에서만 쓰기: {os.path.abspath((files or configs)[0])} 에 "search": {{"memoryBank": true}}')
@@ -389,18 +418,31 @@ def main():
         m = re.search(r"Total Exchanges:\s*([\d.,]+)", out)
         return rc, int(re.sub(r"\D", "", m[1])) if m else None, err
 
-    notready = ("notready", 0, "메모리뱅크의 부품이 아직 덜 깔렸습니다 — Claude Code 를 새로 켜 2~3분 열어 두면 저절로 깔리고, 그다음에 켤 때부터 지난 대화가 "
-                f'찾아집니다(계속 이러면 한 번 치기: npm --prefix "{root}" install).', " 준비 중(부품 없음)")
+    def notready(npm):
+        """Not «wait, it installs itself»: 1.11.0 stops its own npm when Claude Code gives up on the server that runs it (30 s), and Claude
+        Code does not start that server again for a quarter of an hour. This line does it in every version, unless npm is at work there now."""
+        if installing(node, newest):
+            return report("notready", tail=" 준비 중(부품 까는 중)", note="메모리뱅크가 지금 부품을 깔고 있으니 그대로 두세요(npm 을 또 실행하면 둘이 겹쳐 실패할 수 있습니다). "
+                          "몇 분 뒤에 한 번 더 찾아 보고, 그때도 부품이 덜 깔렸다고 나오면 그 답에 나온 한 줄을 실행하세요.")
+        npm = npm if root == newest else "install"
+        what = "이 아직 덜 깔렸습니다" if npm == "install" else "이 덜 깔렸거나 지금 쓰는 Node.js 와 맞지 않습니다"
+        return report("notready", tail=" 준비 중(부품 없음)", note=f"메모리뱅크의 부품{what} — 터미널에서 이 한 줄을 한 번 실행하고, 끝나면 Claude Code 를 "
+                      f'다시 켜세요. 지난 대화는 그때부터 찾아집니다: npm --prefix "{newest}" {npm}')
+
     empty = ("empty", 0, "메모리뱅크에 색인된 지난 대화가 아직 없습니다 — Claude Code 를 한 번 더 켜면 뒤에서 색인합니다"
              f'(지금 하기: node "{os.path.join(root, CLI)}" sync).', " 준비 중(색인 빔)")
+    behind = "" if root == newest else (f"메모리뱅크 {version(newest)} 의 부품을 지금 까는 중이라 앞서 쓰던 {version(root)} 로 찾습니다. 그대로 두었다가 몇 분 뒤에 Claude Code 를 "
+                                        "다시 켜세요. 그 뒤에도 부품이 덜 깔렸다고 나오면 그 답에 나온 한 줄을 실행하세요.") if installing(node, newest) else (f"메모리뱅크 {version(newest)} 의 부품이 덜 깔려 앞서 쓰던 {version(root)} 로 찾습니다. 새 대화는 그동안 색인되지 않으니, Claude Code 를 "
+                                        f'다시 켠 뒤에도 이 말이 나오면 터미널에서 이 한 줄을 한 번 실행하고 다시 켜세요: npm --prefix "{newest}" install')
     notice = first_time(pid, configs)
     if o.status:
         rc, n, err = indexed()
         if rc is None:
             return report("timeout", tail=" 시간 초과", note="메모리뱅크가 제한 시간 안에 답하지 않아 지난 대화를 찾을 수 있는지 확인하지 못했습니다 — 잠시 뒤 다시 해 보세요.")
         if rc:
-            return report(*notready) if no_parts(err) else report("error", tail=" 오류", note=f"메모리뱅크가 오류로 답하지 못했습니다: {reason(err)}")
-        return report(*empty) if n == 0 else report("ok", tail=f" 연결됨({pid} {version(root)}" + (f" · 지난 대화 {n:,}개)" if n else ")"), note=notice)
+            npm = lacking(err, root)
+            return notready(npm) if npm else report("error", tail=" 오류", note=f"메모리뱅크가 오류로 답하지 못했습니다: {reason(err)}")
+        return report(*empty) if n == 0 else report("ok", tail=f" 연결됨({pid} {version(root)}" + (f" · 지난 대화 {n:,}개)" if n else ")"), note=f"{notice} {behind}".strip())
 
     # a leading dash would be read as an option; a space in front is ignored by both searches
     q = " " + o.query if o.query.startswith("-") else o.query
@@ -410,8 +452,9 @@ def main():
         if rc is None:
             state, late = "timeout", label
         elif rc != 0:
-            if no_parts(err):
-                return report(*notready)
+            npm = lacking(err, root)
+            if npm:
+                return notready(npm)
             state, why = ("error" if state == "ok" else state), why or reason(err)
         for where, text in blocks(out if rc == 0 else "", label):
             if hits == MAX_BLOCKS or (where and where in seen):
@@ -428,8 +471,13 @@ def main():
                 remember_told()
             seen.add(where)
             hits += 1
-    if state == "ok" and not hits and indexed()[1] == 0:
-        return report(*empty)
+    if state in ("ok", "error") and not hits:
+        rc, n, err = indexed()
+        npm = lacking(err, root) if rc else None   # since 1.11.0 a search without an index file is an error, said before its parts are loaded
+        if npm:
+            return notready(npm)
+        if n == 0:
+            return report(*empty)
     if state == "timeout" and hits:   # the other half did answer
         half, first = ("뜻 찾기", "(처음에는 뜻 찾기 모델 약 130MB 를 받느라 오래 걸립니다)") if late == "의미" else ("글자 찾기", "")
         return report(state, hits, f"메모리뱅크의 {half}가 제한 시간 안에 끝나지 않았습니다{first} — 위 {hits}건은 나머지 찾기에서 나온 것입니다.")
@@ -438,9 +486,9 @@ def main():
     if state == "error":
         return report(state, hits, f"메모리뱅크 오류로 지난 대화를 다 찾지 못했습니다: {why}")
     if hits and weak == hits:
-        return report(state, hits, f"질문 낱말이 든 지난 대화가 없습니다 — 위 {hits}건은 뜻이 가장 가까운 것일 뿐이니, 첫 문장이 질문과 맞지 않으면 «맞는 지난 대화 없음»으로 적습니다.",
+        return report(state, hits, f"질문 낱말이 든 지난 대화가 없습니다 — 위 {hits}건은 뜻이 가장 가까운 것일 뿐이니, 첫 문장이 질문과 맞지 않으면 «맞는 지난 대화 없음»으로 적습니다. {behind}".strip(),
                       f"(ok·{hits}건 · 질문 낱말 없음)")
-    return report(state, hits)
+    return report(state, hits, behind)
 
 
 if __name__ == "__main__":

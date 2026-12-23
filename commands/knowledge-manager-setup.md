@@ -9,6 +9,8 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion, Agent, Task
 
 사용자에게 하는 말은 한국어로 한다(사용자가 다른 언어로 말하면 그 언어로). 대본이 찍은 한글 줄을 다른 언어로 옮겨 읽어 주지 않는다.
 
+명령 이름: 이 글의 `/km:이름` 은 플러그인으로 깐 분이 치는 이름이다. 이 명령을 `km:` 없이 불렀으면 프로젝트에만 깐 것이니, 사용자에게 보여 줄 때 `km:` 을 뺀다(`/knowledge-manager`).
+
 ---
 
 ## 실행 시작
@@ -563,7 +565,7 @@ fi
 - `failed` = 사본을 만들지 못했다. **프로필을 쓰지 않고** 있던 것을 그대로 두며, 완료 화면에 그렇게 적는다. «노트 폴더가 없음»이 붙어 있으면 경로를 고쳐 이 블록부터 다시 친다.
 
 - 본문 = 인터뷰 대화의 **요약 산문**(후속 답변의 뉘앙스 보존 — frontmatter는 기계용, 본문은 봇이 읽는 컨텍스트용).
-- 생성 후 안내: "저장했어요. **이 답들은 노트의 구조·저장 방식(폴더·분할·연결)에 직접 반영됩니다** — 이제 `/knowledge-manager`로 정리할 때 매번 묻던 상세수준·구조·연결을 이 프로필에서 기본값으로 잡고 확인만 받습니다."
+- 생성 후 안내: "저장했어요. **이 답들은 노트의 구조·저장 방식(폴더·분할·연결)에 직접 반영됩니다** — 이제 `/km:knowledge-manager`로 정리할 때 매번 묻던 상세수준·구조·연결을 이 프로필에서 기본값으로 잡고 확인만 받습니다."
 
 ### 프로필 → KM STEP 1 기본값 유도 (소비처)
 - `roles`/`info_flow` → 상세수준·중점영역·노트분할·연결수준 기본값. 예: info_flow가 "링크·PDF 다수·자주 못 찾음" → 연결수준=최대·분할=3-tier. roles가 "코드 작업 중심" → 중점=기술/코드.
@@ -616,8 +618,8 @@ console.log(`
 ✅ 모든 스킬 파일에 vault 경로가 적용되었어요.
 
 💡 향후 업데이트
-   최신 버전을 받으려면: /km-update
-   vault 경로를 바꾸려면: /knowledge-manager-setup 재실행
+   최신 버전을 받으려면: /km:km-update
+   vault 경로를 바꾸려면: /km:knowledge-manager-setup 재실행
 `)
 ```
 
@@ -847,10 +849,10 @@ if [ -f "$KM_MB" ]; then python3 -I -B "$KM_MB" --status --config ./km-config.js
 🚀 이제 사용해보세요!
 
   웹페이지 정리하기:
-    /knowledge-manager https://example.com/article
+    /km:knowledge-manager https://example.com/article
 
   PDF 문서 정리하기:
-    /knowledge-manager document.pdf
+    /km:knowledge-manager document.pdf
 
 ═══════════════════════════════════════════════════════════
 
@@ -858,7 +860,7 @@ if [ -f "$KM_MB" ]; then python3 -I -B "$KM_MB" --status --config ./km-config.js
 
   • 정리된 노트는 ${hasObsidianMcp ? "Obsidian에서" : localPath + " 폴더에서"} 확인할 수 있어요
   • "상세하게 정리해줘" 라고 하면 더 자세한 노트를 만들어요
-  • 도움이 필요하면 /knowledge-manager help 라고 해보세요
+  • 도움이 필요하면 /km:knowledge-manager help 라고 해보세요
   • 볼트 구조 문서 3종: 000-START-HERE/START-HERE.md · VAULT-STRUCTURE.md · MOC-Map.md
     (MOC-Map 에는 이미 있는 목차 노트, 목차 노트가 없으면 번호 붙은 폴더마다 앞으로 만들 목차 노트 자리 «생성 예정» 이 적혀 있어요)
   • 폴더 나누기·MOC 설계가 고민된다면 /km:interview 로 상담할 수 있어요
@@ -891,7 +893,7 @@ MCP 도구를 설치하려면 Node.js가 필요해요.
   3. 설치 후 터미널/명령프롬프트 재시작
 
 설치 후 다시 시도해주세요:
-  /knowledge-manager-setup
+  /km:knowledge-manager-setup
 ```
 
 ### 경로 오류

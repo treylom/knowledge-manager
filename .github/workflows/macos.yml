@@ -1,0 +1,35 @@
+name: macos
+
+# The commands of the first job in test.yml, one by one on a Mac. Nothing is decided here: a failure only shows in this job's log.
+# When GitHub has no Mac to give, the job ends as "cancelled" and that red mark stays on the commit. A release puts the checked commit itself on master,
+# so its commit does not get this job: there is no push trigger, and check-* branches (the last look before a release) are skipped.
+# Do not start it by hand on master: a run started by hand marks the last commit of the branch you pick.
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: macOS (log only)
+    if: ${{ !startsWith(github.head_ref, 'check-') }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: every command of the first job in test.yml, one by one
+        continue-on-error: true
+        env:
+          KM_TEST_REQUIRE_SHELLS: bash zsh
+          KM_TEST_REQUIRE_SEAL: "1"
+          KM_TEST_MANIFEST_SEAL: ${{ vars.KM_TEST_MANIFEST_SEAL }}
+        run: |
+          # python3 with pytest and PyYAML comes first on PATH (the Ubuntu image's python3 has PyYAML, the Mac image's does not)
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/python3" -m pip install --quiet pytest pyyaml && export PATH="$RUNNER_TEMP/venv/bin:$PATH" || true
+          { grep -oE '(bash|python3|python3 -I -B) scripts/tests/.*' .github/workflows/test.yml; echo "python3 -m pytest agent-office/km-tools/tests -q"; } > "$RUNNER_TEMP/list"
+          n=0; failed=0
+          while IFS= read -r line; do
+            n=$((n + 1)); t=$SECONDS; echo "::group::$n $line"
+            if bash -e -c "$line" < /dev/null; then r=ok; else r=FAILED; failed=$((failed + 1)); fi
+            echo "::endgroup::"; echo "$n $r $((SECONDS - t))s $line"
+          done < "$RUNNER_TEMP/list"
+          echo "ran $n, failed $failed"; [ "$failed" = 0 ]

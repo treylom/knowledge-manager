@@ -1,6 +1,6 @@
 {
   "_readme": "이 파일을 .mcp.json으로 복사하고 {{플레이스홀더}}를 실제 값으로 교체하세요",
-  "_tip": "셋업 위저드가 자동으로 설정해줍니다: /knowledge-manager-setup",
+  "_tip": "셋업 위저드가 자동으로 설정해줍니다: /km:setup",
   "_browser": "웹 페이지용 MCP 서버는 없습니다 — km 이 깔려 있는 브라우저(Aside → ego lite)를 알아서 찾고, 없으면 WebFetch 로 읽습니다",
 
   "mcpServers": {

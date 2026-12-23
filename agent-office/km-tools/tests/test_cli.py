@@ -26,6 +26,14 @@ class TestCLILint:
         assert "lint_score" in data
         assert "breakdown" in data
 
+    def test_lint_from_any_folder_with_the_flags_the_command_uses(self, tmp_path):
+        r = subprocess.run(
+            [sys.executable, "-I", "-B", os.path.abspath(KM_TOOLS), "lint", os.path.abspath(os.path.join(FIXTURES, "good_draft.md")),
+             "--consistency", "0.8", "--suggestions", "0.7", "--coverage", "0.9"],
+            capture_output=True, text=True, timeout=10, cwd=tmp_path)
+        assert r.returncode == 0, r.stderr
+        assert json.loads(r.stdout)["lint_score"] > 0.7
+
     def test_lint_without_llm_args(self):
         r = run_cli("lint", os.path.join(FIXTURES, "good_draft.md"))
         assert r.returncode == 0

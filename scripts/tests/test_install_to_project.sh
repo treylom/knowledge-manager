@@ -38,7 +38,9 @@ file_sha() {
 # The expected number of files is counted from this repository, never hard-coded.
 EXPECTED_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_wikilink_resolver.py km_tag_map.py km_tiro.py km_bulk_plan.py km_delegation_gate.py km_delegation.yaml km_vault_find.py km_get_images.py km_link_gate.py km_ofm_lint.py km_memory_bank.py km_config.py km_reform_notes.py)
 EXPECTED_TREE="$(find "${REPO_ROOT}/commands" "${REPO_ROOT}/skills" "${REPO_ROOT}/agents" -type f | wc -l | tr -d ' ')"
-EXPECTED_TOTAL=$(( EXPECTED_TREE + ${#EXPECTED_SCRIPTS[@]} + 1 ))  # + scripts + km-config.example.json
+EXPECTED_TOOLS=()
+while IFS= read -r tool_name; do EXPECTED_TOOLS+=("${tool_name}"); done < <(cd "${REPO_ROOT}/agent-office/km-tools" && find . -name '*.py' ! -path '*/tests/*')
+EXPECTED_TOTAL=$(( EXPECTED_TREE + ${#EXPECTED_SCRIPTS[@]} + ${#EXPECTED_TOOLS[@]} + 1 ))  # + scripts + note-score tool + km-config.example.json
 
 # Prints how many expected files are missing from the given project directory.
 missing_expected() {
@@ -55,6 +57,11 @@ missing_expected() {
   done
   for scr_name in "${EXPECTED_SCRIPTS[@]}"; do
     if [ ! -f "${proj}/.claude/scripts/${scr_name}" ]; then
+      missing=$(( missing + 1 ))
+    fi
+  done
+  for scr_name in "${EXPECTED_TOOLS[@]}"; do
+    if ! cmp -s "${REPO_ROOT}/agent-office/km-tools/${scr_name}" "${proj}/.claude/agent-office/km-tools/${scr_name}"; then
       missing=$(( missing + 1 ))
     fi
   done
@@ -120,7 +127,7 @@ fi
 T4_SRC="${TMP_ROOT}/t4-source"
 T4_PROJ="${TMP_ROOT}/t4-project"
 mkdir -p "${T4_SRC}" "${T4_PROJ}"
-( cd "${REPO_ROOT}" && cp -R commands skills agents scripts km-config.example.json "${T4_SRC}/" )
+( cd "${REPO_ROOT}" && cp -R commands skills agents scripts agent-office km-config.example.json "${T4_SRC}/" )
 rm -f "${T4_SRC}/commands/search.md"
 set +e
 T4_OUT="$(KM_SOURCE_ROOT="${T4_SRC}" bash "${INSTALLER}" "${T4_PROJ}" 2>&1)"
@@ -142,7 +149,7 @@ T5_SRC="${TMP_ROOT}/t5-source"
 T5_PROJ="${TMP_ROOT}/t5-project"
 mkdir -p "${T5_SRC}" "${T5_PROJ}/.claude/commands"
 printf 'keep me\n' > "${T5_PROJ}/.claude/commands/my-own.md"
-( cd "${REPO_ROOT}" && cp -R commands skills agents scripts km-config.example.json "${T5_SRC}/" )
+( cd "${REPO_ROOT}" && cp -R commands skills agents scripts agent-office km-config.example.json "${T5_SRC}/" )
 rm -f "${T5_SRC}/skills/km-workflow.md"
 set +e
 T5_OUT="$(KM_SOURCE_ROOT="${T5_SRC}" bash "${INSTALLER}" "${T5_PROJ}" 2>&1)"
@@ -496,7 +503,35 @@ else
   fail "T18" "exit=${T18_RC} left_as_found=${T18_LEFT_AS_FOUND} previous_copy_message=${T18_PREVIOUS_COPY} honest_message=${T18_HONEST_MSG} put_back_message=${T18_RESTORED_MSG} destination_sha=${T18_CMD_SHA_BEFORE}/${T18_DEST_SHA} previous_copy_sha=${T18_CMD_SHA_BEFORE}/${T18_OLD_SHA} skill='${T18_SKILL}'"
 fi
 
-echo "PASS ${PASS_COUNT}/18"
-if [ "${PASS_COUNT}" -ne 18 ]; then
+# T19 — the note-score tool: a link at .claude/agent-office/km-tools/lib is refused and nothing is written outside; without the link the tool is installed without its tests, and a file the project already had there is kept.
+T19_PROJ="${TMP_ROOT}/t19-project"
+T19_OUT_DIR="${TMP_ROOT}/t19-outside"
+mkdir -p "${T19_PROJ}/.claude/agent-office/km-tools" "${T19_OUT_DIR}"
+printf 'keep me\n' > "${T19_PROJ}/.claude/agent-office/my-own.txt"
+ln -s "${T19_OUT_DIR}" "${T19_PROJ}/.claude/agent-office/km-tools/lib"
+set +e
+T19_OUT="$(bash "${INSTALLER}" "${T19_PROJ}" 2>&1)"
+T19_RC=$?
+set -e
+T19_NAMED="$(printf '%s\n' "${T19_OUT}" | ${GREP} -c 'agent-office/km-tools/lib is a symbolic link' || true)"
+T19_OUTSIDE="$(find "${T19_OUT_DIR}" -type f | wc -l | tr -d ' ')"
+T19_COMMANDS=0; [ -e "${T19_PROJ}/.claude/commands" ] && T19_COMMANDS=1
+rm "${T19_PROJ}/.claude/agent-office/km-tools/lib"
+set +e
+bash "${INSTALLER}" "${T19_PROJ}" >/dev/null 2>&1
+T19_RC_AGAIN=$?
+set -e
+T19_MISSING="$(missing_expected "${T19_PROJ}")"
+T19_TESTS="$(find "${T19_PROJ}/.claude/agent-office" \( -name tests -o -name state \) | wc -l | tr -d ' ')"
+T19_KEPT="$(cat "${T19_PROJ}/.claude/agent-office/my-own.txt" 2>/dev/null || echo MISSING)"
+if [ "${#EXPECTED_TOOLS[@]}" -ge 9 ] && [ "${T19_RC}" -eq 1 ] && [ "${T19_NAMED}" -eq 1 ] && [ "${T19_OUTSIDE}" -eq 0 ] && [ "${T19_COMMANDS}" -eq 0 ] \
+   && [ "${T19_RC_AGAIN}" -eq 0 ] && [ "${T19_MISSING}" -eq 0 ] && [ "${T19_TESTS}" -eq 0 ] && [ "${T19_KEPT}" = "keep me" ]; then
+  pass "T19"
+else
+  fail "T19" "exit=${T19_RC}/${T19_RC_AGAIN} named_the_link=${T19_NAMED} files_outside=${T19_OUTSIDE} commands_present=${T19_COMMANDS} missing=${T19_MISSING} tests_copied=${T19_TESTS} kept='${T19_KEPT}' tools=${#EXPECTED_TOOLS[@]}"
+fi
+
+echo "PASS ${PASS_COUNT}/19"
+if [ "${PASS_COUNT}" -ne 19 ]; then
   exit 1
 fi

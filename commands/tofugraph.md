@@ -3,22 +3,24 @@ description: GraphRAG 구축·검색·상태·수리 — knowledge-manager 그�
 allowed-tools: Bash, Read, AskUserQuestion
 ---
 
-# /tofugraph — GraphRAG 구축·운영·수리 (KM 2.0.0)
+# /km:tofugraph — GraphRAG 구축·운영·수리 (KM 2.0.0)
 
 knowledge-manager로 그린 그래프(frontmatter + 위키링크) 위에 GraphRAG 검색을 얹고, 그 서버를 관리·수리합니다. 상세 명세: [skills/km-graphrag-ops.md](../skills/km-graphrag-ops.md).
 
 ## 사용
 
+플러그인으로 깐 분이 치는 이름입니다. 프로젝트에만 깔았으면 `km:` 을 뺍니다(`/tofugraph`).
+
 ```
-/tofugraph              → 첫 실행이면 5단계 마법사 · 이미 구축했으면 doctor (진단 + 처방)
-/tofugraph doctor       → 진단 + 처방만
-/tofugraph build        → 인덱스 구축 (엔진 미설치면 설치 안내)
-/tofugraph serve        → 검색 서버 (다시) 켜기 · 첫 줄 `serve: port=<포트> api=<주소>` 의 주소로 확인한다(8400 이라고 가정하지 않음 · 8400 이 아니면 `/km:search` 쪽은 km-config.json `linking.semantic_adapter.endpoint` 를 그 주소로)
-/tofugraph search <질문> → 검색 1회 (동작 확인)
-/tofugraph status       → 상태 + 최근 24h 성능 요약
-/tofugraph heal         → 1회성 수리 (이중 확인 후에만 재시작)
-/tofugraph auto         → 자동 관리 켜기 (1시간마다 감시·자가치유 데몬, 해제: uninstall-daemon · `.team-os` 배치에서만 됨 — 설치 대본으로 깐 경우에는 아직 쓸 수 없으니 권하지 않는다. 서버가 꺼졌으면 serve)
-/tofugraph guard-set    → 의미 라벨 가드 기준선 재설정 (노트 삭제 등 의도적 감소 후에만)
+/km:tofugraph              → 첫 실행이면 5단계 마법사 · 이미 구축했으면 doctor (진단 + 처방)
+/km:tofugraph doctor       → 진단 + 처방만
+/km:tofugraph build        → 인덱스 구축 (엔진 미설치면 설치 안내)
+/km:tofugraph serve        → 검색 서버 (다시) 켜기 · 첫 줄 `serve: port=<포트> api=<주소>` 의 주소로 확인한다(8400 이라고 가정하지 않음 · 8400 이 아니면 `/km:search` 쪽은 km-config.json `linking.semantic_adapter.endpoint` 를 그 주소로)
+/km:tofugraph search <질문> → 검색 1회 (동작 확인)
+/km:tofugraph status       → 상태 + 최근 24h 성능 요약
+/km:tofugraph heal         → 1회성 수리 (이중 확인 후에만 재시작)
+/km:tofugraph auto         → 자동 관리 켜기 (1시간마다 감시·자가치유 데몬, 해제: uninstall-daemon · `.team-os` 배치에서만 됨 — 설치 대본으로 깐 경우에는 아직 쓸 수 없으니 권하지 않는다. 서버가 꺼졌으면 serve)
+/km:tofugraph guard-set    → 의미 라벨 가드 기준선 재설정 (노트 삭제 등 의도적 감소 후에만)
 ```
 
 ## 알아 둘 것 (사용자에게 그대로 설명할 수 있어야 함)

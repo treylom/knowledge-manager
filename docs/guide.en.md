@@ -102,7 +102,7 @@ To search your past Claude Code conversations as well as your notes, install the
 /plugin install memory-bank@memory-bank-dev
 ```
 
-After installing, start Claude Code again and ask anything with `/km:search`. The end of the answer's last line, `+ 메모리뱅크 …`, shows the current state (`ok` = searched · `준비 중` = not ready yet · `absent` = not installed · `꺼짐` = turned off). If it says `준비 중(부품 없음)`, some parts of memory-bank are not installed yet, and the «🧠 메모리뱅크» section of the answer shows one line that starts with `npm --prefix`. Copy that line, run it once in a terminal, and when it finishes, start Claude Code again; your past conversations are indexed from then on. If it still says `부품 없음` after that, run the same line once more with `install` changed to `rebuild`. If it says `준비 중(색인 빔)`, nothing is indexed yet: start Claude Code once more and search again a little later.
+After installing, start Claude Code again and ask anything with `/km:search`. The end of the answer's last line, `+ 메모리뱅크 …`, shows the current state (`ok` = searched · `준비 중` = not ready yet · `absent` = not installed · `꺼짐` = turned off). If it says `준비 중(부품 없음)`, some parts of memory-bank are not installed yet, and the «🧠 메모리뱅크» section of the answer shows one line that starts with `npm --prefix`. Copy that line, run it once in a terminal, and when it finishes, start Claude Code again; your past conversations are indexed from then on. If it still says `부품 없음` after that, run the new line shown in that answer once more. If it says `준비 중(부품 까는 중)`, memory-bank is installing those parts right now: leave it alone and do not run an `npm` line yet. Search again after a few minutes, and if it still says `부품 없음` then, run the line shown in that answer. If it says `준비 중(색인 빔)`, nothing is indexed yet: start Claude Code once more and search again a little later.
 
 The first time a piece of a past conversation goes into an answer, you see one note (in Korean) that says: past conversations are searched too; the search runs on your PC and the pieces it finds are passed to Claude when it writes the answer; memory-bank also uses Claude (Haiku) to tidy up conversations. It ends with how to turn this off, naming the actual file on your computer.
 
@@ -127,7 +127,7 @@ The first time a piece of a past conversation goes into an answer, you see one n
 
 Accepted input: ordinary web URLs · YouTube · Threads/Instagram posts · PDF · Korean word-processor (HWP, HWPX) files · Word, Excel, and PowerPoint documents · Notion pages · "synthesize what's already in my vault".
 
-HWP/HWPX files and PDFs are converted to Markdown with [kordoc](https://github.com/chrisryugj/kordoc) first (PDFs always, whatever the page count or file size, without asking); Excel/Word files with complex tables also go through kordoc when the default reader can't handle them well (see "Korean Document Conversion — kordoc" below).
+HWP/HWPX, PDF, and PowerPoint (PPTX) files are converted to Markdown with [kordoc](https://github.com/chrisryugj/kordoc) first (PDFs always, whatever the page count or file size, without asking); Excel/Word files with complex tables also go through kordoc when the default reader can't handle them well (see "Korean Document Conversion — kordoc" below).
 
 Web pages and social posts are opened with whichever browser is installed (Aside → ego lite) — km picks it by itself. With neither, it reads through Claude Code's built-in computer-use (on a Mac where you turned it on; it only looks at a page already on screen) or a plain fetch (WebFetch); it never asks you to install a browser tool. To save the images as well, add "include images" after the link.
 
@@ -277,7 +277,7 @@ Your-Vault/
 
 ## Korean Document Conversion — kordoc
 
-km uses **[kordoc](https://github.com/chrisryugj/kordoc)** to turn Korean word-processor files (HWP, HWPX) and PDFs into Markdown (PDFs always, whatever the page count or file size), and also for Excel/Word files with complex tables when the default reader can't handle them well. The km repository does not copy or modify kordoc's code. Each conversion runs the latest version of the original package ([npm `kordoc`](https://www.npmjs.com/package/kordoc)) as-is (`npx -y kordoc@latest` — npx downloads it only when a newer version is out).
+km uses **[kordoc](https://github.com/chrisryugj/kordoc)** to turn Korean word-processor files (HWP, HWPX), PDFs, and PowerPoint (PPTX) files into Markdown (PDFs always, whatever the page count or file size), and also for Excel/Word files with complex tables when the default reader can't handle them well. The km repository does not copy or modify kordoc's code. Each conversion runs the latest version of the original package ([npm `kordoc`](https://www.npmjs.com/package/kordoc)) as-is (`npx -y kordoc@latest` — npx downloads it only when a newer version is out).
 
 - kordoc also does the text recognition (OCR): image files get OCR automatically, and for a scanned PDF with no extractable text km runs it once more with `--ocr-mode on` (`--formula-ocr` for formulas). There is no separate OCR tool to install.
 - Author: 딴짓하는 류주임 — Threads [@chris_gomdori](https://www.threads.com/@chris_gomdori) · GitHub [@chrisryugj](https://github.com/chrisryugj)

@@ -302,13 +302,14 @@ Claude Code 안에서 아래 세 줄을 순서대로 실행하면 끝이에요.
 
 ## 알고 쓰기 (안전과 한계)
 
-KM을 안전하게 쓰시려면 아래 여섯 가지를 먼저 알고 시작하시는 게 좋아요.
+KM을 안전하게 쓰시려면 아래 일곱 가지를 먼저 알고 시작하시는 게 좋아요.
 
 - **2.0.2 이하를 쓰고 있다면 먼저 업데이트하세요**: 볼트를 정리할 때 노트가 사라질 수 있던 문제를 2.0.3에서 고쳤어요. 방법은 [설치와 업데이트](docs/guide.ko.md#설치와-업데이트)에 있어요(저장소를 클론해 쓴다면 [클론 환경 업데이트](docs/guide.ko.md#클론-환경-업데이트)).
 - **볼트 정리 전 커밋 필수**: `/km:reform apply`와 볼트를 크게 다시 짜는 정리는 git으로 관리되고 커밋이 끝난 볼트에서만 시작해요. 노트 몇 개를 옮겨 달라고 말로 부탁할 때는 이 확인이 없으니 먼저 커밋해 두세요. 정리하는 동안에는 노트를 고치지 마세요(되돌릴 때 함께 사라져요).
 - **뺀 폴더는 비밀 보호 기능이 아니에요**: `/km:index exclude`로 뺀 폴더는 KM의 검색·저장·색인·지도에서 빠지지만, Claude에게 그 폴더 파일을 직접 열라고 하면 열려요. 연결 점검, 문법 점검, `/km:reform`도 뺀 폴더를 함께 봐서 노트 이름이 나올 수 있어요.
 - **토큰이 든 파일은 커밋하지 마세요**: 노션 토큰을 적은 `km-config.json`과 사본, `.mcp.json`은 `.gitignore`에 적고 git에서 빼 두세요. 자세한 절차는 [토큰 파일 관리 안내](docs/guide.ko.md#토큰-파일-관리)를 보세요.
 - **검색 서버는 선택이에요**: 검색 서버(`/km:tofugraph`) 없이도 로컬 본문 색인(SQLite FTS5)과 기본 검색으로 바로 쓸 수 있어요. 검색 서버를 설치하려면 Python 3.10 이상과 빈 디스크 5GB가 필요해요. 메모리가 8GB보다 적으면 설치가 멈추고, 켜 두는 동안 메모리를 많이 써서 8GB 컴퓨터에도 권하지 않아요. 그럴 때는 검색 서버 없이 쓰세요. 전용 그래픽카드가 없어도 돼요. 없으면 일반 메모리(RAM)에서 돌고, 맥에서는 내장 GPU가 같은 메모리를 함께 써요. NVIDIA 그래픽카드가 있으면 그래픽카드 메모리(VRAM)를 쓸 수 있는데, 얼마나 쓰는지는 아직 재지 않았어요. 켜 두면 메모리를 3.4GB쯤 쓰고, 깊은 검색을 쓰면 4.8GB쯤까지 늘어나며 서버를 끌 때까지 거의 줄지 않아요(기본 모델 · 노트 1,000개 볼트 · 맥에서 잰 값). 노트가 많으면 더 쓸 수 있고, 다른 모델을 고르면 색인을 만들 때 훨씬 더 쓸 수 있어요. 자세한 내용은 [검색 서버 안내](docs/guide.ko.md#kmtofugraph--검색-엔진graphrag-운영)에 있어요.
+- **Word·Excel·PowerPoint 파일을 새로 만들거나 고치려면 플러그인이 하나 더 필요해요**: KM은 이 문서들을 읽어서 노트로 저장해요. 파일을 만들거나 고치려면 Anthropic이 배포하는 document-skills 플러그인을 함께 설치하세요. Claude Code 대화 창에 `/plugin marketplace add anthropics/skills`와 `/plugin install document-skills@anthropic-agent-skills`를 한 줄씩 입력하면 돼요.
 - **지원 환경**: macOS · Linux · Windows(WSL 권장 — 일부 Bash 스크립트는 Windows 네이티브 PowerShell에서 아직 검증하지 않았어요).
 
 ---
@@ -344,4 +345,4 @@ KM을 안전하게 쓰시려면 아래 여섯 가지를 먼저 알고 시작하�
 
 - **피드백**: 써 보고 안 된 점이나 바라는 점이 있으면 **[사용 피드백](https://github.com/treylom/knowledge-manager/issues/new?template=kit-feedback.yml)** 양식으로 이슈를 열어 주세요(GitHub 계정 필요 · 이메일·실명 불필요). 채택된 피드백은 PR·커밋과 CHANGELOG에 이슈 번호로 남깁니다([CONTRIBUTING.md](CONTRIBUTING.md)).
 - **기여**: Fork → 브랜치 → 커밋 → Pull Request.
-- **라이선스**: MIT License — 자유롭게 사용·수정·배포하세요.
+- **라이선스**: MIT License — 자유롭게 사용·수정·배포하세요. 다른 분이 만든 글 셋의 출처와 사용 조건은 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)에 있어요.

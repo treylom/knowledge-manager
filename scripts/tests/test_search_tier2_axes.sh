@@ -148,8 +148,8 @@ for F in "$A" "$B"; do
   for d in ZZQXDECOMP ZZQXFIX2 ZZQXSYN; do check_count "decoy-${d}" "$F" "$d" 0; done
 done
 check_count "config-vault-key" "$C" '"vault"' 1
-check_count "plugin-version" "$E" '2.0.3' 1
-check_count "plugin-version-codex" ".codex-plugin/plugin.json" '2.0.3' 1
+check_count "plugin-version" "$E" '2.0.4' 1
+check_count "plugin-version-codex" ".codex-plugin/plugin.json" '2.0.4' 1
 
 # ── 정적: 음성 — 미끼 ZZQXTIER2 (같은 명령 안, 0 기대) ──────
 for F in "$A" "$B" "$C"; do
