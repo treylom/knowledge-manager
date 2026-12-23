@@ -2038,7 +2038,7 @@ def main(argv=None) -> int:
             return 2
         t0 = time.perf_counter()
         hits = search_ws_uni(db_p, args.q, top_k=args.top_k, snippet_max_bytes=args.snippet_max_bytes,
-                             excludes=exclude_dirs_for_vault(args.vault, db_p) if args.vault else ())
+                             excludes=exclude_dirs_for_vault(args.vault, db_p) if args.vault else (_index_exclude_dirs(db_p) or ()))
         ms = round((time.perf_counter() - t0) * 1000.0, 2)
         if args.format == "lines":
             if not hits:

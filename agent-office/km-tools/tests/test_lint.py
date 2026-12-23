@@ -214,3 +214,14 @@ class TestEvalSourceEdgeCases:
         r = run_lint(os.path.join(FIXTURES, "good_draft.md"), 1.0, 1.0, 1.0, eval_source="subagent:검토자-a")
         assert r["proof_class"] == "independent"
         assert r["breakdown"]["consistency"]["source"] == "subagent:검토자-a"
+
+
+class TestStdlibFrontmatterFallback:
+    """When PyYAML is absent (e.g., macOS/Windows `python3 -I`), stdlib fallback matches completeness scoring."""
+    def test_stdlib_fallback_matches_fixtures(self, monkeypatch):
+        import lib.lint as lint_mod
+        good_y = run_lint(os.path.join(FIXTURES, "good_draft.md"), 0.8, 0.8, 0.8)
+        bad_y = run_lint(os.path.join(FIXTURES, "bad_draft.md"), 0.8, 0.8, 0.8)
+        monkeypatch.setattr(lint_mod, "yaml", None)
+        assert run_lint(os.path.join(FIXTURES, "good_draft.md"), 0.8, 0.8, 0.8) == good_y
+        assert run_lint(os.path.join(FIXTURES, "bad_draft.md"), 0.8, 0.8, 0.8) == bad_y

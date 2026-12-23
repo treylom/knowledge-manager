@@ -246,17 +246,25 @@ def same(path):
     """맥과 윈도우는 대소문자나 한글 자모 꼴만 다른 이름도 같은 파일로 본다"""
     return unicodedata.normalize("NFC", os.path.normpath(path)).casefold()
 
+def fid(path):
+    try:
+        s = os.lstat(path)
+        return (s.st_dev, s.st_ino)
+    except OSError:
+        return None
+
 def restructure(file_assignments, dry_run=False):
     """파일을 새 카테고리 폴더로 이동 — 옮길 자리에 같은 이름의 노트가 있으면 옮기지 않고 알린다(덮어쓰면 한쪽이 사라진다)"""
-    taken, left = set(), set()   # 이번에 채운 자리 · 이번에 비운 자리(미리 보기와 실행이 같은 답을 내게)
+    taken, left = set(), set()   # 이번에 채운 자리 · 이번에 비운 파일(미리 보기와 실행이 같은 답을 내게)
     for filepath, new_folder in file_assignments.items():
         new_path = os.path.join(new_folder, os.path.basename(filepath))
-        here, there = same(filepath), same(new_path)
-        if there in taken or (there not in left | {here} and os.path.exists(new_path)):
+        here, there, at_dest = fid(filepath), same(new_path), fid(new_path)
+        if there in taken or (at_dest is not None and at_dest != here and at_dest not in left):
             print(f"  [같은 이름이 있어 안 옮김] {filepath} → {new_path}")
             continue
         taken.add(there)
-        left.add(here)
+        if here is not None:
+            left.add(here)
         if dry_run:
             print(f"  [DRY-RUN] {filepath} → {new_path}")
         else:

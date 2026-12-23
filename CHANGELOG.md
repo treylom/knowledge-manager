@@ -45,7 +45,7 @@
   1. `git reflog`를 치고 `reset: moving to km-reform-pre-`가 적힌 줄을 찾습니다. 바로 아래 줄 맨 앞에 있는 짧은 영문·숫자 묶음(예: `a1b2c3d`)이 번호입니다.
   2. `git -c core.quotepath=off diff --no-renames --diff-filter=D --name-only <번호> HEAD`를 치면, 당시에는 있었고 지금은 없는 파일의 경로가 나옵니다. 정리가 옮겼던 자리도 섞여 나옵니다.
   3. `git show '<번호>:<노트 경로>' > 되찾은-노트.md`를 실행합니다.
-- 고친 내용이 안 보일 때
+- 고친 내용이 안 보일 때(2.0.2 이하에서 정리했을 때)
   1. `git stash list`를 치고 `km-reform-pre-`가 적힌 줄을 찾습니다. 맨 앞의 `stash@{0}` 같은 글자가 번호입니다.
   2. `git -c core.quotepath=off stash show --name-only 'stash@{0}'`를 치면 고친 노트의 경로가 나옵니다. 1번에서 찾은 번호가 다르면 `stash@{0}` 자리에 그 번호를 적습니다.
   3. `git show 'stash@{0}:<노트 경로>' > 되찾은-노트.md`를 실행합니다. 번호가 다르면 여기에도 그 번호를 적습니다.

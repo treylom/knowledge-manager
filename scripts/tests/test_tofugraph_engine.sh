@@ -167,7 +167,8 @@ echo "$OUT" | grep -q "Start it: tofugraph.sh serve" || fail "heal does not say 
 echo "$OUT" | grep -q "install-daemon" && fail "heal recommends what does not work here: $OUT"
 echo "$OUT" | grep -q "manually" && fail "heal does not say how: $OUT"
 rm "$T/bin/sleep"
-run7 doctor good | grep -q "For auto-heal: tofugraph.sh install-daemon" || fail "the .team-os layout lost its hint"
+OUT=$(run7 doctor good)
+echo "$OUT" | grep -q "For auto-heal: tofugraph.sh install-daemon" || fail "the .team-os layout lost its hint: $OUT"
 auto7 install-daemon "$ROOT7" >/dev/null; registered || fail "install-daemon does not work in the .team-os layout any more"
 auto7 uninstall-daemon >/dev/null; registered && fail "uninstall-daemon should work with the public installer too"
 

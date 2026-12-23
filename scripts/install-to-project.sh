@@ -15,7 +15,7 @@ usage() {
   echo "Usage: bash scripts/install-to-project.sh <project-dir>" >&2
   echo "  Copies commands/, skills/, and agents/ into <project-dir>/.claude/," >&2
   echo "  plus the helper scripts those commands call and km-config.example.json." >&2
-  echo "  Not copied (available only in a repo clone or the plugin install): scripts/configure-vault-paths.sh, scripts/_lib-config.sh, scripts/km-update.sh, scripts/km_base_check.py, scripts/km_rules_route.py, scripts/km_wikilink_resolver.py, scripts/km_note_caller.sh (all three used by /search only), templates/start-here/, hooks/ (the command suggestions work in the plugin install only)." >&2
+  echo "  Not copied (available only in a repo clone or the plugin install): scripts/configure-vault-paths.sh, scripts/_lib-config.sh, scripts/km-update.sh, scripts/km_base_check.py, scripts/km_rules_route.py, scripts/km_note_caller.sh (both used by /search only), templates/start-here/, hooks/ (the command suggestions work in the plugin install only)." >&2
   echo "  Existing files in the project's .claude/ are overwritten only when they have the same path; other files are left as they are." >&2
   echo "  Files are staged and checked first. If anything fails before the final swap the project is left unchanged; if the swap fails or HUP/INT/TERM interrupts it, the previous files are put back (anything that could not be put back is kept beside the new files and listed)." >&2
   echo "  SIGKILL and power loss cannot run cleanup. A retry refuses retained .km-install-staging.* paths until you review and recover them; this is not a disk-durability guarantee." >&2
@@ -163,7 +163,7 @@ mkdir -p "${STAGE_ROOT}/scripts"
 if [ -d "${CLAUDE_DIR}/scripts" ]; then
   cp -R "${CLAUDE_DIR}/scripts/." "${STAGE_ROOT}/scripts/"
 fi
-INSTALL_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_tag_map.py km_tiro.py km_bulk_plan.py km_delegation_gate.py km_delegation.yaml km_index.py km_deep.py km_s2.py km_fusion.py km_pack.py km_llm_transport.py km_tofugraph_wizard.py km_vault_find.py km_get_images.py km_link_gate.py km_ofm_lint.py km_memory_bank.py km_config.py km_browser_detect.py km_reform_notes.py)
+INSTALL_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_wikilink_resolver.py km_tag_map.py km_tiro.py km_bulk_plan.py km_delegation_gate.py km_delegation.yaml km_index.py km_deep.py km_s2.py km_fusion.py km_pack.py km_llm_transport.py km_tofugraph_wizard.py km_vault_find.py km_get_images.py km_link_gate.py km_ofm_lint.py km_memory_bank.py km_config.py km_browser_detect.py km_reform_notes.py)
 SCRIPTS_EXPECTED=${#INSTALL_SCRIPTS[@]}
 SCRIPTS_PRESENT=0
 for SCR_NAME in "${INSTALL_SCRIPTS[@]}"; do

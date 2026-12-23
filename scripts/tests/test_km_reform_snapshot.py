@@ -330,6 +330,32 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(sorted(self.files(v).values()), before)
         now = {unicodedata.normalize("NFC", p): text for p, text in self.files(v).items()}
         self.assertEqual({p: now[p] for p in now if p.startswith(("정리/", "보관/"))}, {"정리/A.md": "1", "정리/회의.md": "3", "정리/메모.md": "6", "정리/그대로.md": "7", "정리/비킬.md": "9", "보관/비킬.md": "8"})
+        # 대소문자를 가리는 파일 시스템에서 Notes/x.md 와 notes/x.md 가 서로 다른 파일일 때도 덮어쓰지 않는다
+        cs_probe = "import io, types, contextlib\n" + code + """
+real_lstat = os.lstat
+os.lstat = lambda p: types.SimpleNamespace(st_dev=1, st_ino=1 if p.startswith("Notes") else 2) if p in ("Notes/x.md", "notes/x.md") else real_lstat(p)
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    restructure({"Notes/x.md": "notes"}, dry_run=True)
+print(buf.getvalue(), end="")
+"""
+        r_cs = subprocess.run([sys.executable, "-I", "-c", cs_probe], cwd=str(v), env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(r_cs.returncode, 0, r_cs.stderr)
+        self.assertIn("[같은 이름이 있어 안 옮김] Notes/x.md → notes/x.md", r_cs.stdout)
+        cs_dir = self.top / "case-dir"
+        (cs_dir / "Notes").mkdir(parents=True)
+        try:
+            (cs_dir / "notes").mkdir()
+        except FileExistsError:
+            pass
+        else:
+            self.put(cs_dir / "Notes/x.md", "대문자 폴더")
+            self.put(cs_dir / "notes/x.md", "소문자 폴더")
+            for dry in (True, False):
+                r_fs = subprocess.run([sys.executable, "-I", "-c", "%s\nrestructure({'Notes/x.md': 'notes'}, dry_run=%r)" % (code, dry)], cwd=str(cs_dir), env=self.env, capture_output=True, text=True, timeout=30)
+                self.assertEqual(r_fs.returncode, 0, r_fs.stderr)
+                self.assertIn("[같은 이름이 있어 안 옮김] Notes/x.md → notes/x.md", r_fs.stdout)
+            self.assertEqual(((cs_dir / "Notes/x.md").read_text(encoding="utf-8"), (cs_dir / "notes/x.md").read_text(encoding="utf-8")), ("대문자 폴더", "소문자 폴더"))
         # 몇 개만 옮길 때의 셸 줄
         line = re.search(r'(?m)^A="/path/to/your/vault/.*$', (ROOT / "skills/km-archive-reorganization.md").read_text(encoding="utf-8")).group(0)
         old, new = re.findall(r'[AB]="([^"]+)"', line)
