@@ -127,33 +127,12 @@ Claude Code 안에서 아래 세 줄을 순서대로 실행하면 끝이에요.
 
 ## 어떻게 돌아가나요
 
-```mermaid
-flowchart LR
-  subgraph IN["넣기"]
-    direction TB
-    A1["웹 글 · YouTube · Threads"]
-    A2["PDF · 한글 · Office"]
-    A3["자료 폴더"]
-    A1 ~~~ A2 ~~~ A3
-  end
-  subgraph NOTE["정리하기"]
-    direction TB
-    B1["요약하고 태그 달기"]
-    B2["중복 · 모순 · 누락 점검"]
-    B3["관련 노트와 잇기"]
-    B1 --> B2 --> B3
-  end
-  V[("내 Obsidian 볼트<br/>마크다운 파일 그대로")]
-  subgraph FIND["다시 찾기"]
-    direction TB
-    C1["로컬 본문 색인"]
-    C2["노트 사이의 링크"]
-    C3["검색 서버 (선택)"]
-    C1 ~~~ C2 ~~~ C3
-  end
-  D["답 + 출처 노트"]
-  IN --> NOTE --> V --> FIND --> D
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-flow-still.ko.webp">
+    <img src="docs/assets/readme/scene-flow.ko.svg" alt="자료 하나가 답이 되기까지의 다섯 층. 웹 글·YouTube·Threads, PDF·한글·Office, 자료 폴더를 넣으면 요약하고 태그를 달고, 중복·모순·누락을 점검하고, 관련 노트와 잇는다. 새 노트는 마크다운 파일 그대로 내 Obsidian 볼트에 남고, 내 PC 색인과 노트 사이 링크, 선택으로 켜는 검색 서버로 다시 찾아 답과 출처 노트를 낸다" width="100%">
+  </picture>
+</p>
 
 노트는 모두 내 컴퓨터의 마크다운 파일로 남아요. KM을 지워도 노트는 그대로예요.
 
@@ -164,7 +143,10 @@ flowchart LR
 볼트가 커지면 파일 이름이나 낱말 하나만으로는 원하는 노트를 찾기 어려워요. KM은 한 가지 검색에만 기대지 않고 여러 단계(티어)로 나눠 찾은 뒤, 노트 원문을 읽고 답해요.
 
 <p align="center">
-  <img src="docs/assets/readme/fig-search-overview.ko.webp" alt="질문 하나로 지난 대화(선택), 검색 서버(선택), 내 PC 색인을 찾는 그림. 지난 대화는 따로 보여 주고, 검색 서버와 내 PC 색인의 노트 순위는 합친 뒤 원문을 읽어 답과 출처를 낸다" width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-tiers-still.ko.webp">
+    <img src="docs/assets/readme/scene-tiers.ko.svg" alt="환불은 언제까지 되나요라는 질문 하나가 세 티어로 갈라지는 그림. 티어 0은 Claude Code와 나눈 지난 대화(선택)로, 찾은 것을 따로 보여 준다. 티어 1 검색 서버(선택)는 뜻으로 비교하고 낱말도 함께 찾고, 티어 2 내 PC 색인(기본)은 목차, 낱말, 링크, 최근 노트를 본다. 티어 1과 2가 찾은 노트를 모아 원문을 읽고 답과 출처를 낸다" width="100%">
+  </picture>
 </p>
 
 | 단계 | 무엇으로 찾나요 | 필요한 것 |
@@ -177,7 +159,10 @@ flowchart LR
 ### 기본 · 내 PC 색인(티어 2): 서버 없이도 네 가지 방법으로 찾아요
 
 <p align="center">
-  <img src="docs/assets/readme/fig-tier-local.ko.webp" alt="내 PC 색인이 목차 노트, 본문 낱말, 링크 한 칸, 최근에 고친 노트의 네 가지 방법으로 노트를 찾는 그림" width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-four-still.ko.webp">
+    <img src="docs/assets/readme/scene-four.ko.svg" alt="내 PC 색인이 노트를 찾는 네 가지 방법. 목차 노트에서 주제부터 짚고, 본문에서 낱말이 든 노트를 찾고, 링크를 한 칸 따라 이어진 노트로 넘어가고, 방금 고쳐 아직 색인에 없는 노트도 본다" width="100%">
+  </picture>
 </p>
 
 낱말 하나만 찾고 끝내지 않아요. 목차 노트에서 주제부터 짚고, 본문에서 낱말을 찾은 뒤, 찾은 노트에 걸린 링크를 한 칸 더 따라가요. 방금 고쳐 아직 색인에 들어가지 않은 노트도 함께 봐요.
@@ -185,15 +170,30 @@ flowchart LR
 ### 선택 · 검색 서버(티어 1): 낱말이 달라도 뜻으로 찾아요
 
 <p align="center">
-  <img src="docs/assets/readme/fig-tier-server.ko.webp" alt="환불은 언제까지 되나요라는 질문이 낱말이 다른 결제 취소 기한 노트와 뜻으로 이어지고, 그 노트가 다른 노트와 관계로 이어진 그림" width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-meaning-still.ko.webp">
+    <img src="docs/assets/readme/scene-meaning.ko.svg" alt="뜻이 가까울수록 가까이 놓인 노트의 우주. 환불은 언제까지 되나요라는 질문이 겹치는 낱말이 없는 결제 취소 기한 노트 바로 옆에 내려앉고, 워크숍 기록과 팀 위키 안내서는 멀리 있다" width="100%">
+  </picture>
 </p>
 
 검색 서버를 켜면 «환불»이라고 물어도 «결제 취소»라고 적어 둔 노트를 후보로 올릴 수 있어요. 깊은 검색에서는 내 PC 색인의 순위와 서버의 순위를 합치고, 빠른 검색에서는 내 PC 결과 뒤에 서버가 찾은 노트를 덧붙여요. 그래서 한쪽이 놓친 노트를 다른 쪽이 메워 줄 수 있어요.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-merge-still.ko.webp">
+    <img src="docs/assets/readme/scene-merge.ko.svg" alt="깊은 검색에서 검색 서버를 켰을 때 두 순위를 합치는 예시. 내 PC 색인 순위의 노트 다섯 장과 검색 서버 순위의 노트 다섯 장 가운데 두 장이 겹쳐, 합친 순위 하나에 여덟 장이 놓이고 원문을 8장까지 읽는다" width="100%">
+  </picture>
+</p>
+
+이 그림은 검색 서버만 켰을 때의 순서 예시예요. 아래의 «읽고 다시 찾기»까지 설정하면 서버가 찾은 앞 5장을 먼저 놓아요.
+
 ### 읽고 다시 찾기: 깊은 검색에 더하는 기능
 
 <p align="center">
-  <img src="docs/assets/readme/fig-deep-loop.ko.webp" alt="워크숍 장소를 추천한 사람의 팀을 묻는 질문에서, 첫 노트를 읽고 민지라는 이름을 얻어 민지의 팀을 다시 찾아 디자인팀이라고 답하는 그림" width="560">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-again-still.ko.webp">
+    <img src="docs/assets/readme/scene-again.ko.svg" alt="워크숍 장소를 추천한 사람은 어느 팀인가요라는 질문의 예시. 1차 검색에서 워크숍 기록을 읽어 장소를 추천한 민지라는 단서를 얻고, 2차 검색에서 민지 팀을 찾아 디자인팀이라고 답한다. 설정을 마친 깊은 검색과 넓은 검색에서 돌아간다" width="100%">
+  </picture>
 </p>
 
 답이 노트 두 장에 나뉘어 있으면 한 번 검색해서는 끝까지 닿지 못해요. 이럴 때는 먼저 찾은 노트를 읽고, 거기서 얻은 단서로 새 검색어를 만들어 다시 찾아요.
@@ -329,13 +329,14 @@ KM을 안전하게 쓰시려면 아래 여섯 가지를 먼저 알고 시작하�
 
 - **강정석 대표님 ([schift.io](https://schift.io))**: 에이전트코리아 위키(akwiki)가 쓰는 검색 서비스 schift.io를 운영하시며, 강연과 대화에서 검색과 생성의 분리 · 원문과 가공 데이터의 구별 · 분류의 여백과 임베딩 경계 · 모델 출력 확률에 관한 깊은 통찰을 나누어 주셨습니다. (검색 서비스 [schift.io](https://schift.io)도 함께 살펴보시길 권합니다.)
 - **딴짓하는 류주임 ([@chrisryugj](https://github.com/chrisryugj) · [kordoc](https://github.com/chrisryugj/kordoc), MIT)**: 한국어 실무 문서(HWP·HWPX·PDF)를 마크다운으로 변환하는 오픈소스 변환기 kordoc을 공개해 주셨습니다.
+- **공냥이 ([@gongnyang](https://github.com/gongnyang) · [awesome-ai-infographics](https://github.com/gongnyang/awesome-ai-infographics), MIT)**: 강의와 문서에 쓸 수 있는 시각화 조각 모음을 공개해 주셨습니다. 이 README의 «낱말이 달라도 뜻으로 찾을 수 있어요»와 «두 순위를 합쳐 빈 곳을 메워요» 그림은 그 구도를 참고해 새로 그렸습니다.
 - **공개 글·커뮤니티 논의로 영감을 얻은 분들**:
   - **AlexAI** ([opencrab.sh](https://opencrab.sh)) — 공개 논의에서 근거 채택 기준·탐색 깊이·인과 엄격성 관점 참고
   - **Hue** (개발자) — 모듈 역할 분리·설계 원칙 의견 참고
   - **이동규님** (에이전트코리아) — 커뮤니티 운영과 공개 논의 자리 마련
   - **@bear_dba** (Threads) — 로컬 LLM 위키 10편 공개 글의 머리말·수명주기·링크 점수 기본값 0.50 참고(KM 2.0 별칭 보조 색인의 가중치 0.5는 이 값을 가져온 것이 아니라 따로 설계했습니다)
 
-> 위 내용은 참고한 서비스(schift.io) · 오픈소스 변환기(kordoc) · 공개 글 및 커뮤니티 논의에 대한 감사이며, KM 공동 설계는 아닙니다.
+> 위 내용은 참고한 서비스(schift.io) · 오픈소스 변환기(kordoc)와 시각화 모음(awesome-ai-infographics) · 공개 글 및 커뮤니티 논의에 대한 감사이며, KM 공동 설계는 아닙니다.
 
 ---
 

@@ -198,6 +198,8 @@ jobs:
   # The same commands on a Mac. Nothing is decided here: the list is read from the job above, and a failure only shows in this job's log.
   macos:
     name: macOS (log only)
+    # Skipped on a push to master: when no Mac runner is free, GitHub cancels this job and marks the commit red.
+    if: github.event_name != 'push'
     runs-on: macos-latest
     timeout-minutes: 90
     steps:

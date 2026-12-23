@@ -127,33 +127,12 @@ Once setup finishes, try these three steps right away.
 
 ## How It Works
 
-```mermaid
-flowchart LR
-  subgraph IN["Add"]
-    direction TB
-    A1["Web · YouTube · Threads"]
-    A2["PDF · HWP · Office"]
-    A3["A whole folder"]
-    A1 ~~~ A2 ~~~ A3
-  end
-  subgraph NOTE["Organize"]
-    direction TB
-    B1["Summarize and tag"]
-    B2["Check for duplicates,<br/>conflicts, and gaps"]
-    B3["Link related notes"]
-    B1 --> B2 --> B3
-  end
-  V[("Your Obsidian vault<br/>plain Markdown files")]
-  subgraph FIND["Find again"]
-    direction TB
-    C1["Local body index"]
-    C2["Links between notes"]
-    C3["Search server (optional)"]
-    C1 ~~~ C2 ~~~ C3
-  end
-  D["Answer + source notes"]
-  IN --> NOTE --> V --> FIND --> D
-```
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-flow-still.en.webp">
+    <img src="docs/assets/readme/scene-flow.en.svg" alt="Five layers from a source to an answer. Web pages, YouTube, Threads, PDF, HWP, Office files, or a whole folder go in. KM summarizes and tags them, checks for duplicates, conflicts, and gaps, and links related notes. The new note stays in your Obsidian vault as a plain Markdown file. KM finds it again through the PC index, note links, and the optional search server, and returns an answer with its source notes" width="100%">
+  </picture>
+</p>
 
 Every note stays on your computer as a Markdown file. If you remove KM, your notes stay as they are.
 
@@ -164,7 +143,10 @@ Every note stays on your computer as a Markdown file. If you remove KM, your not
 As a vault grows, a file name or a single keyword is no longer enough to find the note you want. KM does not rely on one search. It looks in several tiers, then reads the original notes before it answers.
 
 <p align="center">
-  <img src="docs/assets/readme/fig-search-overview.en.webp" alt="One question goes to past conversations (optional), the search server (optional), and the index on your PC. Past conversations are shown separately. The note rankings from the server and the PC index are merged, the original notes are read, and an answer with sources comes out." width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-tiers-still.en.webp">
+    <img src="docs/assets/readme/scene-tiers.en.svg" alt="One question, Can I still get a refund, splits into three tiers. Tier 0, past chats with Claude Code (optional), is shown separately. Tier 1, the search server (optional), compares by meaning and also matches keywords. Tier 2, the PC index (default), looks at map notes, words, links, and recent notes. Notes from tiers 1 and 2 are gathered, the originals are read, and an answer with sources comes out" width="100%">
+  </picture>
 </p>
 
 | Tier | Where it looks | What you need |
@@ -177,7 +159,10 @@ As a vault grows, a file name or a single keyword is no longer enough to find th
 ### Default · Index on your PC (Tier 2): Four ways to find a note, with no server
 
 <p align="center">
-  <img src="docs/assets/readme/fig-tier-local.en.webp" alt="The index on your PC finds notes in four ways: map notes, body text, links one step away, and recently edited notes." width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-four-still.en.webp">
+    <img src="docs/assets/readme/scene-four.en.svg" alt="Four ways the PC index finds notes: start from the topic in map notes, match words in the body text, follow links one step to linked notes, and check notes just edited, even before they are indexed" width="100%">
+  </picture>
 </p>
 
 KM does not stop at a keyword match. It checks the map notes for the topic, searches the body text, then follows the links in the notes it found one step further. It also checks notes you just edited that are not in the index yet.
@@ -185,15 +170,30 @@ KM does not stop at a keyword match. It checks the map notes for the topic, sear
 ### Optional · Search server (Tier 1): Finds the meaning, even when the words differ
 
 <p align="center">
-  <img src="docs/assets/readme/fig-tier-server.en.webp" alt="The question «Can I still get a refund?» connects by meaning to a note titled «Payment cancellation deadline», which is linked to another note." width="100%">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-meaning-still.en.webp">
+    <img src="docs/assets/readme/scene-meaning.en.svg" alt="A sky where notes sit closer when their meanings are closer. The question Can I still get a refund lands next to the note Payment cancellation deadline, although they share no words. Workshop notes and Team wiki guide are far away" width="100%">
+  </picture>
 </p>
 
 With the search server on, a question about a «refund» can bring up a note that says «payment cancellation». In deep search, KM merges the server's ranking with the one from your PC. In quick search, it adds the notes the server found after the results from your PC. Either way, one can fill in what the other missed.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-merge-still.en.webp">
+    <img src="docs/assets/readme/scene-merge.en.svg" alt="An example of merging two rankings in deep search with the search server on. Five notes from the PC index and five from the search server, two of them shared, form one merged ranking of eight notes. KM reads up to 8 notes" width="100%">
+  </picture>
+</p>
+
+This order is an example with only the search server on. Once "Read, then search again" below is set up, the server's top 5 notes come first.
+
 ### Read, then search again: An extra step for deep search
 
 <p align="center">
-  <img src="docs/assets/readme/fig-deep-loop.en.webp" alt="Asked which team the person who suggested the workshop venue is on, KM reads the first note, learns the name Minji, searches for Minji's team, and answers Design team." width="560">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/scene-again-still.en.webp">
+    <img src="docs/assets/readme/scene-again.en.svg" alt="An example with the question, Which team is the person who suggested the workshop venue on? Search 1 reads the workshop notes and finds the clue Minji. Search 2 looks for Minji's team and answers Design team. It runs in deep or wide search once set up" width="100%">
+  </picture>
 </p>
 
 When the answer is split across two notes, one search does not get you there. In that case KM reads the notes it found first, writes a new query from the clue inside, and searches again.
@@ -329,13 +329,14 @@ Thank you to everyone who shared ideas, tools, and feedback.
 
 - **Jeongseok Kang, CEO ([schift.io](https://schift.io))**: Operator of schift.io, the search service used by Agent Korea Wiki (akwiki). Through talks and conversations, he shared deep insights on separating retrieval from generation, distinguishing raw sources from processed data, leaving room in classification, embedding boundaries, and model output probabilities. (We also recommend checking out [schift.io](https://schift.io).)
 - **딴짓하는 류주임 ([@chrisryugj](https://github.com/chrisryugj) · [kordoc](https://github.com/chrisryugj/kordoc), MIT)**: Author of kordoc, the open-source converter that turns Korean workplace documents (HWP, HWPX, PDF) into Markdown.
+- **Gongnyang ([@gongnyang](https://github.com/gongnyang) · [awesome-ai-infographics](https://github.com/gongnyang/awesome-ai-infographics), MIT)**: For sharing a collection of visualization pieces. The pictures "Find by meaning when words differ" and "Two rankings fill each other's gaps" in this README are newly drawn, with layouts based on that collection.
 - **Public writings and community discussions that inspired parts of this work**:
   - **AlexAI** ([opencrab.sh](https://opencrab.sh)) — perspectives on evidence adoption criteria, exploration depth, and causal rigor from public discussions
   - **Hue** (Developer) — input on separating module responsibilities and design principles
   - **Donggyu Lee** (Agent Korea) — community stewardship and hosting open discussions
   - **@bear_dba** (Threads) — reference to frontmatter, lifecycle, and the 0.50 default link score in a 10-part public series on a local LLM wiki (the 0.5 weight in KM 2.0's alias auxiliary index was designed independently rather than copied from that value)
 
-> The above credits express thanks for a referenced service (schift.io), an open-source converter (kordoc), and public writings and community discussions; this is not a co-design of KM.
+> The above credits express thanks for a referenced service (schift.io), an open-source converter (kordoc), a visualization collection (awesome-ai-infographics), and public writings and community discussions; this is not a co-design of KM.
 
 ---
 
