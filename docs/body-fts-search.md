@@ -18,7 +18,7 @@
 ```bash
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
-if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py 를 찾지 못했습니다 — /km:km-update 로 1.8.18 이상을 받은 뒤 다시 치세요"; fi
+if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py 를 찾지 못했습니다 — 터미널에서 claude plugin marketplace update knowledge-manager 와 claude plugin update km@knowledge-manager 를 차례로 실행해 1.8.18 이상을 받은 뒤 다시 치세요"; fi
 ```
 
 저장소를 직접 클론했거나 `install-to-project.sh` 로 프로젝트에 설치했다면 환경에 맞는 한 줄을 칩니다.

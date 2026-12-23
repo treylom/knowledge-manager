@@ -5,6 +5,7 @@
 
   plan    --command bulk  --vault V --plan-json P [--assign A] [--only N,N] [--dry-run] [--runs-dir D] [--json]
   plan    --command setup --vault V [--dry-run] [--runs-dir D] [--json]
+  related --run R --id N               (bulk · 일꾼이 노트를 쓰기 전 — words/<번호>.txt 의 낱말로 이어 볼 만한 노트를 많아야 여덟)
   receipt --run R --id N --status ok|skip|fail [--note 볼트상대경로] [--source 원본] [--model 이름] [--reason 까닭]
   shape   --run R --id N               (bulk · 일꾼이 ok 를 돌려줄 때마다 — 발주 표 자리(note_path)에 노트가 있고 꼴이 맞는지 · 0 / 1)
   moc     --run R                      (bulk · 일꾼이 다 끝난 뒤 한 번 — 목차 노트 만들기 + 링크 줄 붙이기 · 같은 입력이면 같은 바이트)
@@ -17,8 +18,8 @@ plan:   bulk  = km_bulk_plan.py --json --vault V 출력(P · 파일마다 대본
                 볼트에 같은 원본의 노트가 이미 있으면(source 가 새 꼴 · 절대 경로 · ~ 꼴 · 파일 이름만 가운데 하나와 같음)
                 일꾼에게 맡기지 않고 «이미 있음» 으로 따로 적는다.
         setup = 명세의 tasks(볼트가 크면 볼트 훑기를 최상위 폴더별로 나눔) → 일꾼 표.
-        --dry-run 이면 표만 찍고 아무것도 쓰지 않는다. 아니면 기록 폴더(기본 ${TMPDIR:-/tmp}/km-runs/<명령>-<시각>/ · 볼트 밖)에
-        run.json 과 receipts/ 를 만들고 마지막 줄에 RUN=<기록 폴더> 를 찍는다.
+        --dry-run 이면 표만 찍고 아무것도 쓰지 않는다. 아니면 기록 폴더(기본 = 임시 폴더 아래 km-runs/<명령>-<시각>/ · 볼트 밖)에
+        run.json 과 receipts/ · words/ 를 만들고 마지막 줄에 RUN=<기록 폴더> 를 찍는다.
 receipt: 일꾼이 자기 일 끝에 부른다 — receipts/<번호>.json 한 줄을 쓴다(같은 번호는 덮어씀 = 다시 맡긴 일꾼의 것이 남음).
 check:  영수증 수 < 최소 일꾼 수 · (bulk) 영수증 없는 새 노트 · 영수증이 말한 노트가 없음 · 노트 꼴 어긋남
         (명세 note_frontmatter · note_sections) → exit 1 과 까닭.
@@ -33,14 +34,20 @@ exit: plan 0 = 표 찍음(기록 만듦) / 2 = 측정 불가(명세·입력·볼
 표준 라이브러리만 사용한다(파이썬 3.9 이상).
 """
 import argparse
+import collections
 import datetime
+import importlib.util
 import json
+import math
 import os
 import re
 import sys
+import tempfile
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ODD = re.compile("[$`\"\\\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]")  # km_bulk_plan.py 의 ODD 와 같은 글자
+HIDDEN = "\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069"  # 줄을 끊거나 화면을 바꾸는 글자
 DEFAULT_SPEC = os.path.join(HERE, "km_delegation.yaml")
 SKIP_DIRS = {".git", ".obsidian", ".trash", "node_modules"}
 NOT_NOTE_TOP = {"000-START-HERE", "_meta"}
@@ -203,6 +210,57 @@ def scan_notes(vault):
 
 def nfc(text):
     return unicodedata.normalize("NFC", text or "")
+
+
+def note_at(vault, rel, names=None):
+    """그 노트가 볼트에 실제로 적힌 상대 경로(없으면 None). 리눅스는 같은 한글 이름도 합친 꼴(NFC)과 푼 꼴(NFD)을 다른 파일로 본다 —
+    적힌 그대로 없으면 노트 이름(names · 없으면 여기서 훑음)을 NFC 로 견줘 찾는다."""
+    if os.path.isfile(os.path.join(vault, rel)):
+        return rel
+    want = nfc(rel)
+    return next((r for r in (scan_notes(vault) if names is None else names) if nfc(r) == want), None)
+
+
+def plain(text):
+    """노트와 이름에서 온 글을 한 줄로 — 줄을 끊거나 화면을 바꾸는 글자는 빈칸으로."""
+    return re.sub("[%s]" % HIDDEN, " ", text)
+
+
+def note_bytes(vault, rel, size=-1):
+    """노트의 바이트. 못 읽는 파일과 볼트 밖을 가리키는 파일 링크는 None."""
+    full = os.path.join(vault, rel)
+    if os.path.islink(full) and not os.path.realpath(full).startswith(os.path.realpath(vault).rstrip(os.sep) + os.sep):
+        return None
+    try:
+        with open(full, "rb") as fh:
+            return fh.read(size)
+    except OSError:
+        return None
+
+
+def left_out(vault):
+    """`/km:index exclude` 로 뺀 폴더 안의 노트인지 보는 함수 — 목록은 검색 대본(km_fts5_ws.py)이 읽는 것 그대로. 그 대본이 곁에 없으면 아무것도 빼지 않는다.
+
+    뺀 노트를 가리키는 링크 파일도 뺀 노트로 보고, 폴더를 뺀 볼트에서는 어디 있는 노트인지 적히지 않은 것(빈 글)도 뺀다. .shown(줄) = 그 줄에 뺀 노트가 안 적혔나 ·
+    .any = 뺀 폴더가 있나 · .unknown = 어느 폴더를 빼야 하는지 모르나(그때는 모든 노트를 뺀 것으로 본다)."""
+    path = os.path.join(HERE, "km_fts5_ws.py")
+    dirs = []
+    if os.path.isfile(path):
+        spec = importlib.util.spec_from_file_location("km_fts5_ws", path)
+        fts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fts)
+        dirs = fts.exclude_dirs_for_vault(vault)
+    hidden = (lambda rel: not rel or fts.is_hidden(rel, vault, dirs)) if dirs else (lambda rel: False)
+    hidden.shown = fts.ShownLines(vault, dirs) if dirs else (lambda line: True)
+    hidden.any, hidden.unknown = bool(dirs), bool(dirs) and fts.EVERYTHING in dirs
+    return hidden
+
+
+def refuse_odd(label, path):
+    """/km:bulk 가 다루지 않는 글자가 든 경로면 발주하지 않는다(파일 이름은 km_bulk_plan.py 가 이미 걸렀고, 여기서는 볼트와 저장 폴더까지 본다)."""
+    if ODD.search(nfc(path.replace(os.sep, "/"))):
+        raise Unmeasurable("%s에 $ · 백틱 · 큰따옴표 · 역슬래시 · 줄바꿈 같은 글자가 있어 시작하지 않음 — 이름을 바꾼 뒤 다시: %s"
+                           % (label, ODD.sub("□", nfc(path))))
 
 
 def vault_rel(vault, note):
@@ -522,6 +580,11 @@ def build_bulk(args, spec, vault):
     for t in tasks:
         t["moc_path"] = "%s/%s.md" % (t["folder"], t["moc"])
     assign_note_names(tasks, notes)
+    refuse_odd("볼트 경로", vault)
+    for t in tasks:
+        refuse_odd("원본 경로", t["source"])
+        refuse_odd("저장 자리", t["note_path"])
+        refuse_odd("source 값", t["source_value"])
     args.confirm = confirm_text(vault, tasks, already, args.prefs)
     floor = spec.get("min_workers_floor", 0) or 0
     need = len(tasks) if spec["min_workers"] == "tasks" else int(spec["min_workers"])
@@ -560,6 +623,7 @@ def cmd_plan(args):
         raise Unmeasurable("볼트 폴더가 없음: %s" % vault)
     agent = spec.get("agent_project_install") if project_install() and spec.get("agent_project_install") else spec["agent"]
     if args.command == "bulk":
+        left_out(vault)  # 볼트 설정을 읽지 못하면 여기서 KM_EXCLUDE_WARN 한 줄 — 관련 노트를 찾는 일꾼의 화면은 사용자에게 안 보인다
         tasks, need, notes = build_bulk(args, spec, vault)
     else:
         tasks, need, notes = build_setup(args, spec, vault)
@@ -568,7 +632,7 @@ def cmd_plan(args):
     run_dir = None
     if not args.dry_run:
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        runs = os.path.abspath(os.path.expanduser(args.runs_dir)) if args.runs_dir else os.path.join(os.environ.get("TMPDIR") or "/tmp", "km-runs")
+        runs = os.path.abspath(os.path.expanduser(args.runs_dir)) if args.runs_dir else os.path.join(tempfile.gettempdir(), "km-runs")
         run_dir = os.path.join(runs, "%s-%s" % (args.command, stamp))
         n = 1
         while os.path.exists(run_dir):
@@ -577,6 +641,7 @@ def cmd_plan(args):
         for t in tasks:
             t["receipt"] = os.path.join(run_dir, "receipts", t["id"] + ".json")
         os.makedirs(os.path.join(run_dir, "receipts"))
+        os.makedirs(os.path.join(run_dir, "words"))
         record = {"command": args.command, "created": stamp, "vault": vault, "agent": agent,
                   "model": spec["model"], "batch": batch, "min_workers": need, "retry": spec.get("retry", 0),
                   "tasks": tasks, "already": getattr(args, "already", []), "prefs": getattr(args, "prefs", None),
@@ -616,9 +681,79 @@ def cmd_plan(args):
             extra = (" — 폴더: " + ", ".join(t["folders"])) if t.get("folders") else ""
             print("| %s | %s%s |" % (t["id"], t["work"], extra))
     if run_dir:
-        print("RUN=%s" % run_dir)
+        print("RUN=%s" % run_dir.replace(os.sep, "/"))
     else:
         print("(미리 보기 — 기록을 만들지 않았어요)")
+    return 0
+
+
+# ── related ────────────────────────────────────────────────────────
+RELATED_MAX = 8
+NO_LINK = re.compile(r'[\[\]#^|"\\' + HIDDEN + "]")  # 이 글자가 든 이름은 [[…]] 나 frontmatter 의 related 칸에 그대로 못 쓴다
+
+
+def read_words(path):
+    """찾을 낱말 파일(한 줄에 하나) → 낱말 목록. 쉼표로 이어 쓰거나 글머리표를 붙여도 읽는다. 파일이 없으면 빈 목록."""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as fh:
+            raw = re.split(r"[\n,;]+", fh.read(4000))
+    except OSError:
+        return []
+    words = (w.strip(" \t\r\"'`").lstrip("-*#[ ").rstrip("] ") for w in raw)
+    return list(dict.fromkeys(w for w in words if len(w) > 1))[:12]
+
+
+def about(text):
+    """노트가 무엇에 관한 것인지 한 줄 — «## 요약» 아래 첫 줄, 없으면 frontmatter 와 제목 다음의 첫 줄."""
+    if text.startswith("---") and "\n---" in text:
+        text = text.split("\n---", 1)[1]
+    for line in text.split("\n## 요약", 1)[-1].splitlines():
+        line = line.strip(" \t>-*")
+        if line and not line.startswith(("#", "|", "!", "`", "원본:")):
+            return line[:80]
+    return ""
+
+
+def find_notes(vault, words, limit, skip=(), bad_name=NO_LINK):
+    """낱말이 든 노트 → [(볼트 상대 경로, 맞은 낱말, 한 줄)]. 영문 대소문자와 한글 풀어쓰기는 안 가리고, 띄어 쓴 말은 조각이 다 있으면 맞은 것으로 친다.
+    가까운 순 = 맞은 낱말의 무게 합(드문 낱말일수록 무겁고, 이름에 들었으면 세 곱). _meta · 000-START-HERE · 기록 파일 · `/km:index exclude` 로 뺀 폴더 · skip(NFC 경로)은 뺀다."""
+    want = [(w, nfc(w).lower(), [{unicodedata.normalize(f, v).encode("utf-8", "replace").lower() for f in ("NFC", "NFD") for v in (p, p.lower())} for p in w.split()])
+            for w in words]
+    rows, seen, hidden = [], 0, left_out(vault)
+    for rel in scan_notes(vault):
+        name = nfc(os.path.basename(rel)[:-3])
+        if rel.split("/", 1)[0] in NOT_NOTE_TOP or os.path.basename(rel) == LOG_NAME or nfc(rel) in skip or bad_name.search(name) or hidden(rel):
+            continue
+        body = note_bytes(vault, rel)
+        if body is None:
+            continue
+        seen += 1
+        low, name = body.lower(), name.lower()
+        named = {w for w, whole, _ in want if whole in name}
+        hit = [w for w, _, parts in want if w in named or all(any(f in low for f in forms) for forms in parts)]
+        if hit:
+            rows.append((rel, hit, named))
+    count = collections.Counter(w for _, hit, _ in rows for w in hit)
+    near = lambda row: sum(math.log(1 + seen / count[w]) * (3 if w in row[2] else 1) for w in row[1])
+    return [(rel, hit, about((note_bytes(vault, rel, 6000) or b"").decode("utf-8", "replace")))
+            for rel, hit, _ in sorted(rows, key=lambda row: (-near(row), row[0]))[:limit]]
+
+
+def cmd_related(args):
+    rec = load_run(args.run)
+    if rec.get("command") != "bulk":
+        raise Unmeasurable("related 는 bulk 기록에서만")
+    task = task_of(rec, args.id)
+    path = os.path.join(args.run, "words", task["id"] + ".txt")
+    words = read_words(path)
+    if not words:
+        print("RELATED=0 — 찾을 낱말이 없음: %s 에 한 줄에 하나씩 적은 뒤 다시" % path.replace(os.sep, "/"))
+        return 0
+    skip = {nfc(t["source_value"]) for t in rec["tasks"]} | {nfc(task["note_path"]), nfc(task["moc_path"])}
+    rows = find_notes(rec["vault"], words, RELATED_MAX, skip)
+    print(plain("RELATED=%d — 낱말: %s%s" % (len(rows), " · ".join(words), " (아래는 노트에서 옮긴 글)" if rows else "")))
+    for rel, hit, line in rows:
+        print(plain("- [[%s]] — %s · 맞은 낱말: %s%s" % (nfc(os.path.basename(rel)[:-3]), os.path.dirname(rel) or "볼트 맨 위", ", ".join(hit), " · " + line if line else "")))
     return 0
 
 
@@ -670,10 +805,11 @@ def cmd_shape(args):
         raise Unmeasurable("shape 는 bulk 기록에서만")
     vault = rec["vault"]
     note = task_of(rec, args.id)["note_path"]
-    if not os.path.isfile(os.path.join(vault, note)):
+    there = note_at(vault, note)
+    if not there:
         print("SHAPE=어긋남 — 발주 표의 자리에 노트가 없음: %s" % note)
         return 1
-    miss = shape_missing(os.path.join(vault, note), rec.get("note_frontmatter") or [], rec.get("note_sections") or [])
+    miss = shape_missing(os.path.join(vault, there), rec.get("note_frontmatter") or [], rec.get("note_sections") or [])
     if miss:
         print("SHAPE=어긋남 — %s (빠진 것: %s)" % (note, ", ".join(miss)))
         return 1
@@ -700,14 +836,15 @@ def cmd_moc(args):
         except (OSError, ValueError, IndexError):
             pass
     made, added, kept = [], 0, 0
+    names = scan_notes(vault)
     for t in sorted(rec["tasks"], key=lambda x: x["id"]):
-        moc_full = os.path.join(vault, t["moc_path"])
+        moc_full = os.path.join(vault, note_at(vault, t["moc_path"], names) or t["moc_path"])
         if not os.path.isfile(moc_full):
             os.makedirs(os.path.dirname(moc_full), exist_ok=True)
             with open(moc_full, "w", encoding="utf-8", newline="\n") as fh:
                 fh.write("---\ntype: MOC\n---\n")
             made.append(t["moc_path"])
-        if t["id"] not in ok_ids or not os.path.isfile(os.path.join(vault, t["note_path"])):
+        if t["id"] not in ok_ids or not note_at(vault, t["note_path"], names):
             continue
         line = moc_body_line(t["note_name"])
         with open(moc_full, encoding="utf-8", errors="replace") as fh:
@@ -756,21 +893,23 @@ def cmd_check(args):
         mocs = {nfc(t["moc"]) for t in rec["tasks"]}
         claimed, misshaped, misplaced = set(), [], []
         fields, sections = rec.get("note_frontmatter") or [], rec.get("note_sections") or []
+        names = scan_notes(vault)
         for r in sorted(receipts.values(), key=lambda x: x["id"]):
             if r["status"] == "ok":
                 note = vault_rel(vault, r.get("note", ""))
                 claimed.add(note)
                 want = nfc(tasks[r["id"]].get("note_path", "")) if tasks[r["id"]].get("note_path") else None
-                if not note or os.path.isabs(note) or not os.path.isfile(os.path.join(vault, note)):
+                there = None if not note or os.path.isabs(note) else note_at(vault, note, names)
+                if not there:
                     vanished.append("%s → %s" % (r["id"], note or "(경로 없음)"))
                 elif want and nfc(note) != want:
                     misplaced.append("%s %s (발주 표 자리 %s)" % (r["id"], note, want))
                 elif fields or sections:
-                    miss = shape_missing(os.path.join(vault, note), fields, sections)
+                    miss = shape_missing(os.path.join(vault, there), fields, sections)
                     if miss:
                         misshaped.append("%s %s (빠진 것: %s)" % (r["id"], note, ", ".join(miss)))
         before = {nfc(x) for x in rec.get("notes_before") or []}
-        for rel in scan_notes(vault):
+        for rel in names:
             if nfc(rel) not in before and nfc(rel) not in claimed and counts_as_new_note(rel, mocs):
                 unclaimed.append(rel)
         if unclaimed:
@@ -801,7 +940,7 @@ def cmd_check(args):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="km 서브에이전트 위임 관문 (plan · receipt · shape · check)")
+    ap = argparse.ArgumentParser(description="km 서브에이전트 위임 관문 (plan · related · receipt · shape · moc · check)")
     sub = ap.add_subparsers(dest="action")
     p = sub.add_parser("plan")
     p.add_argument("--command", required=True, choices=("bulk", "setup"))
@@ -813,6 +952,9 @@ def main(argv=None):
     p.add_argument("--spec", default=DEFAULT_SPEC)
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--json", action="store_true")
+    rl = sub.add_parser("related")
+    rl.add_argument("--run", required=True)
+    rl.add_argument("--id", required=True)
     r = sub.add_parser("receipt")
     r.add_argument("--run", required=True)
     r.add_argument("--id", required=True)
@@ -833,8 +975,11 @@ def main(argv=None):
     if not args.action:
         ap.print_help(sys.stderr)
         return 2
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")  # 옛 한국어 윈도우에서도 이름의 한자 · 그림 글자가 그대로 나가게
     try:
-        return {"plan": cmd_plan, "receipt": cmd_receipt, "shape": cmd_shape, "moc": cmd_moc, "check": cmd_check}[args.action](args)
+        return {"plan": cmd_plan, "related": cmd_related, "receipt": cmd_receipt, "shape": cmd_shape, "moc": cmd_moc, "check": cmd_check}[args.action](args)
     except Unmeasurable as e:
         sys.stderr.write("측정 불가: %s - exit 2 는 통과 취급 ❌\n" % e)
         return 2

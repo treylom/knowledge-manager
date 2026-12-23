@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """km_deep.py — 깊은 검색의 이음(기어 1 · 2): 로컬 순위 + 그래프 서버 순위 → (조건이 다 맞을 때만) S2 순차 최대 2라운드
-→ km_fusion.search_order 로 결합 순위 한 줄.
+→ km_fusion 으로 결합 순위 한 줄(보충 검색이 돌았거나 모델이 STOP = DEEP_RULE_MULTI · 작은 볼트 = DEEP_RULE_SMALL · QUICK = 덧붙임 · 그 밖 = search_order 1 대 1 · 2.0.3).
 
 조건이 하나라도 빠지면 덜 하는 쪽으로 내려간다: S2 건너뜀 → 1 대 1 결합만 → 로컬만.
 
@@ -19,7 +19,7 @@ transport 를 주입하지 않았을 때만 km_s2 가 스스로 불러 옴) · k
 S2 는 전부 참일 때만: 같은 볼트 · 첫 검색 응답에 snapshot_id 와 모든 행의 note_id · 동의(deep_permission) · 발췌가 글을 돌려줌.
 동의는 deep_permission() 한 곳에서만 읽고, 그 함수는 마법사의 km_tofugraph_wizard.consent_state(cfg) 하나만 부른다
 (길을 골랐고 · 4단계 «예» 기록이 있고 · 그 기록의 길과 고지문 지문이 지금 것과 같을 때만 참 — 길 이름만으로는 거짓).
-이 대본은 설정 키를 직접 읽거나 고지문 지문을 스스로 계산하지 않는다. 거짓이면 S2 0(모델 호출 0) · 1 대 1 결합까지만 ·
+이 대본은 설정 키를 직접 읽거나 고지문 지문을 스스로 계산하지 않는다. 거짓이면 S2 0(모델 호출 0) · 1 대 1 결합까지만(작은 볼트는 재순위 1번 뒤 DEEP_RULE_SMALL) ·
 KM_DEEP 줄 s2=skip(consent:<마법사 까닭>).
 
 발췌(approved_excerpt · 벤치 발신기 구성과 맞춤):
@@ -34,11 +34,11 @@ KM_DEEP 줄 s2=skip(consent:<마법사 까닭>).
 출력(표준출력 · 두 줄): DEEP_RANK_JSON=[…] · KM_DEEP fused=… s2=… calls=search:a,generate:n,rerank:m excerpt=n1,n2 dropped=d vmode=…
   s2 = ran(hops=N) | skip(<까닭>) | stopped(<까닭>) · 까닭 = REASONS 또는 consent:<마법사 까닭>.
   s2=skip(small-vault) = 첫 응답의 snapshot_note_count(그 스냅숏 세대에 서버가 등록한 노트 수) ≤ SMALL_VAULT_NOTES(50)
-  (작은 볼트 정책) → 보충 질의 0 · 첫 풀 재순위 1번 뒤 1 대 1. 그 값이 없거나 양의 정수가 아니면 모름 = S2 그대로.
+  (작은 볼트 정책) → 보충 질의 0 · 첫 풀 재순위 1번 뒤 DEEP_RULE_SMALL(2.0.3 = 로컬 먼저). 그 값이 없거나 양의 정수가 아니면 모름 = S2 그대로.
   --mode QUICK(단순 질문 · AUTO 가 QUICK 으로 고른 것 포함) = 서버 검색 한 번 · 로컬 순위 그대로 + 기어 2 에서만 나온 노트를 뒤에
   덧붙임(fused=append · 결합 비율 확정 전 기본) · s2=skip(quick) · 모델 호출 0
   (2.0.2 · 스위치 없는 /km:search 도 기어 1·2 를 같이 쓰게 — 동의는 그대로 따로: 동의 없으면 DEEP 이어도 S2 0).
-  S2 를 돈 뒤 경로↔ID 대응이 깨져 후보에서 빠졌던 첫 검색 노트는 S2 순위 뒤에 첫 검색 차례로 붙여 1 대 1 에 넣는다(이음에서 정함).
+  S2 를 돈 뒤 경로↔ID 대응이 깨져 후보에서 빠졌던 첫 검색 노트는 S2 순위 뒤에 첫 검색 차례로 붙여 결합에 넣는다(이음에서 정함).
 질문 글 · 발췌 · 노트 본문은 찍지 않는다.
 """
 import argparse
@@ -87,7 +87,7 @@ RERANK_SERVER_MAX_IDS = 100
 # 응답 행 수로 재면 큰 볼트의 좁은 질문도 작은 볼트로 오판하고, 로컬 기어 1 색인 수는 서버 세대와
 # 다를 수 있다(빼는 폴더·묵은 색인). 그 값이 없으면 모름 = 건너뛰지 않음.
 SMALL_VAULT_NOTES = FIRST_SEARCH_KEEP
-REASONS = ("quick", "small-vault", "no-api", "other-vault", "no-snapshot", "no-excerpt",
+REASONS = ("quick", "small-vault", "no-api", "other-vault", "exclude-unknown", "no-snapshot", "no-excerpt",
            "search-error", "rerank-invalid", "rerank-timeout", "rerank-tokenizer-mismatch", "rerank-tokenizer-unverified", "snapshot-changed",
            "generate-error")   # + consent:<마법사 consent_state 까닭>
 
@@ -168,9 +168,20 @@ class Vault:
     def __init__(self, root):
         stage = _load("km_cli_stage")
         self.L = stage.LocalVault(root, None, _load("km_search_guard"), None) if root and os.path.isdir(root) else None
+        # 뺀 폴더(/km:index exclude · 볼트 km-config.json search.excludeDirs ∪ 색인 목록) 안 노트는 로컬·서버 순위·발췌 어디에도 안 씀
+        self.fts, self.ex = None, []
+        try:
+            if self.L is not None:
+                self.fts = _load("km_fts5_ws")
+                self.ex = self.fts.exclude_dirs_for_vault(root)
+        except Exception:
+            self.ex = []
+
+    def excluded(self, rel):
+        return bool(self.ex) and self.fts.is_excluded(rel, self.ex)
 
     def exists(self, rel):
-        if self.L is None or self.L.guard is None:
+        if self.L is None or self.L.guard is None or self.excluded(rel):
             return False
         for cand in (rel, None):
             if cand is None:
@@ -187,7 +198,7 @@ class Vault:
         return False
 
     def read(self, rel):
-        return self.L.read(rel) if self.L is not None else None
+        return self.L.read(rel) if self.L is not None and not self.excluded(rel) else None
 
 
 def note_body(text):
@@ -261,19 +272,28 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
 
     local_rank = keep(local)
 
-    def result(graph, s2_state, append=False):
+    def result(graph, s2_state, append=False, rule=None):
         if append and vault_mode == "same" and local_rank and graph:
             # QUICK: 로컬 순위는 그대로 두고 기어 2 에서만 나온 노트를 뒤에 덧붙임(결합 비율 확정 전 기본)
             rank = list(local_rank) + [p for p in graph if p not in local_rank]
             return {"rank": rank, "fused": "append", "s2": s2_state, "calls": dict(calls), "dropped": st["dropped"],
                     "vmode": vault_mode or "empty", "excerpt": list(ex["sent"]), "graph": list(graph)}
-        rank = fusion.search_order(local_rank, graph, vault_mode=vault_mode)
-        fused = "yes" if (vault_mode == "same" and local_rank and graph) else "local-only"
+        both = vault_mode == "same" and local_rank and graph
+        graph_only = vault_mode == "same" and not local_rank and bool(graph)   # 2.0.3 E1: 로컬 0 + 서버 N = 서버 순위
+        if rule is None or rule == "rrf_1_1":
+            rank = fusion.search_order(local_rank, graph, vault_mode=vault_mode)
+            fused = "yes" if both else "graph-only" if graph_only else "local-only"
+        else:
+            # 보충 검색이 돌았거나 모델이 STOP 했거나 작은 볼트인 경우 · 규칙 이름이 그대로 KM_DEEP 줄의 fused= 에 남음
+            rank = fusion.rule_order(rule, local_rank, graph, vault_mode=vault_mode)
+            fused = rule if both else "graph-only" if graph_only else "local-only"
         return {"rank": rank, "fused": fused, "s2": s2_state, "calls": dict(calls), "dropped": st["dropped"],
                 "vmode": vault_mode or "empty", "excerpt": list(ex["sent"]), "graph": list(graph)}
 
     if vault_mode != "same":
         return result([], "skip(other-vault)")
+    if vault.ex and vault.fts.EVERYTHING in vault.ex:  # 어느 폴더를 빼야 하는지 모름 — 서버도 부르지 않는다
+        return result([], "skip(exclude-unknown)")
     if not api:
         return result([], "skip(no-api)")
     api = api.rstrip("/")
@@ -325,7 +345,7 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
         return result([], "skip(search-error)")
     graph, all_ids = learn(rows)
     if str(mode or "").upper() == "QUICK":
-        # 단순 질문(QUICK · AUTO 가 고른 것 포함) = 서버 검색 한 번 + 1 대 1 결합까지 · 보충 질의(모델 호출) 0
+        # 단순 질문(QUICK · AUTO 가 고른 것 포함) = 서버 검색 한 번 · 로컬 순위 뒤에 서버에서만 나온 노트를 덧붙임 · 보충 질의(모델 호출) 0
         return result(graph, "skip(quick)", append=True)
     snap = data.get("snapshot_id")
     kd = data.get("kure_disabled")
@@ -336,13 +356,7 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
     if not isinstance(snap, str) or not snap or not all_ids or not rows:
         return result(graph, "skip(no-snapshot)")
     st["snapshot"] = snap
-    allow, consent, s2flag, why = permission(config)
-    if not (allow is True and consent is True and s2flag is True):
-        why = why if isinstance(why, str) and re.fullmatch(r"[a-z_]{1,24}", why or "") else "unknown"
-        return result(graph, "skip(consent:%s)" % why)
     saved["first"] = mapped(graph)
-    excerpt = make_excerpt(vault, saved, same=True)
-    ex["sent"] = excerpt.turn["sent"]
 
     def search(q):
         if q == question and st["first"] is None:
@@ -382,7 +396,8 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
 
     n_notes = data.get("snapshot_note_count")
     if type(n_notes) is int and 0 < n_notes <= SMALL_VAULT_NOTES:
-        ex["sent"] = []  # 발췌는 만들었어도 보내지 않음(모델 호출 0)
+        # 2.0.3: 작은 볼트는 동의 검사 «앞» — 발췌를 만들지 않고 모델 호출 0 · 검색 서버로 재순위 요청 1번만
+        # (2.0.2 는 동의가 없으면 여기까지 오지 못해 1 대 1 에 머물렀다)
         first = list(saved["first"])
         if not first:
             return result(graph, "skip(small-vault)")
@@ -391,13 +406,25 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
         except Stop as e:
             return result(graph, "stopped(%s)" % e.reason)
         ranked = sorted(first, key=lambda p: -sc[p])
-        return result(ranked + [p for p in graph if p not in ranked], "skip(small-vault)")
+        return result(ranked + [p for p in graph if p not in ranked], "skip(small-vault)", rule=fusion.DEEP_RULE_SMALL)
+
+    allow, consent, s2flag, why = permission(config)
+    if not (allow is True and consent is True and s2flag is True):
+        why = why if isinstance(why, str) and re.fullmatch(r"[a-z_]{1,24}", why or "") else "unknown"
+        return result(graph, "skip(consent:%s)" % why)
+    excerpt = make_excerpt(vault, saved, same=True)
+    ex["sent"] = excerpt.turn["sent"]
 
     gen = {"failed": None}
 
     def counted_transport(mode, prompt):
         calls["generate"] += 1
-        got = transport(mode, prompt) if transport is not None else _load("km_llm_transport").call(mode, prompt)
+        try:
+            got = transport(mode, prompt) if transport is not None else _load("km_llm_transport").call(mode, prompt)
+        except Exception as e:
+            # 보내다 예외가 나도 «생성 실패»로 남긴다(전에는 km_s2 가 예외를 삼켜 ran(hops=0) 으로 보였음)
+            gen["failed"] = "exception:" + type(e).__name__
+            raise
         # 생성이 안 됐는데(한도·시간 초과·거절 …) «ran(hops=0)» 으로 적으면 «모델이 STOP» 과 같아 보인다
         if not isinstance(got, dict) or got.get("state") != "ok":
             gen["failed"] = str(got.get("detail") or got.get("state")) if isinstance(got, dict) else "invalid"
@@ -410,9 +437,9 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
         state = "stopped(%s)" % (e.reason if isinstance(e, Stop) else "search-error")
         good = getattr(e, "s2_last_good", None)
         if isinstance(good, dict) and good.get("actual_hops", 0) > 0:
-            # 앞 라운드는 끝까지 성공했다 — 그 순위를 지킨다(첫 검색으로 돌아가지 않음 · 이순신 재현 1797433545 ②)
+            # 앞 라운드는 끝까지 성공했다 — 그 순위를 지킨다(첫 검색으로 돌아가지 않음 · 재현 사례 ②)
             kept = list(good.get("ranked_ids") or [])
-            return result(kept + [p for p in graph if p not in kept], state)
+            return result(kept + [p for p in graph if p not in kept], state, rule=fusion.DEEP_RULE_MULTI)
         return result(graph, state)
     hops = out.get("actual_hops", 0)
     if hops == 0:
@@ -422,11 +449,20 @@ def deep(question, *, local, vault_path, vault_mode, api, config=None, http=None
             res = result(graph, "stopped(generate-error)")
             res["generate_detail"] = gen["failed"][:40]
             return res
-        return result(graph, "ran(hops=0)")
+        why = out.get("stop_reason")
+        if why == "model_stop" and calls["generate"] >= 1 and gen["failed"] is None:
+            # 2.0.3: 모델이 한 줄 STOP 으로 «보충 검색 그만»이라고 분명히 답한 경우만 — 서버 순위는 km 이 재순위를 따로
+            # 요청하지 않은 첫 검색 순서 그대로이고, 합치기만 보충 검색이 돈 경우와 같은 규칙(서버 앞 5 + 로컬 위 2)
+            res = result(graph, "ran(hops=0)", rule=fusion.DEEP_RULE_MULTI)
+        else:
+            # 꼴 틀림 · 이전 질의 반복 · 새 후보 0 등 = 모델이 멈추라고 한 것이 아님 → 2.0.2 와 같은 1 대 1
+            res = result(graph, "ran(hops=0)")
+        res["stop_reason"] = why if isinstance(why, str) else "unknown"
+        return res
     ranked = list(out["ranked_ids"])
     # 경로↔ID 대응이 깨져 S2 후보에서 빠졌던 첫 검색 노트는 재순위 점수가 없으니 S2 순위 «뒤»에 첫 검색 차례로 붙인다
-    # (1 대 1 에는 경로로 그대로 쓴다 — 이음에서 정한 자리)
-    return result(ranked + [p for p in graph if p not in ranked], "ran(hops=%d)" % hops)
+    # (결합에는 경로로 그대로 쓴다 — 이음에서 정한 자리)
+    return result(ranked + [p for p in graph if p not in ranked], "ran(hops=%d)" % hops, rule=fusion.DEEP_RULE_MULTI)
 
 
 def rank_from_json(text):
@@ -458,7 +494,7 @@ def format_lines(res):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="깊은 검색 이음 — 로컬 + 그래프 순위 → (S2) → 1 대 1 결합")
+    ap = argparse.ArgumentParser(description="깊은 검색 이음 — 로컬 + 그래프 순위 → (S2) → 결합(보충 검색이 돌았거나 모델이 STOP = 서버 앞 5장 + 로컬 위 2장 먼저 · 작은 볼트 = 로컬 먼저 · 빠른 검색(QUICK) = 로컬 뒤에 서버에서만 나온 노트를 덧붙임 · 그 밖 = 1 대 1)")
     ap.add_argument("--question", default="")
     ap.add_argument("--vault-path", default="")
     ap.add_argument("--vault-mode", default="")
@@ -467,13 +503,13 @@ def main(argv=None):
                     help="같은 순위의 LOCAL_RANK_B64 값(search.md 블록은 이것만 넘긴다 · 노트 이름이 셸 글자로 안 들어감)")
     ap.add_argument("--api", default="", help="그래프 검색 서버 주소(비면 서버 호출 0 · 로컬만)")
     ap.add_argument("--config", action="append", default=None, help="km-config.json(여러 번 · 앞에서부터 처음 읽힌 것)")
-    ap.add_argument("--mode", default="", help="search.md KM_MODE(QUICK|DEEP|WIDE) · QUICK = 1 대 1 결합만(S2 0)")
+    ap.add_argument("--mode", default="", help="search.md KM_MODE(QUICK|DEEP|WIDE) · QUICK = 로컬 순위 뒤에 서버에서만 나온 노트를 덧붙임(S2 0)")
     a = ap.parse_args(argv)
     local = rank_from_b64(a.local_rank_b64) if a.local_rank_b64 is not None else rank_from_json(a.local_rank_json)
     cfg = {}
     for p in a.config or []:
         try:
-            with open(p, encoding="utf-8") as f:
+            with open(p, encoding="utf-8-sig") as f:
                 got = json.load(f)
             if isinstance(got, dict):
                 cfg = got

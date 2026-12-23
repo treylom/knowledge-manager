@@ -214,3 +214,42 @@ class TestEvalSourceEdgeCases:
         r = run_lint(os.path.join(FIXTURES, "good_draft.md"), 1.0, 1.0, 1.0, eval_source="subagent:검토자-a")
         assert r["proof_class"] == "independent"
         assert r["breakdown"]["consistency"]["source"] == "subagent:검토자-a"
+
+
+class TestStdlibFrontmatterFallback:
+    """When PyYAML is absent (e.g., macOS/Windows `python3 -I`), stdlib fallback matches completeness scoring."""
+    def test_stdlib_fallback_matches_fixtures(self, monkeypatch):
+        import lib.lint as lint_mod
+        good_y = run_lint(os.path.join(FIXTURES, "good_draft.md"), 0.8, 0.8, 0.8)
+        bad_y = run_lint(os.path.join(FIXTURES, "bad_draft.md"), 0.8, 0.8, 0.8)
+        monkeypatch.setattr(lint_mod, "yaml", None)
+        assert run_lint(os.path.join(FIXTURES, "good_draft.md"), 0.8, 0.8, 0.8) == good_y
+        assert run_lint(os.path.join(FIXTURES, "bad_draft.md"), 0.8, 0.8, 0.8) == bad_y
+
+    def test_same_score_with_and_without_pyyaml(self, monkeypatch):
+        import lib.lint as lint_mod
+        rest = "\ndate: 2026-12-23\nsource: x\naliases: [z]"
+        blocks = {
+            "tags: [a, b]\nauthor: k" + rest: 1.0,
+            "tags:\n  - a\n  - b\nauthor: k" + rest: 1.0,
+            "tags:\n- a\n- b\nauthor: k" + rest: 1.0,
+            "tags: [\n  a,\n  b\n]\nauthor: k" + rest: 1.0,
+            "tags: [\"글 #12\", b]\nauthor: k" + rest: 1.0,
+            "tags: [\n  '글 #12', # end\n  b\n]\nauthor: \"k #1\" # end" + rest: 1.0,
+            "tags: [\n  a,\n  b ] # end\nauthor: k" + rest: 1.0,
+            "tags: [a]\nauthor:\n  name: k\n  roles:\n    - x" + rest: 1.0,
+            "tags: [a]\nauthor: |\n  long\n  text: here" + rest: 1.0,
+            "tags: [a] # end\nauthor: 'k # not a comment'" + rest: 1.0,
+            "tags: []\nauthor:\ndate: 2026-12-23\nsource: ''\naliases: null": 0.2,
+            "tags: [a\nauthor: k" + rest: 0.0,
+            "tags: [a": 0.0,
+            "title: a: b\ntags: [a]\nauthor: k" + rest: 0.0,
+            "title: 'a: b'\ntags: [a]\nauthor: http://x.y:80/z" + rest: 1.0,
+            "just text": 0.0,
+            "- a\n- b": 0.0,
+        }
+        def scores():
+            return [lint_mod._score_completeness(lint_mod._parse_frontmatter("---\n%s\n---\nbody" % b))[0] for b in blocks]
+        assert scores() == list(blocks.values())
+        monkeypatch.setattr(lint_mod, "yaml", None)
+        assert scores() == list(blocks.values())

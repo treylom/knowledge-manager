@@ -144,14 +144,14 @@ class DeepMock(unittest.TestCase):
         self.assertEqual(res["calls"], {"search": 3, "generate": 2, "rerank": 5})
         self.assertEqual(srv.requests, {"GET": 3, "POST": 5})  # 요청 수 == 함수 호출 수
         self.assertEqual(len(self.prompts), 2)
-        self.assertEqual(res["fused"], "yes")
-        self.assertEqual(res["rank"], FUSION.fuse(self.local, res["graph"]))
+        self.assertEqual(res["fused"], "top5g_top2l")  # 2.0.3: 보충 라운드가 돈 순위 = 서버 앞 5 + 그 5 에 없는 로컬 2
+        self.assertEqual(res["rank"], FUSION.rule_order("top5g_top2l", self.local, res["graph"], vault_mode="same"))
         self.assertEqual(set(res["graph"]), {self.path[k] for k in "ABCDEFGHIJKLMN"})
         for body in srv.posted:  # 서버에는 ID 만 — 경로·본문 0
             self.assertEqual(set(body), {"q", "snapshot_id", "ids"})
             self.assertTrue(all(i.startswith("id-") for i in body["ids"]))
         line = KD.format_lines(res)[1]
-        self.assertRegex(line, r"^KM_DEEP fused=yes s2=ran\(hops=2\) calls=search:3,generate:2,rerank:5 excerpt=5,10 dropped=0 vmode=same$")
+        self.assertRegex(line, r"^KM_DEEP fused=top5g_top2l s2=ran\(hops=2\) calls=search:3,generate:2,rerank:5 excerpt=5,10 dropped=0 vmode=same$")
 
     def test_mock_search_depth_100_keep_50_and_25(self):
         """요청 top_k = 100(벤치 검색 깊이) · 받은 행은 첫 검색 앞 50 · 보충 검색 앞 25 만 쓴다(요청 값과 자르는 값 따로)."""
@@ -276,7 +276,7 @@ class DeepMock(unittest.TestCase):
         self.agree()
         res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api=API, config=self.cfg(),
                       http=FakeServer(self.records), transport=self.transport, mode="DEEP")
-        self.assertEqual((res["s2"], res["fused"]), ("ran(hops=2)", "yes"))
+        self.assertEqual((res["s2"], res["fused"]), ("ran(hops=2)", "top5g_top2l"))
         self.assertEqual(res["calls"]["generate"], 2)
 
     def test_auto_3_no_consent_never_calls_model_in_any_mode(self):
@@ -304,14 +304,14 @@ class DeepMock(unittest.TestCase):
         self.agree()
         srv = FakeServer(self.records, note_count=16)  # 서버 스냅숏 세대 등록 16 노트 ≤ 50
         res = self.run_deep(srv)
-        self.assertEqual((res["s2"], res["fused"]), ("skip(small-vault)", "yes"))
+        self.assertEqual((res["s2"], res["fused"]), ("skip(small-vault)", "lfirst"))
         self.assertEqual(res["calls"], {"search": 1, "generate": 0, "rerank": 1})
         self.assertEqual(self.prompts, [])
         self.assertEqual(res["excerpt"], [])
         self.assertEqual(srv.posted[0]["q"], "질문")
         first = [self.path[k] for k in "ABCDEF"]
         self.assertEqual(sorted(res["graph"]), sorted(first))  # 같은 노트 · 재순위 차례
-        self.assertEqual(res["rank"], FUSION.fuse(self.local, res["graph"]))
+        self.assertEqual(res["rank"], FUSION.rule_order("lfirst", self.local, res["graph"], vault_mode="same"))  # 2.0.3: 작은 볼트 = 로컬 먼저
 
     def test_small_vault_rule_off_for_a_big_vault_with_a_narrow_first_answer(self):
         # 첫 응답이 6 행뿐이어도 볼트(로컬 색인)가 51 노트면 작은 볼트가 아님 → S2 그대로
@@ -377,11 +377,34 @@ class DeepMock(unittest.TestCase):
         self.assertEqual((res["calls"]["generate"], srv.requests["POST"]), (0, 0))
         self.assertIn("rerank-tokenizer-unverified", KD.REASONS)
 
-    def test_small_vault_without_consent_still_no_rerank(self):
-        srv = FakeServer(self.records, note_count=16)
-        res = self.run_deep(srv)
-        self.assertEqual(res["s2"], "skip(consent:no_record)")
-        self.assertEqual(srv.requests["POST"], 0)
+    def test_small_vault_without_consent_reranks_once_and_sends_nothing_to_the_model(self):
+        """2.0.3: 작은 볼트 갈래는 동의 검사 앞 — 검색 서버(사용자 서버)로 재순위 1번(질문 + 노트 번호)만 · 모델 0 · 발췌 0.
+        (2.0.2 는 이 경우 재순위 0 · 1 대 1 이었다 — 동의 없이 build·serve 만 한 사용자가 1 대 1 에 머묾)"""
+        def no_model(mode, prompt):
+            raise AssertionError("model transport must not be called")
+        for setup in ("no_record", "declined"):
+            if setup == "declined":
+                WIZ.set_consent(self.cfg_path, False)                  # 동의를 명시적으로 거절
+            srv = FakeServer(self.records, note_count=16)
+            res = KD.deep("질문", local=self.local, vault_path=self.vault, vault_mode="same", api=API, config=self.cfg(),
+                          http=srv, transport=no_model)
+            self.assertEqual((res["s2"], res["fused"]), ("skip(small-vault)", "lfirst"), setup)
+            self.assertEqual(res["calls"], {"search": 1, "generate": 0, "rerank": 1}, setup)
+            self.assertEqual(srv.requests, {"GET": 1, "POST": 1}, setup)
+            self.assertEqual(res["excerpt"], [], setup)                 # 발췌 보냄 0
+            for body in srv.posted:                                      # 서버에는 질문과 ID 만 — 경로·본문 0
+                self.assertNotIn("BODY-", body)
+                self.assertNotIn("폴더", body)
+
+    def test_big_vault_without_consent_still_no_rerank(self):
+        """음성 짝: 작은 볼트가 아니면 동의 없을 때 재순위 0 · 모델 0(2.0.2 그대로)."""
+        for setup in ("no_record", "declined"):
+            if setup == "declined":
+                WIZ.set_consent(self.cfg_path, False)
+            srv = FakeServer(self.records)
+            res = self.run_deep(srv)
+            self.assertTrue(res["s2"].startswith("skip(consent:"), (setup, res["s2"]))
+            self.assertEqual((srv.requests["POST"], res["calls"]["generate"], len(self.prompts)), (0, 0, 0), setup)
 
     def test_mock_no_snapshot(self):
         self.agree()
@@ -484,7 +507,7 @@ class DeepMock(unittest.TestCase):
         self.assertEqual(res["rank"], FUSION.fuse(self.local, [self.path[k] for k in SEARCH["질문"]]))
 
     def test_mock_rerank_failure_keeps_last_good_round(self):
-        """이순신 재현 1797433545 ②: 둘째 라운드 재순위가 서버 상한(여기선 ids 13)을 넘어 실패하면 첫 결과가 아니라
+        """재현 사례 ②: 둘째 라운드 재순위가 서버 상한(여기선 ids 13)을 넘어 실패하면 첫 결과가 아니라
         «직전에 성공한 라운드(1라운드)»의 순위를 지킨다 · 상태는 stopped(rerank-invalid) 그대로 · 다시 보내기 0."""
         def capped(limit):
             srv = FakeServer(self.records)

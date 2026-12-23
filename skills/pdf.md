@@ -11,7 +11,8 @@ license: Proprietary. LICENSE.txt has complete terms
 PDF 의 내용을 읽어야 하면(저장·요약·분석) **쪽수·크기·경로 언어와 상관없이** [kordoc](https://github.com/chrisryugj/kordoc) 으로 Markdown 으로 바꾼 뒤 그 md 를 `Read` 로 읽는다. 변환할지 사용자에게 묻지 않는다. kordoc 이 기본이고, 쪽수가 적은 작은 PDF 는 `Read` 로 바로 읽어도 된다.
 
 ```bash
-npx -y kordoc@latest "문서.pdf" -d <outdir>   # → <outdir>/문서.md (그림이 있으면 <outdir>/images/문서/)
+# 파일 이름은 명령에 적지 않는다 — PDF 의 절대 경로를 Write 로 <임시 폴더>/file.txt 에 한 줄로 적은 뒤 그대로
+cp -- "$(cat "<임시 폴더>/file.txt")" "<임시 폴더>/input.pdf" && npx -y kordoc@latest "<임시 폴더>/input.pdf" -d "<임시 폴더>/doc"   # → <임시 폴더>/doc/input.md (그림이 있으면 doc/images/input/)
 ```
 
 - 실패했을 때의 순서(확인된 판으로 한 번 더 → 그래도 안 되면 알리고 `Read`)는 `km-content-extraction.md` "PDF 파일 — kordoc 하나" 를 따른다.
@@ -27,12 +28,7 @@ This guide covers essential PDF processing operations using Python libraries and
 
 ### PDF → Markdown
 
-```bash
-npx -y kordoc@latest "document.pdf" -d ./output
-# 출력: ./output/document.md (그림이 있으면 ./output/images/document/)
-```
-
-PDF → Markdown 변환은 kordoc 하나로 한다(위 CRITICAL 절).
+PDF → Markdown 변환은 kordoc 하나로 한다(위 CRITICAL 절의 줄 그대로).
 
 ### Legacy: pypdf (for programmatic PDF manipulation)
 
@@ -424,7 +420,7 @@ def quick_paper_analysis(pdf_path):
 
 | Task | Best Tool | Command/Code |
 |------|-----------|--------------|
-| **PDF → Markdown (LLM용 · 한국어 PDF 포함)** | **kordoc** | `npx -y kordoc@latest "file.pdf" -d <outdir>` |
+| **PDF → Markdown (LLM용 · 한국어 PDF 포함)** | **kordoc** | 위 CRITICAL 절의 줄 |
 | Merge PDFs | pypdf | `writer.add_page(page)` |
 | Split PDFs | pypdf | One page per file |
 | Extract text | pdfplumber | `page.extract_text()` |

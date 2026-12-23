@@ -1,7 +1,10 @@
 """Lint score calculation — mechanical metrics + LLM-provided scores."""
 import os
 import re
-import yaml
+try:
+    import yaml
+except ImportError:  # stdlib-only Python (`python3 -I`) without PyYAML
+    yaml = None
 
 
 REQUIRED_FIELDS = ["tags", "author", "date", "source", "aliases"]
@@ -14,13 +17,71 @@ WEIGHTS = {
 }
 
 
+def _no_comment(text):
+    """Drop a trailing `# comment`, but not a # that sits inside quotes (`aliases: ["Issue #12"]`)."""
+    return re.sub(r"""^((?:"[^"]*"|'[^']*'|[^"'])*?)[ \t]+#.*$""", r"\1", text).strip()
+
+
+def _parse_frontmatter_stdlib(block):
+    """Minimal YAML frontmatter parser used only when PyYAML is not installed."""
+    out = {}
+    cur_key = None
+    unclosed = False  # a `[` list still waiting for its `]`
+    for raw in block.splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if unclosed:
+            if re.match(r"^[^\s\[\]{}\"',][^\[\]{}\"',]*:(\s|$)", raw):
+                return {}  # the next key starts before the list is closed: broken, as PyYAML says
+            unclosed = not _no_comment(stripped).endswith("]")
+            continue
+        if cur_key is not None and re.match(r"^[ \t]*-(?:[ \t]+|$)", raw):
+            item = re.sub(r"^[ \t]*-[ \t]*", "", raw).strip().strip("\"'")
+            if item:
+                out.setdefault(cur_key, []).append(item)
+            continue
+        if raw.startswith((" ", "\t")):
+            if cur_key is not None and not out[cur_key]:
+                out[cur_key] = [stripped]  # a nested mapping or folded text: the field is not empty
+            continue
+        if ":" not in raw:
+            return {}
+        key, val = raw.split(":", 1)
+        key = key.strip()
+        if not key:
+            return {}
+        val = _no_comment(val)
+        if not val:
+            out[key] = []
+            cur_key = key
+            continue
+        cur_key = None
+        if val[0] not in "\"'[{|>&!" and re.search(r":(\s|$)", val):
+            return {}  # `title: a: b` without quotes: broken, as PyYAML says
+        unclosed = val.startswith("[") and not val.endswith("]")
+        if val.startswith("[") and val.endswith("]"):
+            inner = val[1:-1].strip()
+            out[key] = [x.strip().strip("\"'") for x in inner.split(",") if x.strip().strip("\"'")] if inner else []
+        elif val.lower() in ("null", "~"):
+            out[key] = None
+        elif val.lower() in ("true", "false"):
+            out[key] = val.lower() == "true"
+        else:
+            out[key] = val.strip("\"'")
+    return {} if unclosed else out
+
+
 def _parse_frontmatter(content):
     """Extract YAML frontmatter from markdown content."""
     match = re.match(r"^---\s*\n(.*?)\n---", content, re.DOTALL)
     if not match:
         return {}
+    if yaml is None:
+        return _parse_frontmatter_stdlib(match.group(1))
     try:
-        return yaml.safe_load(match.group(1)) or {}
+        parsed = yaml.safe_load(match.group(1))
+        return parsed if isinstance(parsed, dict) else {}
     except yaml.YAMLError:
         return {}
 

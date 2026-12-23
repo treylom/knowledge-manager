@@ -166,6 +166,21 @@ def follow(mode, root, map_source, target_name, inventory_builder=None):
     return {**note, **evidence, "resolved_source_note": canonical}
 
 
+def inventory_without_excluded(root):
+    """inventory_vault + 색인에서 뺀 폴더(/km:index exclude · km_fts5_ws.exclude_dirs_for_vault) 안 노트를 뺀 목록."""
+    inv = inventory_vault(root)
+    try:
+        spec = importlib.util.spec_from_file_location("km_fts5_ws_wr", Path(__file__).with_name("km_fts5_ws.py"))
+        fts = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fts)
+        ex = fts.exclude_dirs_for_vault(root)
+        if ex:
+            inv = {**inv, "paths": [p for p in inv["paths"] if not fts.is_excluded(p, ex)], "excluded_dirs": ex}
+    except Exception:
+        pass
+    return inv
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("same", "other"), required=True)
@@ -173,7 +188,7 @@ def main():
     parser.add_argument("--map-source", required=True)
     parser.add_argument("--target-name", required=True)
     args = parser.parse_args()
-    result = follow(args.mode, args.root, args.map_source, args.target_name)
+    result = follow(args.mode, args.root, args.map_source, args.target_name, inventory_without_excluded)
     print(json.dumps(result, ensure_ascii=False))
     return 0 if result.get("status") == "verified" else 3
 

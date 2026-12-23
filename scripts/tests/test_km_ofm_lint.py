@@ -7,6 +7,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -216,6 +217,20 @@ class OfmLint(unittest.TestCase):
         self.assertEqual(run(os.path.join(self.vault, "nope-dir")).returncode, 2)
 
     # 여러 노트 + 전체 스캔
+    def test_notes_from_a_file(self):
+        """노트 이름을 명령에 적지 않고 파일로 — 쉼표가 든 이름도 한 줄이 한 노트."""
+        with open(os.path.join(self.vault, "쉼표, 든 이름.md"), "w", encoding="utf-8") as f:
+            f.write("# a\n> [!warnign]\n")
+        self.addCleanup(os.unlink, os.path.join(self.vault, "쉼표, 든 이름.md"))
+        with tempfile.TemporaryDirectory() as tmp:
+            names = os.path.join(tmp, "notes.txt")
+            for text, want in (("쉼표, 든 이름.md\n\nclean.md\n", (0, 2, 1)), ("no-such.md\n", (2,)), ("\n \n", (2,))):
+                with open(names, "w", encoding="utf-8") as f:
+                    f.write(text)
+                r = run(self.vault, "--notes-from", names)
+                self.assertEqual((r.returncode, *map(int, re.findall(r"(?:checked|warnings)=(\d+)", r.stdout))), want, r.stdout + r.stderr)
+            self.assertEqual(run(self.vault, "--notes-from", os.path.join(tmp, "없음.txt")).returncode, 2)
+
     def test_multi_and_full_scan(self):
         out = self.lint("clean.md,bad-block.md")
         self.assertEqual(out["checked"], 2)

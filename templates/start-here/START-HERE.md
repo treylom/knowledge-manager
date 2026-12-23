@@ -40,7 +40,7 @@ tags: [start-here, vault-meta]
 ## 5. 구조를 바꾸고 싶을 때
 
 - 폴더를 나누거나 합치고 싶다 → `/km:interview` (상담 후 설계 문서 `_meta/KM-DESIGN.md`)
-- 설계대로 한꺼번에 옮기고 싶다 → `/km:reform plan` (미리보기) → `/km:reform apply` (실행·되돌리기 가능)
+- 설계대로 한꺼번에 옮기고 싶다 → `/km:reform plan` (미리보기) → `/km:reform apply` (실행·되돌리기 가능 · 커밋하지 않은 것이 있으면 멈추고 알려 줌)
 
 ## 6. 세 문서의 관계
 

@@ -10,14 +10,16 @@
 STRUCT_HITS=0
 if [ -d "$STRUCT_DIR" ]; then
   # 키워드 = 줄 단위로 쪼개 순회(zsh 는 따옴표 없는 $QUERY_KEYWORDS 를 안 쪼개 3낱말이 한 덩어리 grep 이 되고, bash 는 * 를 파일명으로 펼친다 — 둘 다 피함)
-  STRUCT_HITS=$(printf '%s\n' "${QUERY_KEYWORDS:-}" | tr ' ' '\n' | awk 'NF' | while IFS= read -r kw; do grep -il -- "$kw" "$STRUCT_DIR"/*.md 2>/dev/null; done | wc -l | tr -d ' ')
+  STRUCT_HITS=$(printf '%s\n' "${QUERY_KEYWORDS:-}" | tr ' ' '\n' | awk 'NF' | while IFS= read -r kw; do find "$STRUCT_DIR" -maxdepth 1 -type f -name '*.md' -exec grep -il -- "$kw" {} + 2>/dev/null; done | wc -l | tr -d ' ')
 fi
 echo "구조 문서: 참조함(${STRUCT_DOCS}/3 · 히트 ${STRUCT_HITS})"
 # ROUTE_HUBS 각 MOC 의 outlink 를 후보에 추가(Phase 2.5-B 와 같은 grep)
 # ROUTE_HUBS = 줄바꿈 구분(Phase 0.4 값) 또는 stdout 에서 옮겨 적은 ` | ` 구분(`[a | b]` 대괄호째도) — 다 받는다(허브명 공백 보존 · zsh/bash 동일)
+KM_FTS_PY="${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY="./.claude/scripts/km_fts5_ws.py"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY="$(find "$HOME/.claude/plugins/cache" "$HOME/.codex/plugins" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY=""  # 색인에서 뺀 폴더 거르개(2.0.3)
+km_keep() { if [ -n "$KM_FTS_PY" ]; then python3 -I -B "$KM_FTS_PY" drop-excluded "$@" --vault "$VAULT_PATH"; else command grep -qis '"excludeDirs"' "$VAULT_PATH/km-config.json" || cat; fi; }
 printf '%s\n' "${ROUTE_HUBS:-}" | awk '{ if ($0 ~ /^\[.*\]$/) $0 = substr($0, 2, length($0) - 2); n = split($0, P, / [|] /); for (i = 1; i <= n; i++) { h = P[i]; gsub(/^[ \t]+|[ \t]+$/, "", h); if (h != "") print h } }' | while IFS= read -r hub; do
-  HUB_FILE="$(find "$VAULT_PATH" -name "$hub.md" -not -path '*/.*' | head -1)"
-  [ -n "$HUB_FILE" ] && grep -o '\[\[[^]|#]*' "$HUB_FILE" | sed 's/^\[\[//' | sort -u | head -15
+  HUB_FILE="$(find "$VAULT_PATH" -name "$hub.md" -not -path '*/.*' | km_keep | head -1)"
+  [ -n "$HUB_FILE" ] && grep -o '\[\[[^]|#]*' "$HUB_FILE" | sed 's/$/]]/' | km_keep --map | sed 's/^\[\[//; s/]]$//' | sort -u | head -15
 done
 ```
 - Obsidian CLI 는 **앱 내장 경로 우선**(mac `/Applications/Obsidian.app/Contents/MacOS/obsidian-cli`) + `vault=<볼트 이름>` 을 명시한다.

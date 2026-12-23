@@ -334,7 +334,7 @@ class DocsWiring(unittest.TestCase):
     def test_new_configs_default_auto(self):
         cfg = json.loads(self.read("km-config.example.json"))
         self.assertEqual(cfg["browser"]["provider"], "auto")
-        self.assertIn('provider: "auto"', self.read("commands/knowledge-manager-setup.md"))
+        self.assertIn('"browser": {"provider": "auto"}', self.read("scripts/km_config.py"))   # the setup's first values
 
 
 if __name__ == "__main__":

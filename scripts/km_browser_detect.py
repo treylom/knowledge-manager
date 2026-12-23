@@ -133,7 +133,7 @@ def provider_from_config(paths: list[str]) -> str | None:
         if not p or not os.path.isfile(p):
             continue
         try:
-            with open(p, encoding="utf-8") as f:
+            with open(p, encoding="utf-8-sig") as f:
                 v = (json.load(f).get("browser") or {}).get("provider")
         except (OSError, ValueError, AttributeError):
             continue

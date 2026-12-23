@@ -7,6 +7,8 @@ description: Extract content from Threads, Instagram with reply collection and d
 
 > Threads, Instagram 등 소셜 미디어 콘텐츠 추출 가이드
 
+> **뺀 폴더가 있는 볼트**: 뺀 폴더(`/km:index exclude`)가 있거나 어느 폴더를 뺐는지 모르는 볼트면 Obsidian MCP 로 노트를 찾지 않고 찾기 대본(`km_vault_find.py`)으로만 찾는다 — MCP 는 그 목록을 모른다. 대본을 먼저 치면 안다: 그런 볼트에서는 `뺀 폴더가 있는 볼트` 나 `KM_EXCLUDE_WARN=` 줄이 나온다(치는 법 = `commands/knowledge-manager.md` 0-2 · Codex 는 `km-workflow` 의 Step 2-2).
+
 ---
 
 ## 🛑 MANDATORY - Depth 선택 질문 필수!
@@ -94,8 +96,8 @@ function normalize_social_url(url) {
 `$km:km-browser-abstraction` 의 «Browser auto-detect» 블록을 한 번 돌려 `provider`·`bin` 을 얻는다.
 
 ```bash
-# provider=aside
-"<bin>" exec "Open [URL], scroll until no more replies load, and return the post and every reply verbatim, without summarizing. Include author, date, and image descriptions."
+# provider=aside — write the address to <KM_SAVE>/url.txt first, never into the command (km-browser-abstraction says how · <KM_SAVE> too)
+"<bin>" exec "Open $(cat "<KM_SAVE>/url.txt"), scroll until no more replies load, and return the post and every reply verbatim, without summarizing. Include author, date, and image descriptions."
 # provider=ego → the taskSpace("km read") block; for scrolling read `"<bin>" skill` first and use only the APIs it lists
 # provider=fallback → do not invent the post: tell the user a real browser is needed (Aside or ego lite) and offer to work from pasted text
 ```
@@ -103,7 +105,7 @@ function normalize_social_url(url) {
 ### Step 2: Depth에 따른 답글 수집
 
 - **depth=1 (직접 답글만)**: 메인 포스트 페이지의 답글만 파싱 — 추가 열기 없음.
-- **depth=2 (답글의 답글까지)**: 답글 URL 을 모아 같은 브라우저로 하나씩 차례로 연다(Aside·ego lite 는 동시에 여러 개를 돌리지 않는다).
+- **depth=2 (답글의 답글까지)**: 답글 URL 을 모아 `url-2.txt` · `url-3.txt` … 에 하나씩 적고, 위 줄에서 파일 번호만 바꿔 같은 브라우저로 하나씩 차례로 연다(Aside·ego lite 는 동시에 여러 개를 돌리지 않는다).
 
 ---
 
@@ -153,3 +155,5 @@ depth: {1 or 2}
 | 노트 저장 | `mcp_obsidian_create_note` |
 
 > **참고**: 싱글 언더스코어(`_`) 사용
+
+**있는 노트를 덮지 않는다**: 저장하기 전에 그 자리에 같은 이름의 노트가 있는지 본다(맥과 윈도우에서는 대소문자만 다른 이름도 같은 파일이다). 있으면 다른 이름으로 저장하고 그렇게 했다고 알린다. `mcp_obsidian_create_note` 는 확인하지 않고 덮을 수 있다.

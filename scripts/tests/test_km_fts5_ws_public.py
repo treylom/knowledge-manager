@@ -435,6 +435,25 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertIn("FTS_STATE=ok", rs.stdout)
         self.assertIn("[fts] Notes/Search/Hybrid-Retrieval-Guide.md", rs.stdout)
 
+        # 색인을 끈 로컬 디스크 검색(LocalVault → km_wikilink_resolver)도 프로젝트 설치만으로 동작한다
+        rs_local = subprocess.run(
+            [
+                sys.executable, "-I", "-B", local_stage,
+                "--vault-path", self.vault,
+                "--cli", "/nonexistent/obsidian-cli",
+                "--vault-mode", "same",
+                "--keywords", "RRF 스니펫",
+                "--query", "RRF 결합과 스니펫 절단",
+            ],
+            cwd=proj,
+            env={**self.env, "KM_BODY_FTS": "off"},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(rs_local.returncode, 0, rs_local.stderr)
+        self.assertIn("[cli] Notes/Search/Hybrid-Retrieval-Guide.md", rs_local.stdout)
+
 
     def test_g_lines_format_for_build_status_and_exclude_folders(self):
         # 기본(json)은 그대로: 뺀 폴더 열쇠가 없고 JSON 으로 읽힌다
@@ -483,6 +502,18 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertNotIn("{", rs.stdout)  # JSON 이 아니다
         rsj = self.run_py(FTS_SCRIPT, ["status", "--vault", self.vault])
         self.assertTrue(json.loads(rsj.stdout)["valid"])  # 기본 json 그대로
+
+        # --vault 없이 --db 로만 query 해도 색인에 적힌 exclude_dirs 가 적용된다(000-START-HERE 본문 발췌 가림 포함)
+        os.makedirs(os.path.join(self.vault, "000-START-HERE"), exist_ok=True)
+        with open(os.path.join(self.vault, "000-START-HERE", "MOC-Map.md"), "w", encoding="utf-8") as f:
+            f.write("# 지도\n## 비밀목차\nMAPSECRETWORD 90-정답 안내\n")
+        rb_map = self.run_py(FTS_SCRIPT, ["build", "--vault", self.vault, "--exclude", "90-정답"])
+        self.assertEqual(rb_map.returncode, 0, rb_map.stderr)
+        db_only = json.loads(rb_map.stdout)["db_path"]
+        rq_db = self.run_py(FTS_SCRIPT, ["query", "--db", db_only, "--q", "MAPSECRETWORD"])
+        self.assertEqual(rq_db.returncode, 0, rq_db.stderr)
+        map_hits = [h for h in json.loads(rq_db.stdout)["hits"] if h[0] == "000-START-HERE/MOC-Map.md"]
+        self.assertTrue(map_hits and map_hits[0][2] == "" and map_hits[0][3] == "", map_hits)
 
         # 색인이 없을 때 줄 글은 다음 할 일을 말한다
         rm = self.run_py(FTS_SCRIPT, ["status", "--db", os.path.join(self.base, "none.db"), "--format", "lines"])

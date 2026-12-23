@@ -8,12 +8,7 @@
 
 ## 설정 읽기
 
-작업 시작 전 `km-config.json` 에서 브라우저 설정을 본다(직접 읽지 않아도 아래 감지 대본이 `--config` 로 읽는다).
-
-```javascript
-config = Read("km-config.json")
-provider = config.browser.provider  // "auto"(기본) | "aside" | "ego"
-```
+브라우저 설정은 `km-config.json` 의 `browser.provider` 한 칸이다(`"auto"` 기본 · `"aside"` · `"ego"`). 그 파일을 열지 않는다(적어 둔 토큰이 화면에 나온다) — 아래 감지 대본이 `--config` 로 그 칸을 읽는다.
 
 예전 판에서 쓰던 다른 값이 적힌 설정은 고칠 필요 없다 — 감지 대본이 `auto` 와 같게 다룬다.
 
@@ -25,23 +20,25 @@ provider = config.browser.provider  // "auto"(기본) | "aside" | "ego"
 
 ```bash
 KM_BD="${CLAUDE_PLUGIN_ROOT}/scripts/km_browser_detect.py"
+[ -f "$KM_BD" ] || KM_BD="$PWD/.claude/scripts/km_browser_detect.py"   # install-to-project.sh 로 설치한 프로젝트
 [ -f "$KM_BD" ] || KM_BD="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name km_browser_detect.py 2>/dev/null | sort | tail -1)"
 if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "${VAULT_PATH:-.}/km-config.json"; else echo '{"provider":"fallback","reason":"detector missing"}'; fi
 ```
 - km-config.json 의 `browser.provider` 는 대본이 `--config` 로 직접 읽는다(없거나 `auto` 면 자동 순서). `aside`·`ego` 를 적어 둔 경우에도 그 도구가 없으면 자동 순서로 넘어간다. 예전 판에서 쓰던 다른 값은 `auto` 와 같다.
 - 이 문서를 Read 로 읽어 `${CLAUDE_PLUGIN_ROOT}` 가 글자 그대로 남아 있으면, 첫 줄의 그 자리를 «이 문서가 든 플러그인 폴더»(이 파일 경로에서 `commands/`·`skills/` 앞까지)로 바꿔 친다.
 - 출력 = JSON 한 줄. `provider` = `aside` | `ego` | `fallback` · `bin` = 실행 파일 절대 경로.
+- 열 주소는 아래 두 길 모두 `<KM_SAVE>/url.txt` 에서 읽는다 — 주소를 파일 쓰기 도구(Write)로 그 파일에 한 줄로 적고, 명령에는 적지 않는다(`<KM_SAVE>` = `commands/knowledge-manager.md` 0-2 의 블록이 찍은 폴더).
 - **`provider=aside`** → Aside 로 연다. 명령 이름 자리에 출력된 `bin` 절대 경로를 그대로 쓴다(사용자 PATH 에 그 폴더가 없어도 돈다).
   ```bash
-  "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
+  "<bin>" exec "$(cat "<KM_SAVE>/url.txt") 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
   ```
-  스크린샷·폼 입력·클릭도 같은 `exec` 지시문으로 한다(예: "…열고 전체 화면 캡처를 [경로]에 저장").
+  스크린샷·폼 입력·클릭도 같은 `exec` 지시문으로 한다(예: "…열고 전체 화면 캡처를 <KM_SAVE>/shot-1.png 에 저장").
 - **`provider=ego`** → ego lite 로 연다. 명령 이름 자리에 출력된 `bin` 절대 경로를 그대로 쓴다. ego lite 앱이 꺼져 있어도 이 명령이 앱 창을 띄운다(맥 실측 · 다른 OS 는 확인 전). ego lite 는 이 작업을 별도 작업 공간(Space)에서 하므로, 이 대화에서 처음 열 때 사용자에게 한 줄 알린다: «ego lite 창 오른쪽 위 숫자 버튼을 누르고 ‘km read’ 공간을 누르면 제가 읽는 화면을 볼 수 있어요.»(맥 실측)
   ```bash
-  "<bin>" nodejs -e '
+  "<bin>" nodejs -e "const url = $(python3 -I -c 'import json,sys; print(json.dumps(open(sys.argv[1], encoding="utf-8").read().strip()))' "<KM_SAVE>/url.txt");"'
   const task = await taskSpace("km read");
   const page = task.page("p1");
-  await page.goto("[URL]");
+  await page.goto(url);
   console.log(await page.evaluate(() => document.title + "\n\n" + document.body.innerText));
   '
   ```
@@ -79,7 +76,7 @@ if [ -f "$KM_BD" ]; then python3 "$KM_BD" --config "./km-config.json" --config "
 function scrape_url(url) {
   d = run_browser_detect()          // 위 블록 — JSON 한 줄
   switch (d.provider) {
-    case "aside":    return Bash(`"${d.bin}" exec "${url} 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."`)
+    case "aside":    return aside_read(d.bin)            // 위 블록의 aside 줄 — url 은 url.txt 에 적어 둔 것
     case "ego":      return ego_read(d.bin, url)        // taskSpace("km read") 블록
     case "fallback": return computer_use_enabled() && page_is_on_screen(url)
                        ? read_from_screen()             // 보기 전용
@@ -154,7 +151,7 @@ ego lite 실패(이유 기록) → 내장 computer-use(켜져 있고 페이지�
 URL: https://example.com/article
 감지: provider=aside
 
-→ "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. …"
+→ "<bin>" exec "$(cat "<KM_SAVE>/url.txt") 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. …"
 → 콘텐츠 반환
 ```
 
@@ -165,7 +162,7 @@ URL: https://threads.net/@user/post/123
 감지: provider=ego
 
 → 사용자에게 «‘km read’ 공간» 한 줄 안내
-→ "<bin>" nodejs -e '… taskSpace("km read") … page.goto("[URL]") …'
+→ 위 블록의 ego 예시 그대로(주소는 url.txt 에서 읽는다)
 → 콘텐츠 반환
 ```
 

@@ -37,7 +37,7 @@
     로컬로 정상 검색한다(구조 문서·VS·추천 태그·FTS5·CLI·1단 확장 전부 · 서버가 준 --tier1-top 이름은 다른 볼트 것이라 1단 확장에 안 씀).
     VAULT_PATH 가 비었거나 폴더가 없을 때만 예전처럼 STRUCT_STATE=skip(other) 1줄 + KM_STAGES 1줄(로컬 읽기·CLI 0).
     끝 줄 = «이 볼트 로컬 검색(<로컬 티어>) · 연결된 서버는 다른 볼트 색인이라 숨김»(--show-other 1 이면 서버 결과도 보인다는 표기)
-    · --graphrag-state disabled(config) = «검색 서버 꺼짐(설정)».
+    · --graphrag-state disabled(config) = «검색 서버 꺼짐(설정)» · disabled(exclude) = «검색 서버에 묻지 않음(뺀 폴더를 알 수 없음)».
   · 출력 ≤ 80줄 · stderr 잡음 0 · 무슨 일이 나도 마지막 줄 = KM_STAGES · 끝 코드 0.
 
 KM_STAGES 칸(순서 고정): vault struct hubs vs tagrec cli ext prop bl ln tag type calls timeouts
@@ -211,15 +211,25 @@ def js(s):
         return None
 
 
+_EXCL = ([], None, "")  # (색인에서 뺀 폴더, km_fts5_ws, 볼트) — main 이 넣는다 · Obsidian CLI 가 준 경로 목록에서도 뺀다
+_SHOWN = None  # 지도 · 구조 문서의 한 줄을 보여도 되나(km_fts5_ws.ShownLines) — main 이 넣는다 · 뺀 폴더가 없으면 None
+
+
+def kept(p):
+    """뺀 폴더(/km:index exclude) 밖의 경로인가 — 목록이 비었으면 언제나 True."""
+    ex, mod, vault = _EXCL
+    return not (ex and mod is not None and mod.is_hidden(str(p), vault, ex))
+
+
 def paths_of(raw):
-    """CLI JSON 목록 → 경로 목록(TAG-Map 자체는 뺌) · 목록이 아니면 None."""
+    """CLI JSON 목록 → 경로 목록(TAG-Map 자체·뺀 폴더 안 노트는 뺌) · 목록이 아니면 None."""
     r = js(raw)
     if not isinstance(r, list):
         return None
     out = []
     for x in r:
         p = x if isinstance(x, str) else (str(x.get("file") or x.get("path") or "") if isinstance(x, dict) else "")
-        if p and not p.endswith(TAG_MAP_NAME) and p not in out:
+        if p and not p.endswith(TAG_MAP_NAME) and p not in out and kept(p):
             out.append(p)
     return out
 
@@ -293,6 +303,7 @@ class LocalVault:
         self._scan = None
         self.partial = ""
         self.index_db = None   # 로컬 본문 색인 자리(검사 통과한 것만 · main 이 넣음)
+        self.excludes = []     # 색인에서 뺀 폴더(/km:index exclude · main 이 넣음) — 노트 목록에서 빼서 모든 로컬 단계가 안 봄
         self._idx = None       # 색인에 적힌 노트별 값(한 번만 읽음) · 표 없음 = {}
         self._stat = {}        # 노트 → lstat 기록(한 실행에서 한 번)
         self._names = None     # 파일 이름 → 그 이름의 노트들(resolve 용 · 한 번만 지음 · False = 예전처럼 목록 전체를 넘김)
@@ -314,6 +325,9 @@ class LocalVault:
                 inv = self.resolver.inventory_vault(self.root)
                 got, self.complete = inv.get("paths") or [], bool(inv.get("complete"))
             self._paths = [nfc(p) for p in got if not any(s.startswith(".") for s in p.split("/"))]
+            if self.excludes and self.fts is not None:
+                # 2.0.3: 뺀 폴더는 색인 밖 길(최근 변경 보충 · 디스크 글자 검색 · 역링크·링크·태그·속성 · 이름 풀기)에서도 뺀다
+                self._paths = [p for p in self._paths if not self.fts.is_excluded(p, self.excludes)]
         return self._paths
 
     def read(self, rel):
@@ -661,7 +675,7 @@ def stage_struct(o, a, st, guard):
     res = None
     if guard is not None and sd:
         try:
-            res = guard.map_routes(os.path.join(sd, "MOC-Map.md"), kw)
+            res = guard.map_routes(os.path.join(sd, "MOC-Map.md"), kw, shown=_SHOWN)
         except Exception:
             res = None
     amb = 0
@@ -685,7 +699,7 @@ def stage_struct(o, a, st, guard):
 
 
 def stage_vs(o, a, st):
-    """③ VAULT-STRUCTURE 폴더 역할 줄 ≤8 — 그 파일 1개만 읽는다."""
+    """③ VAULT-STRUCTURE 폴더 역할 줄 ≤8 — 그 파일 1개만 읽는다(뺀 폴더가 적힌 줄은 안 냄)."""
     f = os.path.join(a["vault_path"], "000-START-HERE", "VAULT-STRUCTURE.md") if a["vault_path"] else ""
     if not (f and os.path.isfile(f)):
         st["vs_state"] = "absent"
@@ -706,7 +720,7 @@ def stage_vs(o, a, st):
             continue
         if not re.search(r"[\w.가-힣-]/|\b\d{3}-|[├└]──", s):
             continue
-        if kw and any(k in s.casefold() for k in kw):
+        if kw and any(k in s.casefold() for k in kw) and (_SHOWN is None or _SHOWN(l)):
             out.append("[vs] " + s[:200])
         if len(out) >= 8:
             break
@@ -749,14 +763,22 @@ def stage_tagrec(o, a, R, st, pick_run, local=False, L=None):
     elif not local and not R.cli_ok:
         state = "skipped(no-cli)"
     plan = None
-    if not state:
+    def suggest(top):
         try:
             r = subprocess.run([sys.executable, "-I", "-B", tm_py, "suggest", "--map", tag_map, "--keywords", a["keywords"],
-                                "--query", a["query"], "--top", "3", "--pick", a["tag_pick"]],
+                                "--query", a["query"], "--top", top, "--pick", a["tag_pick"], "--unfiltered"],
                                stdin=subprocess.DEVNULL, capture_output=True, timeout=30)
-            plan = js(r.stdout.decode("utf-8", "replace"))
+            return js(r.stdout.decode("utf-8", "replace"))
         except Exception:
-            plan = None
+            return None
+    if not state:
+        plan = suggest("3")
+        if isinstance(plan, dict) and local and _EXCL[0]:  # 뺀 폴더의 노트에만 달린 태그는 이름도 내지 않고, 빈 자리는 다음 태그로 채운다
+            live = [x.casefold() for x in L.tag_counts()]
+            used = lambda t: any((x + "/").startswith(nfc(str(t)).lstrip("#").casefold() + "/") for x in live)
+            if not all(used(t.get("tag")) for t in plan.get("tags") or []):
+                plan["tags"] = [t for t in (suggest("50") or {}).get("tags") or [] if used(t.get("tag"))][:3]
+            plan["menu"] = {c: [t for t in ts if used(t)] for c, ts in (plan.get("menu") or {}).items()}
         if not isinstance(plan, dict):
             state = "absent"
             o("TAG-Map 을 읽지 못함 — 검색 밖에서 km_tag_map.py build 로 다시 만든다")
@@ -855,7 +877,7 @@ def stage_fts(o, a, st, fts_mod):
         return
     snip_raw = (a.get("body_fts_snippet") or os.environ.get("KM_BODY_FTS_SNIPPET", "off")).strip().lower()
     show_snip = snip_raw in ("on", "1", "true", "yes")
-    hits = fts_mod.search_ws_uni(db_path, q, top_k=10, snippet_max_bytes=160)
+    hits = fts_mod.search_ws_uni(db_path, q, top_k=10, snippet_max_bytes=160, excludes=_EXCL[0])  # 색인을 지은 «뒤»에 뺀 폴더도 뺌
     paths = [h[0] for h in hits]
     state = "ok" if hits else "empty"
     st["fts"], st["fts_n"], st["fts_paths"] = state, len(hits), paths
@@ -1141,6 +1163,8 @@ def stage_ext(o, a, R, st, cq, local=False, L=None):
         kw = [k.casefold() for k in (a["keywords"] or a["query"]).split() if len(k) >= 2]
         hit = [p for p in ps if any(k in note_name(p).casefold() for k in kw)]
         notes, src = [note_name(p) for p in (hit + [p for p in ps if p not in hit])[:2]], "cli"
+    if not local and _SHOWN is not None:  # CLI 는 이름으로 노트를 고르고 뺀 폴더를 모른다
+        notes = [n for n in notes if not _SHOWN.hides(n)]
     if not notes:
         src = "none"
     c = {"prop": 0, "bl": 0, "ln": 0, "tag": 0, "type": 0}
@@ -1180,13 +1204,14 @@ def stage_ext(o, a, R, st, cq, local=False, L=None):
             if rc is not None:
                 b = js(braw)
                 bl = [(x.get("file") or "") if isinstance(x, dict) else str(x) for x in b] if isinstance(b, list) else []
+                bl = [x for x in bl if kept(x)]
                 c["bl"] += len(bl)
                 o("[bl] %s — 역링크 %d건%s" % (n, len(bl), "" if isinstance(b, list) else " (CLI 목록 아님)"))
                 for x in bl[:3]:
                     o("[bl] " + x)
             rc, lraw = R.run("ext", "links", "file=" + n)
             if rc is not None:
-                ln = [l.strip() for l in lraw.splitlines() if l.strip().endswith(".md")]
+                ln = [l.strip() for l in lraw.splitlines() if l.strip().endswith(".md") and kept(l.strip())]
                 c["ln"] += len(ln)
                 for x in ln[:3]:
                     o("[ln] " + x)
@@ -1269,6 +1294,27 @@ def main(argv):
         if local and a["vault_path"] and os.path.isdir(a["vault_path"]):
             L = LocalVault(a["vault_path"], load_module("km_wikilink_resolver"), load_module("km_search_guard"),
                            load_module("km_fts5_ws"))
+        fts_m = load_module("km_fts5_ws")
+        excl, why = [], ""
+        if fts_m is not None and a["vault_path"]:
+            excl, why = fts_m.exclude_state(a["vault_path"], fts_db_path(a, fts_m))
+            excl = [fts_m.EVERYTHING] if why else excl
+        global _EXCL, _SHOWN
+        _EXCL = (excl, fts_m, a["vault_path"])
+        _SHOWN = fts_m.ShownLines(a["vault_path"], excl) if excl else None
+        if L is not None:
+            L.excludes = excl
+        if excl:
+            if why:
+                o("EXCLUDE_DIRS=알 수 없음 — 어느 폴더를 빼야 하는지 몰라 이번에는 이 볼트의 노트를 보여 주지 않습니다. 고치면 다시 됩니다: %s" % why)
+                L, a["ext_notes"] = None, ""
+            else:
+                o("EXCLUDE_DIRS=%s (색인에서 뺀 폴더 — 최근 변경 보충·글자 검색·1단 확장에서도 뺌)" % " · ".join(d + "/" for d in excl))
+            t1 = [x.strip() for x in a["tier1_paths"].split("|") if x.strip()]
+            gone = {note_name(x) for x in t1 if not kept(x)} - {note_name(x) for x in t1 if kept(x)}  # tier1_top 은 이름뿐이라 경로로 짝지어 뺀다
+            for key in ("tier1_top", "tier1_paths"):
+                if a.get(key):
+                    a[key] = "|".join(x for x in a[key].split("|") if kept(x.strip()) and x.strip() not in gone)
         cq = load_module("km_cli_query")
         def guard(name, fn, *fa):
             """한 단계가 예외로 죽어도 다음 단계·표지는 이어진다(그 단계 표지는 error 로)."""
@@ -1351,6 +1397,8 @@ def main(argv):
             tier = "GraphRAG 서버"
         elif a["graphrag_state"] == "disabled(config)":
             tier = "%s · 검색 서버 꺼짐(설정)" % local_tier
+        elif a["graphrag_state"] == "disabled(exclude)":
+            tier = "%s · 검색 서버에 묻지 않음(뺀 폴더를 알 수 없음)" % local_tier
         else:
             tier = local_tier
         fts_part = " + 본문 색인(%d건)" % st.get("fts_n", 0) if st.get("fts") == "ok" else ""

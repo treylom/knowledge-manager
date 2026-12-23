@@ -35,6 +35,19 @@ Phase 6: Verify and Report
 
 **Antigravity/Gemini CLI에서 반드시 실행:**
 
+### STEP 0: 받은 글은 명령에 적지 않는다 - 필수!
+
+주소 · 파일 이름 · 제목 · 찾을 낱말 · 노트 이름처럼 사용자 · 웹 페이지 · 받은 파일 · 다른 노트에서 온 글은 셸 명령에 넣지 않는다(따옴표로 감싸거나 `echo` · `cat <<` 로 파일을 만드는 것도 명령에 넣는 것이다). 파일 쓰기 도구(Codex `apply_patch` · Antigravity `write_to_file`)로 아래 폴더의 파일에 적고, 명령은 그 파일을 읽는다. 처음에 한 번 친다:
+
+```bash
+KM_DIR="$(dirname "$(find "$HOME/.claude/plugins/cache" "$HOME/.codex/plugins" -name km_vault_find.py -path '*km*' 2>/dev/null | sort -V | tail -1)")"
+echo "KM_DIR=$KM_DIR"; echo "KM_SAVE=$(mktemp -d "${TMPDIR:-/tmp}/km-save.XXXXXX")"
+```
+
+찍힌 두 값을 아래 명령들의 `<KM_DIR>` · `<KM_SAVE>` 자리에 글자 그대로 넣는다. `KM_DIR=.` 이면 대본을 못 찾은 것이다 — 이 파일이 든 플러그인 폴더(이 파일 경로에서 `.agent/` 앞까지)의 `scripts` 를 쓴다. `url.txt` = 받은 주소 · `file.txt` = 받은 파일의 절대 경로 · `word.txt` = 찾을 낱말(한 줄에 하나) · `made.txt` = 만든 노트의 절대 경로(한 줄에 하나).
+
+받은 문서는 `file.txt` 에 절대 경로를 적은 뒤 이름을 바꾼 사본으로 연다: `cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.pdf"`(확장자는 그 종류의 것 — pdf · docx · xlsx · hwp · hwpx · 여럿이면 `input-2.pdf`). 노트의 `source` 에는 원래 파일 이름을 적는다.
+
 ### STEP 1: 사용자 선호도 확인 (Phase 1.5) - 필수!
 
 콘텐츠 처리 전 **반드시** 아래 질문을 사용자에게 물어야 합니다:
@@ -69,7 +82,7 @@ Phase 6: Verify and Report
 우선순위: **사용자가 이번 요청에서 명시한 대상 폴더 > host가 제공한 primary project/workspace root > project-scoped 요청이 아닐 때만 `km-config.json` backend**. 사용자가 명시적으로 다른 연결 폴더나 Notion을 선택한 경우는 그 지시를 따른다.
 
 1. **루트 확정**: `target_root = realpath(host_project_root)`로 canonicalize한다. host가 primary root와 shell cwd를 구분하면 cwd를 프로젝트 루트로 추정하지 않는다. project-scoped 요청인데 root를 확인할 수 없으면 저장을 중단하고 대상 폴더를 요청한다.
-2. **구조 선독 (MUST-read)**: `${target_root}/VAULT-STRUCTURE.md`가 있으면 **경로를 정하기 전에 반드시 read**하고 그 구조(예: 직군/사업/연도/문서종류)에 맞는 폴더를 결정한다. 있으면 `${target_root}/MOC-Map.md`도 read하여 기존 허브·관련 문서 연결에 사용한다. 사용자가 경로를 지정했으면 그 지시가 우선이다. read 실패·부재 시 새 최상위 폴더를 추정 생성하지 말고, 명시 경로가 없으면 target root에 저장하고 그 fallback을 보고한다.
+2. **구조 선독 (MUST-read)**: `${target_root}/VAULT-STRUCTURE.md`가 있으면 **경로를 정하기 전에 반드시 read**하고 그 구조(예: 직군/사업/연도/문서종류)에 맞는 폴더를 결정한다. 있으면 `${target_root}/MOC-Map.md`도 기존 허브·관련 문서 연결에 사용한다 — 이 파일은 read 대신 `python3 -I -B "<KM_DIR>/km_fts5_ws.py" drop-excluded --map --vault "<target_root>" < "<target_root>/MOC-Map.md"`(`000-START-HERE/` 안에 있으면 그 자리)로 본다(전에 만든 지도에는 그 뒤에 색인에서 뺀 폴더(`/km:index exclude`)의 노트 이름이 남아 있을 수 있다). 사용자가 경로를 지정했으면 그 지시가 우선이다. read 실패·부재 시 새 최상위 폴더를 추정 생성하지 말고, 명시 경로가 없으면 target root에 저장하고 그 fallback을 보고한다.
 3. **경로 봉쇄**: `relativePath`를 정규화한 뒤 `candidate_path = realpath(parent) + filename`을 계산한다. `candidate_path`가 `target_root` 밖이면 저장하지 않는다(`..`, 절대경로, symlink escape 포함).
 4. **도구는 루트 뒤에 선택**: Obsidian CLI/MCP의 실제 연결 볼트를 canonicalize하여 `target_root`와 동일하다고 확인한 때만 사용한다. 불일치·확인 불가면 파일 쓰기 도구로 target root 안에 저장한다.
 5. **Provenance**: 최종 보고에 구조 문서 read 결과, `target_root`, 선택한 상대 경로, 저장 후 관측한 `actual_saved_path`를 남긴다.
@@ -81,7 +94,7 @@ Phase 6: Verify and Report
 
 노트 저장 전 **반드시** 관련 노트를 검색하고 연결합니다.
 
-`MOC-Map.md`가 있으면 검색 전에 먼저 읽고, 그 안의 기존 MOC·허브를 검색어와 wikilink 후보에 반영합니다. `MOC-Map.md`는 연결 지도이며 폴더 구조의 기준 문서는 `VAULT-STRUCTURE.md`입니다.
+`MOC-Map.md`가 있으면 검색 전에 먼저 위 명령으로 보고, 그 안의 기존 MOC·허브를 검색어와 wikilink 후보에 반영합니다. `MOC-Map.md`는 연결 지도이며 폴더 구조의 기준 문서는 `VAULT-STRUCTURE.md`입니다.
 
 #### Step 2-1: 관련 키워드 추출
 콘텐츠에서 핵심 키워드 추출:
@@ -90,15 +103,21 @@ Phase 6: Verify and Report
 - 기술 용어 (예: "LLM", "RAG", "embedding")
 
 #### Step 2-2: Vault 검색 실행
+
+> **뺀 폴더가 있는 볼트**: 뺀 폴더(`/km:index exclude`)가 있거나 어느 폴더를 뺐는지 모르는 볼트면 Obsidian MCP 로 노트를 찾지 않고 찾기 대본(`km_vault_find.py`)으로만 찾는다 — MCP 는 그 목록을 모른다. 대본을 먼저 치면 안다: 그런 볼트에서는 `뺀 폴더가 있는 볼트` 나 `KM_EXCLUDE_WARN=` 줄이 나온다(치는 법 = `commands/knowledge-manager.md` 0-2 · Codex 는 `km-workflow` 의 Step 2-2).
+
 ```javascript
 keywords = ["AI", "프롬프트", "Claude"]
 
-if (obsidian_connected_root && same_path(obsidian_connected_root, target_root)) {
+// has_left_out_folders = 아래 찾기 대본이 «뺀 폴더가 있는 볼트» 나 KM_EXCLUDE_WARN= 줄을 찍음
+if (!has_left_out_folders && obsidian_connected_root && same_path(obsidian_connected_root, target_root)) {
   keywords.forEach(keyword => mcp_obsidian_search_vault({ query: keyword }))
 } else {
-  // 다른 connector vault를 검색하지 말고 target_root 안에서만 검색
-  keywords.forEach(keyword => search_files({ root: target_root, query: keyword }))
+  // 다른 connector vault를 검색하지 말고 target_root 안에서만 검색 — 낱말을 word.txt 에 적고 아래 찾기 대본으로만
 }
+```
+```bash
+python3 -I -B "<KM_DIR>/km_vault_find.py" word --vault "<target_root>" --from "<KM_SAVE>/word.txt"
 ```
 
 #### Step 2-3: 관련 노트 읽기 및 분석
@@ -144,6 +163,7 @@ search_results.slice(0, 10).forEach(result => {
 | Gemini CLI | `mcp_obsidian_create_note` — 볼트 = 작업 대상 볼트 확인 후 | `write_to_file` (MCP 불가 시) | 작업 대상 밖 저장 |
 
 **⚠️ Obsidian MCP가 연결한 볼트 ≠ `target_root`인데 MCP로 저장 = 잘못된 동작!**
+**⚠️ 저장할 자리에 같은 이름의 노트가 있는데 그대로 저장 = 잘못된 동작!** 파일 쓰기 도구와 MCP는 확인하지 않고 덮을 수 있다. 저장하기 전에 그 자리를 먼저 보고(맥과 윈도우에서는 대소문자만 다른 이름도 같은 파일이다), 있으면 다른 이름으로 저장한 뒤 그렇게 했다고 알린다. 사용자가 그 노트를 고쳐 달라고 한 때는 예외다.
 
 ---
 
@@ -156,7 +176,8 @@ search_results.slice(0, 10).forEach(result => {
 target_root = resolve_host_project_root()
 
 // 2. Config is optional for a project-scoped local file save.
-config = Read("km-config.json") || {}
+//    show = the block in km-storage-abstraction. Never open the file with cat or a file-reading tool: saved tokens would appear on screen.
+config = show("km-config.json") || {}
 if (is_project_scoped_request() && !target_root) {
   return "Project root could not be verified. Ask the user to select a target folder."
 }
@@ -208,9 +229,9 @@ browser = {
 
 | 파일 형식 | 필수 도구 |
 |----------|----------|
-| **한글 (HWP/HWPX)** | `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` (자동 — 사용자에게 수동 변환을 요구하지 않는다 · 실패하면 km-content-extraction 에 적힌 확인된 판으로 한 번 더) |
-| PDF | `npx -y kordoc@latest <files> -d <outdir>` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않는다 · 실패하면 km-content-extraction 에 적힌 순서) |
-| DOCX/XLSX | `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → 깨지면 kordoc |
+| **한글 (HWP/HWPX)** | `npx -y kordoc@latest "<KM_SAVE>/input.hwp" -d "<KM_SAVE>/doc"` → 변환 md 를 `Read` (자동 — 사용자에게 수동 변환을 요구하지 않는다 · 실패하면 km-content-extraction 에 적힌 확인된 판으로 한 번 더) |
+| PDF | `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않는다 · 실패하면 km-content-extraction 에 적힌 순서) |
+| DOCX/XLSX | `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.docx"`(엑셀은 `input.xlsx`) → 깨지면 kordoc |
 | TXT/MD/CSV/이미지 | `Read` |
 
 ### B. URL input → Browser Abstraction Layer
@@ -260,7 +281,10 @@ frontmatter 가 "있는데 적용이 안 되는" 결함의 원인은 대부분 *
 1. **파일의 첫 줄 = `---`** — 그 앞에 빈 줄·제목·안내 문장·BOM 등 **어떤 것도 두지 않는다**. (한 글자라도 앞에 있으면 Obsidian 이 frontmatter 로 인식하지 않는다)
 2. frontmatter 는 `---` … `---` 로 닫고, 내부는 유효한 YAML(탭 ❌ 스페이스 들여쓰기, 콜론 뒤 공백). **값에 콜론(`:`)·`#`·따옴표가 들어가면 값 전체를 `"…"` 로 감싼다** — 예: `title: "보고서: 8월분"` (무인용이면 파싱이 깨져 속성 전체가 미적용된다 — 실측 최다 원인).
 3. 노트 전체를 ``` 코드펜스로 감싸서 저장 ❌ — 코드펜스 안의 `---` 는 frontmatter 가 아니다.
-4. 저장 후 검증: 파일 첫 3바이트가 `---` 인지 확인(예: `head -c 3 <파일>`). 아니면 재저장.
+4. 저장 후 검증: 파일 첫 3바이트가 `---` 인지 확인 — 만든 노트의 절대 경로를 `made.txt` 에 한 줄씩 적고 아래 줄을 친다. 찍힌 노트는 재저장.
+   ```bash
+   while IFS= read -r p || [ -n "$p" ]; do [ "$(head -c 3 -- "$p")" = "---" ] || printf '맨 앞이 --- 가 아님: %s\n' "$p"; done < "<KM_SAVE>/made.txt"
+   ```
 
 ### Final Report Template
 

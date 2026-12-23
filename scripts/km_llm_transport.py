@@ -31,6 +31,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -223,13 +224,36 @@ def call_api(prompt, model=DEFAULT_MODEL, *, max_tokens=4096, timeout=DEFAULT_TI
     return result("ok", mode, text=text, usage=usage)
 
 
+# 열쇠 꼴(낱말 경계 + 길이 조건) — 노트 발췌가 모델로 나가기 전에 가린다. 일반 글(task-… 등)은 건드리지 않는다.
+SECRET_PATTERNS = (
+    re.compile(r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|\Z)", re.S),
+    re.compile(r"(?<![A-Za-z0-9_-])sk-(?:ant-|proj-)?[A-Za-z0-9_-]{20,}"),
+    re.compile(r"(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![0-9A-Z])"),
+    re.compile(r"(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{30,}"),
+    re.compile(r"(?<![A-Za-z0-9])xox[abps]-[A-Za-z0-9-]{10,}"),
+)
+REDACTED = "[REDACTED]"
+
+
+def redact(text):
+    """→ (가린 글, 가린 수). 값은 어디에도 남기지 않는다."""
+    n = 0
+    for pat in SECRET_PATTERNS:
+        text, k = pat.subn(REDACTED, text)
+        n += k
+    return text, n
+
+
 def call(mode, prompt, model=DEFAULT_MODEL, **kw):
-    """mode 에 맞는 길로 한 번 부른다. 모르는 mode 는 거절(요청 0)."""
-    if mode == "subscription-cli":
-        return call_subscription(prompt, model, **kw)
-    if mode == "api-sdk":
-        return call_api(prompt, model, **kw)
-    raise TransportRefused("모르는 mode %r — %s 중 하나" % (mode, " · ".join(MODES)))
+    """mode 에 맞는 길로 한 번 부른다. 모르는 mode 는 거절(요청 0). 보내기 전에 열쇠 꼴을 가린다(redacted = 가린 수)."""
+    if mode not in MODES:
+        raise TransportRefused("모르는 mode %r — %s 중 하나" % (mode, " · ".join(MODES)))
+    text = prompt.decode("utf-8") if isinstance(prompt, bytes) else str(prompt)
+    text, n = redact(text)
+    out = call_subscription(text, model, **kw) if mode == "subscription-cli" else call_api(text, model, **kw)
+    if n:
+        out["redacted"] = n
+    return out
 
 
 def main(argv=None):
@@ -244,9 +268,9 @@ def main(argv=None):
         print(json.dumps(result("empty", a.mode, detail="empty_prompt"), ensure_ascii=False))
         return 2
     if a.mode == "api-sdk":
-        r = call_api(prompt, a.model, max_tokens=a.max_tokens, timeout=a.timeout)
+        r = call(a.mode, prompt, a.model, max_tokens=a.max_tokens, timeout=a.timeout)
     else:
-        r = call_subscription(prompt, a.model, timeout=a.timeout)
+        r = call(a.mode, prompt, a.model, timeout=a.timeout)
     print(json.dumps(r, ensure_ascii=False))
     return 0 if r["state"] == "ok" else 1
 

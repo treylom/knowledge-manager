@@ -1,0 +1,644 @@
+{
+  "_about": "KM auto-routing word table — the single source for scripts/km_route_detect.py, scripts/tests/test_km_route.py, the command descriptions (description_triggers) and the /km:search AUTO words (search_auto_words, copied from commands/search.md). Patterns are Python regular expressions, matched case-insensitively on NFC text.",
+  "version": 1,
+  "flags": "IGNORECASE",
+  "off_switch": {
+    "env": "KM_AUTO_ROUTE",
+    "env_off_values": [
+      "off",
+      "0",
+      "false",
+      "no"
+    ],
+    "config_file": "km-config.json",
+    "config_key": "routing.auto",
+    "config_off_value": false
+  },
+  "prefilter_any": [
+    "km",
+    "볼트",
+    "옵시디언",
+    "vault",
+    "obsidian",
+    "노트",
+    "note",
+    "메모",
+    "저장",
+    "정리",
+    "saved",
+    "clipped",
+    "wrote",
+    "what did i",
+    "bulk",
+    "index",
+    "색인",
+    "인덱스",
+    "graph",
+    "그래프",
+    "티로",
+    "tiro"
+  ],
+  "_prefilter_help": "a prompt (lower-cased, NFC) with none of these words exits before any rule runs; scripts/km_route_detect.py keeps the same list as PREFILTER and the test checks both match",
+  "bot_wrapper": {
+    "tag": "<channel\\b([^>]*)>",
+    "close": "</channel\\s*>",
+    "bot_attr": "\\bsender_is_bot\\s*=\\s*\\\"(?:true|1|yes)\\\"",
+    "user_attr": "\\buser\\s*=\\s*\\\"([^\\\"]*)\\\"",
+    "bot_users_env": "KM_ROUTE_BOT_USERS"
+  },
+  "strip": [
+    {
+      "name": "code_block",
+      "re": "```[\\s\\S]*?```"
+    },
+    {
+      "name": "inline_code",
+      "re": "`[^`\\n]+`"
+    },
+    {
+      "name": "guillemets",
+      "re": "«[^»]*»"
+    },
+    {
+      "name": "corner_quotes",
+      "re": "[「『][^」』]*[」』]"
+    },
+    {
+      "name": "curly_double",
+      "re": "“[^”]*”"
+    },
+    {
+      "name": "curly_single",
+      "re": "‘[^’]*’"
+    },
+    {
+      "name": "double_quotes",
+      "re": "\\\"[^\\\"\\n]{0,200}\\\""
+    },
+    {
+      "name": "single_quotes",
+      "re": "(?:(?<=\\s)|^)'[^'\\n]{1,120}'(?=[\\s,.?!:;)]|$)"
+    }
+  ],
+  "mask": [
+    {
+      "name": "distance",
+      "re": "\\d+(?:[.,]\\d+)?\\s*km(?![a-z])|km\\s*/\\s*h|몇\\s*km|kilomet"
+    },
+    {
+      "name": "inline_mention_colon",
+      "re": "(?<![/a-z])km:[a-z][a-z-]*"
+    },
+    {
+      "name": "mid_sentence_prefix",
+      "re": "(?<!^)(?<![a-z])km\\s+(?:q|d|w|save|bulk|setup|search-[qdw]|interview|reform|graph|tiro)(?![a-z])"
+    }
+  ],
+  "slash": {
+    "re": "(?<![\\w/])/km:([a-z][a-z-]*)",
+    "map": {
+      "search": "search",
+      "search-q": "search-q",
+      "search-d": "search-d",
+      "search-w": "search-w",
+      "knowledge-manager": "knowledge-manager",
+      "bulk": "bulk",
+      "index": "index",
+      "tofugraph": "tofugraph",
+      "reform": "reform",
+      "interview": "interview",
+      "tiro": "tiro",
+      "setup": "setup",
+      "knowledge-manager-setup": "setup",
+      "km-update": "km-update"
+    },
+    "search_flags": {
+      "q": "(?<!\\S)(?:--quick|-q)(?!\\S)",
+      "w": "(?<!\\S)(?:--wide|-w|--notes)(?!\\S)",
+      "d": "(?<!\\S)(?:--deep|-d)(?!\\S)"
+    }
+  },
+  "prefix": {
+    "re": "^km\\s+(q|d|w|search|save|bulk|index|graph|tofugraph|reform|interview|tiro|setup|update)(?![a-z])",
+    "map": {
+      "q": "search-q",
+      "d": "search-d",
+      "w": "search-w",
+      "search": "search",
+      "save": "knowledge-manager",
+      "bulk": "bulk",
+      "index": "index",
+      "graph": "tofugraph",
+      "tofugraph": "tofugraph",
+      "reform": "reform",
+      "interview": "interview",
+      "tiro": "tiro",
+      "setup": "setup",
+      "update": "km-update"
+    },
+    "reject": {
+      "km-update": "(?:됐|되었|되나|끝났|끝나고|\\bdid\\b|already|lands?\\b|\\?)",
+      "search": "(?:안\\s*써|안\\s*쓰|아무도|느려|느리|slower|broken|고장)"
+    }
+  },
+  "blocks": {
+    "other_plugin": {
+      "re": "(?<![a-z])ooo\\s+[a-z]",
+      "applies": "natural"
+    },
+    "first_person": {
+      "re": "(?:볼게요|볼께요|할게요|할께요|드릴게요|드릴께요|둘게요|둘께요|올릴게요|^\\s*(?:i'll|i will|i'm going to|let me)\\b)",
+      "applies": "natural"
+    },
+    "meta_explain": {
+      "re": "(?:어떻게\\s*(?:동작|작동|돌아가)|어떻게\\s*(?:\\S+\\s+){0,2}?(?:가져오|가져와|저장하|설치하|넣는|쓰는지|사용하)|동작\\s*(?:방식|원리)|작동\\s*(?:방식|원리)|^\\s*explain\\s+how\\b|\\bhow\\s+(?:does\\s+)?km\\b|what\\s+does\\b.*\\bdo\\b|\\bworks?\\s*\\??\\s*$|처럼.*(?:좋겠|할\\s*수\\s*있)|\\bi\\s+wish\\b|\\blike\\s+how\\b)",
+      "applies": "natural"
+    },
+    "km_meta": {
+      "re": "(?:벤치|bench|readme|리드미|(?<![a-z])pr(?![a-z])|pull\\s+request|릴리스|릴리즈|release|커밋|commit|테스트|(?<![a-z])tests?(?![a-z])|km\\s*2\\.\\d|changelog|브랜치|branch|머지|merge|배포|deploy|이슈|issue|코드\\s*리뷰|개선|수리|디버그|debug|버그|bug|flaky)",
+      "applies": "natural",
+      "beaten_by": "save_strong"
+    },
+    "web": {
+      "re": "(?:구글|google|웹에서|웹\\s*검색|인터넷|레딧|reddit|트위터|twitter|(?<![a-z])x에서|the\\s+web|online|최신\\s*뉴스|latest\\s+news|deep\\s*research|딥\\s*서치|딥서치|딥\\s*리서치)",
+      "applies": "search"
+    },
+    "code": {
+      "re": "(?:레포|repo(?:sitory)?(?![a-z])|코드|(?<![a-z])code(?![a-z])|함수|function|defined|정의\\s*돼|정의된|\\.py(?![a-z])|postgres|database|(?<![a-z])db(?![a-z]))",
+      "applies": "search"
+    }
+  },
+  "save_strong": {
+    "km_save": "(?<![a-z])km\\s*(?:으로|로|에)?\\s*(?:(?:(?:https?://\\S+|<[^>\\s]+>|\\[[^\\]\\n]{0,80}\\])\\s*){1,5}(?:[가-힣]{1,3}\\s+)?)?(?:자동|자율)?\\s*저장(?!\\s*(?:원리|방식|기능|구조|과정|흐름|규칙|단계|로직|경로|위치))(?!소|된|했던|해\\s*둔|해둔|해\\s*놓은|한\\s+(?!후|뒤|다음))|(?<![a-z])(?:save|clip|ingest)\\s+(?:\\S+\\s+){0,4}?(?:with|into|to)\\s+km(?![a-z])",
+    "save": [
+      "(?:저장\\s*(?:해|하)\\s*(?:줘|주세요|줄래|줄래요|둬|둬요|두세요|두고|둘래|놔|놔요|놓아|놓을래|봐|라)|저장\\s*할\\s*(?:래|수\\s*있)|저장\\s*하자|저장\\s*부탁|저장을?\\s*안\\s*했|저장\\s*좀|저장\\s*해\\s*야|저장\\s*하고|(?<![a-z])km\\s*(?:으로|로|에)?\\s*(?:(?:(?:https?://\\S+|<[^>\\s]+>|\\[[^\\]\\n]{0,80}\\])\\s*){1,5}(?:[가-힣]{1,3}\\s+)?)?(?:자동|자율)?\\s*저장(?!\\s*(?:원리|방식|기능|구조|과정|흐름|규칙|단계|로직|경로|위치))(?!소|된|했던|해\\s*둔|해둔|해\\s*놓은|한\\s+(?!후|뒤|다음))|저장\\s*$|노트로\\s*만들어\\s*(?:줘|주세요|줄래)|넣어\\s*(?:줘|주세요|둬|줄래)|남겨\\s*(?:줘|주세요|둬|줄래)|스크랩\\s*해|클리핑\\s*해)",
+      "(?<![a-z])(?:save|clip|ingest|store|import|capture|keep\\s+this\\s+saved)(?![a-z])"
+    ],
+    "target": "(?:(?:볼트|옵시디언)|vault|obsidian|노트(?!북)\\s*(?:로|으로|에)|(?<![a-z])km(?![a-z])|my\\s+notes)",
+    "source": "(?:https?://|\\[첨부\\s*\\d+\\s*개|\\.(?:pdf|md|txt|docx|html)(?![a-z])|파일|file)",
+    "_rule": "beats km_meta when the text says «km (자동/자율) 저장», or one sentence has a save verb + vault/km target + URL/attachment/file"
+  },
+  "segment_split": "(?<=[.?!。？！])\\s+|\\n+",
+  "natural_order": [
+    "km-update",
+    "bulk",
+    "knowledge-manager:strong",
+    "tiro",
+    "tofugraph",
+    "index",
+    "reform",
+    "interview",
+    "setup",
+    "knowledge-manager",
+    "search"
+  ],
+  "commands": {
+    "search-q": {
+      "safety": "read",
+      "shorthand": "km q",
+      "description_triggers": {
+        "ko": [
+          "km q",
+          "볼트에 X 있어?",
+          "X 노트 어디",
+          "빠르게 찾아줘"
+        ],
+        "en": [
+          "km q",
+          "find X in my vault",
+          "where is my note on X",
+          "quick vault search"
+        ]
+      }
+    },
+    "search-d": {
+      "safety": "read",
+      "shorthand": "km d",
+      "description_triggers": {
+        "ko": [
+          "km d",
+          "내 노트 기준으로 A랑 B 차이",
+          "km으로 X 정리해줘",
+          "자세히 찾아줘"
+        ],
+        "en": [
+          "km d",
+          "compare A and B from my notes",
+          "explain why based on my vault",
+          "deep search my vault"
+        ]
+      }
+    },
+    "search-w": {
+      "safety": "read",
+      "shorthand": "km w",
+      "description_triggers": {
+        "ko": [
+          "km w",
+          "볼트에서 X 전부",
+          "관련 노트 다 보여줘",
+          "빠짐없이 목록",
+          "타임라인"
+        ],
+        "en": [
+          "km w",
+          "list all my notes on X",
+          "every note about X",
+          "timeline of X"
+        ]
+      }
+    },
+    "knowledge-manager": {
+      "safety": "write",
+      "shorthand": "km save",
+      "description_triggers": {
+        "ko": [
+          "km save",
+          "<URL> km 저장",
+          "볼트에 저장해줘",
+          "노트로 남겨줘"
+        ],
+        "en": [
+          "km save",
+          "save this to my vault",
+          "clip into Obsidian"
+        ]
+      },
+      "natural_strong": [
+        {
+          "rule": "km (자동/자율) 저장",
+          "all": [
+            "(?<![a-z])km\\s*(?:으로|로|에)?\\s*(?:(?:(?:https?://\\S+|<[^>\\s]+>|\\[[^\\]\\n]{0,80}\\])\\s*){1,5}(?:[가-힣]{1,3}\\s+)?)?(?:자동|자율)?\\s*저장(?!\\s*(?:원리|방식|기능|구조|과정|흐름|규칙|단계|로직|경로|위치))(?!소|된|했던|해\\s*둔|해둔|해\\s*놓은|한\\s+(?!후|뒤|다음))|(?<![a-z])(?:save|clip|ingest)\\s+(?:\\S+\\s+){0,4}?(?:with|into|to)\\s+km(?![a-z])"
+          ]
+        }
+      ],
+      "natural": [
+        {
+          "rule": "save verb + vault/km target (verb right after the target, or a URL/attachment/«이 글» object)",
+          "all": [
+            "(?:(?:저장\\s*(?:해|하)\\s*(?:줘|주세요|줄래|줄래요|둬|둬요|두세요|두고|둘래|놔|놔요|놓아|놓을래|봐|라)|저장\\s*할\\s*(?:래|수\\s*있)|저장\\s*하자|저장\\s*부탁|저장을?\\s*안\\s*했|저장\\s*좀|저장\\s*해\\s*야|저장\\s*하고|(?<![a-z])km\\s*(?:으로|로|에)?\\s*(?:(?:(?:https?://\\S+|<[^>\\s]+>|\\[[^\\]\\n]{0,80}\\])\\s*){1,5}(?:[가-힣]{1,3}\\s+)?)?(?:자동|자율)?\\s*저장(?!\\s*(?:원리|방식|기능|구조|과정|흐름|규칙|단계|로직|경로|위치))(?!소|된|했던|해\\s*둔|해둔|해\\s*놓은|한\\s+(?!후|뒤|다음))|저장\\s*$|노트로\\s*만들어\\s*(?:줘|주세요|줄래)|넣어\\s*(?:줘|주세요|둬|줄래)|남겨\\s*(?:줘|주세요|둬|줄래)|스크랩\\s*해|클리핑\\s*해)|(?<![a-z])(?:save|clip|ingest|store|import|capture|keep\\s+this\\s+saved)(?![a-z]))",
+            "(?:(?:볼트|옵시디언)|vault|obsidian|노트(?!북)\\s*(?:로|으로|에)|(?<![a-z])km(?![a-z])|my\\s+notes)",
+            "(?:(?:볼트|옵시디언|vault|obsidian|노트(?!북)|(?<![a-z])km)\\s*(?:에다|에|으로|로)?\\s*(?:(?:바로|좀|다|같이|함께)\\s*)?(?:저장|넣어|남겨|만들어|스크랩|클리핑)|https?://|\\[첨부\\s*\\d+\\s*개|\\.(?:pdf|md|txt|docx|html)(?![a-z])|파일|(?<![a-z])file|이거|이것|이\\s*(?:글|메모|내용|기사|자료|문서|링크|파일|회고)|(?<![a-z])(?:save|clip|ingest|store|import|capture|keep)(?![a-z]))"
+          ]
+        }
+      ]
+    },
+    "bulk": {
+      "safety": "explicit_only",
+      "shorthand": "km bulk",
+      "note": "suggest the plan table (--plan) and wait for confirmation",
+      "description_triggers": {
+        "ko": [
+          "km bulk",
+          "이 폴더 통째로 km 저장",
+          "파일 여러 개 한꺼번에 노트로"
+        ],
+        "en": [
+          "km bulk",
+          "bulk import this folder",
+          "save all files in folder to vault"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "bulk import",
+          "all": [
+            "\\bbulk\\s+import\\b"
+          ]
+        },
+        {
+          "rule": "folder + many files + save + vault/km target",
+          "all": [
+            "(?:(?<![\\w/])\\.{1,2}/[\\w.\\-/가-힣]+|(?<![\\w/])~/[\\w.\\-/가-힣]+|폴더|folder|directory|디렉터리)",
+            "(?:전부|전체|통째로|여러\\s*개|한꺼번에|모든\\s*파일|파일\\s*(?:들\\s*)?(?:전부|다)|all\\s+(?:the\\s+)?files|every\\s+file|all\\s+files)",
+            "(?:(?:저장\\s*(?:해|하)\\s*(?:줘|주세요|줄래|줄래요|둬|둬요|두세요|두고|둘래|놔|놔요|놓아|놓을래|봐|라)|저장\\s*할\\s*(?:래|수\\s*있)|저장\\s*하자|저장\\s*부탁|저장을?\\s*안\\s*했|저장\\s*좀|저장\\s*해\\s*야|저장\\s*하고|(?<![a-z])km\\s*(?:으로|로|에)?\\s*(?:(?:(?:https?://\\S+|<[^>\\s]+>|\\[[^\\]\\n]{0,80}\\])\\s*){1,5}(?:[가-힣]{1,3}\\s+)?)?(?:자동|자율)?\\s*저장(?!\\s*(?:원리|방식|기능|구조|과정|흐름|규칙|단계|로직|경로|위치))(?!소|된|했던|해\\s*둔|해둔|해\\s*놓은|한\\s+(?!후|뒤|다음))|저장\\s*$|노트로\\s*만들어\\s*(?:줘|주세요|줄래)|넣어\\s*(?:줘|주세요|둬|줄래)|남겨\\s*(?:줘|주세요|둬|줄래)|스크랩\\s*해|클리핑\\s*해)|(?<![a-z])(?:save|clip|ingest|store|import|capture|keep\\s+this\\s+saved)(?![a-z]))",
+            "(?:(?:볼트|옵시디언)|vault|obsidian|노트(?!북)\\s*(?:로|으로|에)|(?<![a-z])km(?![a-z])|my\\s+notes)"
+          ]
+        }
+      ]
+    },
+    "index": {
+      "safety": "explicit_only",
+      "shorthand": "km index",
+      "note": "status is read-only; rebuild/exclude only after the user confirms",
+      "description_triggers": {
+        "ko": [
+          "km index",
+          "색인 상태",
+          "색인 다시 지어",
+          "X 폴더 검색에서 빼줘"
+        ],
+        "en": [
+          "km index",
+          "index status",
+          "rebuild km index",
+          "reindex vault"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "vault index + action",
+          "all": [
+            "(?:색인|re-?index|(?<![a-z])index(?![a-z])|인덱스)",
+            "(?:(?:볼트|옵시디언)|vault|(?<![a-z])km(?![a-z])|노트(?!북)|(?<![a-z])notes?(?![a-z]))",
+            "(?:상태|다시|재구축|지어|짓|갱신|빼|제외|어때|status|rebuild|exclude|refresh|re-?index)"
+          ]
+        },
+        {
+          "rule": "vault search exclude / stale",
+          "all": [
+            "(?:(?:볼트|옵시디언)|vault)\\s*(?:검색|search)",
+            "(?:빼|제외|옛날|안\\s*나와|exclude|stale|outdated)"
+          ]
+        }
+      ]
+    },
+    "tofugraph": {
+      "safety": "read",
+      "shorthand": "km graph",
+      "note": "status is read-only; build/repair only after the user confirms",
+      "description_triggers": {
+        "ko": [
+          "km graph",
+          "GraphRAG 상태",
+          "지식 그래프 다시 지어",
+          "그래프 서버 죽었어"
+        ],
+        "en": [
+          "km graph",
+          "graphrag status",
+          "build graphrag",
+          "start graph server"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "GraphRAG named + action",
+          "all": [
+            "(?:graph\\s*rag|지식\\s*그래프|tofugraph|그래프\\s*서버|graph\\s+server|knowledge\\s+graph)",
+            "(?:상태|다시|지어|짓|구축|고쳐|수리|죽|켜|꺼|재시작|살려|status|build|rebuild|repair|start|stop|restart|fix|down|health)"
+          ],
+          "none": [
+            "그래프\\s*(?:를\\s*)?그려|draw\\s+a\\s+graph|chart"
+          ]
+        }
+      ]
+    },
+    "reform": {
+      "safety": "plan_only",
+      "shorthand": "km reform",
+      "note": "plan/check (dry-run) only — never suggest apply",
+      "description_triggers": {
+        "ko": [
+          "km reform",
+          "볼트 폴더 재편",
+          "노트 일괄 이동",
+          "깨진 링크 점검"
+        ],
+        "en": [
+          "km reform",
+          "reorganize vault",
+          "bulk move notes",
+          "audit broken links"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "bulk restructure + vault/notes",
+          "all": [
+            "(?:재편|일괄\\s*(?:이동|수정|변경|정리)|깨진\\s*링크|reorgani[sz]e|bulk\\s+move|broken\\s+links?|frontmatter\\s+across|프론트매터\\s*일괄|in\\s+one\\s+go)",
+            "(?:(?:볼트|옵시디언)|vault|노트(?!북)|(?<![a-z])notes?(?![a-z])|메모)"
+          ]
+        }
+      ]
+    },
+    "interview": {
+      "safety": "read",
+      "shorthand": "km interview",
+      "description_triggers": {
+        "ko": [
+          "km interview",
+          "볼트 구조 상담",
+          "폴더·MOC 어떻게 짜"
+        ],
+        "en": [
+          "km interview",
+          "help me design my vault",
+          "vault structure interview"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "vault structure design help",
+          "all": [
+            "(?:볼트|vault)",
+            "(?:구조|structure|설계|design|moc|폴더|folder)",
+            "(?:상담|설계\\s*(?:같이|해|좀)|어떻게\\s*짜|짜야|짜\\s*줘|help|interview|planning|plan\\s+my|from\\s+scratch)"
+          ]
+        }
+      ]
+    },
+    "tiro": {
+      "safety": "read",
+      "shorthand": "km tiro",
+      "description_triggers": {
+        "ko": [
+          "km tiro",
+          "티로 회의 가져와",
+          "티로 자동 켜/꺼",
+          "티로 상태"
+        ],
+        "en": [
+          "km tiro",
+          "import Tiro meetings",
+          "tiro sync",
+          "tiro status"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "Tiro + import/sync/status request (ko)",
+          "all": [
+            "티로(?!\\s*세미나)",
+            "(?:가져와|가져\\s*와\\s*줘|가져오자|가져와요|불러와|동기화\\s*(?:해|켜|꺼|돌려)|자동\\s*(?:으로\\s*)?(?:켜|꺼|동기화)|상태\\s*(?:좀\\s*)?(?:알려|보여|확인)|저장해\\s*줘|저장해줘|확인할\\s*수\\s*있)"
+          ],
+          "none": [
+            "어떻게|방식|과정|왜|원리|구조"
+          ]
+        },
+        {
+          "rule": "Tiro + import/sync/status (en)",
+          "all": [
+            "(?<![a-z])tiro(?![a-z])",
+            "(?:import|sync|status|meetings?|pull|fetch)"
+          ],
+          "none": [
+            "\\bhow\\b|\\bwhy\\b"
+          ]
+        }
+      ]
+    },
+    "setup": {
+      "safety": "explicit_only",
+      "shorthand": "km setup",
+      "note": "run the setup only after the user confirms",
+      "description_triggers": {
+        "ko": [
+          "km setup",
+          "km 설치/셋업/처음 설정",
+          "km 볼트 경로 바꿔"
+        ],
+        "en": [
+          "km setup",
+          "set up km",
+          "configure km",
+          "change vault path"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "km + setup/path + request",
+          "all": [
+            "(?<![a-z])km(?![a-z])",
+            "(?:설정|셋업|설치|경로|저장소\\s*어디|configure|set\\s*up|setup|vault\\s+path)",
+            "(?:해\\s*줘|해\\s*주세요|바꿔|바꾸고|하고\\s*싶|어디로|어디야|^\\s*(?:please\\s+)?(?:set|configure|change|install)\\b)"
+          ]
+        }
+      ]
+    },
+    "km-update": {
+      "safety": "explicit_only",
+      "shorthand": "km update",
+      "note": "leading imperative only; run after the user confirms",
+      "description_triggers": {
+        "ko": [
+          "km update",
+          "km 업데이트해줘",
+          "km 최신으로 올려줘"
+        ],
+        "en": [
+          "km update",
+          "update the km plugin",
+          "upgrade km"
+        ]
+      },
+      "natural": [
+        {
+          "rule": "leading imperative (ko)",
+          "all": [
+            "^\\s*km\\s*(?:플러그인\\s*)?(?:을|를)?\\s*(?:업데이트|최신\\s*(?:버전)?\\s*으로)\\s*(?:좀\\s*)?(?:해|올려|받아)\\s*(?:줘|주세요|줄래|봐|라)"
+          ]
+        },
+        {
+          "rule": "leading imperative (en)",
+          "all": [
+            "^\\s*(?:please\\s+)?(?:update|upgrade)\\s+(?:the\\s+)?km(?![a-z])"
+          ],
+          "none": [
+            "\\?"
+          ]
+        }
+      ]
+    }
+  },
+  "search": {
+    "anchor": [
+      "(?:볼트|옵시디언)",
+      "vault",
+      "obsidian",
+      "노트(?!북)",
+      "(?:내|제)\\s*(?:독서\\s*)?메모",
+      "메모\\s*기준",
+      "(?<![a-z])km(?![a-z])\\s*(?:으로|로|에서)",
+      "저장해\\s*(?:둔|놓은|놨던)|저장했던|저장해\\s*뒀던|정리했던|정리해\\s*(?:둔|뒀던|놓은)",
+      "\\bmy\\s+notes?\\b",
+      "\\bthe\\s+notes?\\s+i\\b",
+      "\\bi\\s+(?:saved|clipped|wrote)\\b",
+      "what\\s+did\\s+i\\s+(?:write|save|note)"
+    ],
+    "lookup": [
+      "찾아|찾기|찾을|찾는|(?<!수 )(?<!수)(?:있어|있어요|있나|있지|있니)\\s*\\?|(?<!수 )(?<!수)있나요|있을까|어디|보여\\s*(?:줘|주세요|줄래|봐)|뭐였|뭐라고|알려\\s*(?:줘|주세요|줄래)|정리해\\s*줘|설명해\\s*줘|비교해|차이가?\\s*뭐|목록|뽑아|검색해|몇\\s*개|모아\\s*줘",
+      "\\b(?:find|where|show|list|search|look\\s+up|compare|explain|timeline|how|why|every|all\\s+my)\\b|what\\s+did\\s+i|just\\s+the\\s+key|핵심만"
+    ],
+    "use_km": {
+      "rule": "use km to search",
+      "re": "(?<![a-z])km\\s*(?:search|검색)\\s*(?:을|를|좀|으로|로)?\\s*(?:제대로\\s*)?(?:써서|써\\s*봐|써보|써\\s*보|사용해|이용해|해\\s*보|돌려)|(?<![a-z])km\\s*(?:을|를|좀|으로|로)?\\s*(?:써서|사용해서|이용해서)\\s*(?:\\S+\\s+){0,3}?찾아",
+      "none": "안\\s*써|안\\s*쓰|아무도|못\\s*써"
+    },
+    "negation_to_quick": "(?:전부|모두|다|전체)\\s*말고|\\bnot\\s+(?:everything|all)\\b|핵심만|just\\s+the\\s+key",
+    "search_auto_words": {
+      "_source": "commands/search.md «AUTO 라우팅» lines — copied verbatim; test_km_route.py checks each word still appears there",
+      "wide": [
+        "전부",
+        "모두",
+        "빠짐없이",
+        "하나도",
+        "목록",
+        "각각",
+        "노트별",
+        "몇 개",
+        "타임라인",
+        "변천",
+        "all",
+        "every",
+        "list"
+      ],
+      "deep": [
+        "하려면",
+        "방법",
+        "비교",
+        "차이",
+        "관계",
+        "영향",
+        "설명해줘",
+        "정리해줘",
+        "vs",
+        "어떻게",
+        "왜"
+      ]
+    },
+    "extra_words": {
+      "wide": [
+        "다 보여",
+        "timeline",
+        "over time",
+        "몇개"
+      ],
+      "deep": [
+        "설명해 줘",
+        "정리해 줘",
+        "자세히",
+        "깊게",
+        "깊이",
+        "compare",
+        "why",
+        "how",
+        "explain",
+        "relate",
+        "deep",
+        "in detail",
+        "연결되"
+      ],
+      "quick": [
+        "빠르게",
+        "간단히",
+        "quick",
+        "핵심만"
+      ],
+      "strong_wide": [
+        "전부",
+        "모두",
+        "빠짐없이",
+        "하나도",
+        "목록",
+        "각각",
+        "every",
+        "all"
+      ]
+    },
+    "wide_items_min": 4,
+    "item_separator": "\\s*[·,、/]\\s*",
+    "not_search": "(?:볼트|vault)\\s*(?:를|을)\\s*(?:볼|보|열|띄)|(?:open|view|see)\\s+(?:the\\s+|a\\s+)?(?:sample\\s+)?vault(?![a-z])",
+    "_not_search_help": "the vault as the thing to look at (a screen/UI request), not a place to search in"
+  }
+}
