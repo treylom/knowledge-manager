@@ -4,5 +4,5 @@
 > 증거로 쓸 vault 노트 Read 만 primary read 로 센다.
 
 ### Tier 3 — Obsidian MCP (연결된 경우)
-연결된 Obsidian MCP의 검색 도구를 사용한다(서버 구현마다 도구명이 다르다 — 예: `simple_search`, `obsidian_simple_search`). MCP 서버 미연결 → Tier 4로.
+연결된 Obsidian MCP의 검색 도구를 사용한다(서버 구현마다 도구명이 다르다 — 예: `simple_search`, `obsidian_simple_search`). MCP 서버 미연결 → Tier 4로. Obsidian MCP 는 색인에서 뺀 폴더를 모른다 — Tier 2 대본이 `EXCLUDE_DIRS=` 줄을 찍은 볼트에서는 이 티어를 건너뛰고 Tier 4(뺀 폴더를 거르는 글자 검색)로 간다.
 

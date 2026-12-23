@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""km_memory_bank.py — past conversations for /km:search, through the memory-bank plugin the user already has.
+
+memory-bank is somebody else's plugin (github.com/jung-wan-kim/memory-bank, MIT). km neither ships nor installs it:
+this script only looks for it, asks it, and says in one line why there is no answer.
+
+  km_memory_bank.py --query Q [--config km-config.json ...]   blocks (≤3) + MB_STATE · MB_TAIL · MB_NOTE
+  km_memory_bank.py --status  [--config km-config.json ...]   the three lines without searching (setup screen)
+
+Which install — Claude Code's own records, never a folder name: plugins/installed_plugins.json says what is installed
+and where, known_marketplaces.json which marketplaces are folders on this computer (their plugins run in that folder, not
+from the cache), enabledPlugins in the settings files what is on — no word there = off, as `claude plugin list` shows it.
+A plugin that is off or was uninstalled is not read, although its folder stays in the cache for two weeks.
+CLAUDE_CONFIG_DIR and CLAUDE_CODE_PLUGIN_CACHE_DIR move those files. Only when the record is missing or unreadable is the
+cache folder scanned.
+
+km-config.json search.memoryBank: false anywhere in any of the files = never ask — valid JSON or not, a true beside it or not, under any
+name whose letters end in «memorybank» · a file that is there and cannot be read = the same · true (or "true") in the first one = ask even
+if the plugin is turned off · "ask" = not before the user has changed it to true · absent or null = follow the plugin · anything else
+("false", "off", 0 …) = false.
+The first time a past conversation reaches an answer, an MB_NOTE in front of it says where they are searched, who gets them and
+how to stop it. ~/.config/km/memory-bank-told remembers that it was said; where that cannot be written it is said every time.
+
+States: ok · empty (nothing indexed yet) · notready (its npm parts are not there yet) · timeout · error · ask · absent ·
+disabled(config) · disabled(plugin). In the last three a search prints the MB_STATE line alone, as before this script existed.
+Exit code 0 in all of them — a search never stops here. SIGTERM ends the memory-bank process too and prints nothing more.
+Two calls, as before: --vector --limit 2, then --text --limit 1 (the default mode adds both lists without a cut);
+blocks that point at the same lines of the same conversation are shown once.
+Standard library only. KM_MB_TIMEOUT = seconds per call (default 30: the first call downloads a ~130 MB model).
+"""
+import argparse
+import glob
+import json
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+CLI = os.path.join("cli", "memory-bank.js")
+PARTS = [os.path.join("node_modules", "better-sqlite3", "build", "Release", "better_sqlite3.node"),   # not there after `npm install --ignore-scripts`
+         os.path.join("node_modules", ".package-lock.json")]   # npm writes it when everything else is in place
+MAX_BLOCKS = 3
+OFFICIAL = "memory-bank@memory-bank-dev"
+TOLD = os.path.join(os.path.expanduser("~"), ".config", "km", "memory-bank-told")
+CONFIGS = ["km-config.json", os.path.join(os.path.dirname(TOLD), "km-config.json")]   # when the caller names none: this folder's · every folder's
+READER = "지금 쓰는 모델" if os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SANDBOX") else "Claude"
+MANAGED = {"darwin": "/Library/Application Support/ClaudeCode", "win32": r"C:\Program Files\ClaudeCode"}.get(sys.platform, "/etc/claude-code")
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8-sig") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+# ---------- what the user said ----------
+# Reading for somebody who said no is worse than not reading for somebody who said yes: whatever is not clear is a no.
+
+Q = "\"'“”‘’"   # quotes, the ones a text editor bends included
+# In a file that is not valid JSON: (colon in front) (quote) (name) (quote), and what comes after it: (colon) (quotes) (value)
+IN_TEXT = re.compile(rf"([:=：]\s*)?([{Q}]?)([^\s{Q}{{}}\[\]:=：,\\][^{Q}{{}}\[\]:=：,\\\n]*)([{Q}]?)(?=\s*([:=：]?)\s*([{Q}]*)\s*([^\s{Q},}}\]]*))")
+
+
+def there(path):
+    """Is there anything under this name? Yes as well where the folder may not be looked into: nobody can tell then."""
+    try:
+        os.lstat(path)
+    except OSError as e:
+        return isinstance(e, PermissionError)
+    return True
+
+
+def is_memorybank(name):
+    """memoryBank under any name whose letters end in it: memory_bank · memory-bank · search.memoryBank. (Not «memoryBank_설명».)"""
+    return re.sub(r"[\W\d_]", "", name).lower().endswith("memorybank")
+
+
+def mentions(path):
+    """([(name, value)] of every memoryBank in one km-config.json, at any depth; the value in its own place). OSError = it cannot be read."""
+    found, here = [], None
+
+    def keep(pairs):   # a name written twice gives both
+        found.extend(p for p in pairs if is_memorybank(p[0]))
+        return dict(pairs)
+
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        d = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=keep)
+        s = d.get("search") if isinstance(d, dict) else None
+        here = s.get("memoryBank") if isinstance(s, dict) else None
+    except ValueError:   # a brace or a comma wrong, bent quotes, UTF-16: go by the text, where a «true» turns nothing on
+        text = re.sub(r"\[[^\[\]{}]*\]", "", raw.decode("utf-8", "replace").replace("\0", ""))   # a list holds values, not names
+        found = [(name.strip(), None if v == "null" else v or q) for before, a, name, z, colon, q, v in IN_TEXT.findall(text)
+                 if is_memorybank(name) and (colon or a and z and not before)]   # with its colon forgotten too, unless it is itself a value
+    return found, here
+
+
+def off(value):
+    return not (value is None or value is True or value in ("true", "ask"))
+
+
+def wish(path):
+    """What one km-config.json says: False = an off anywhere in it, or it cannot be read · True (in its own place only) · "ask" · None = nothing."""
+    try:
+        found, here = mentions(path)
+    except OSError:
+        return False
+    if any(off(v) for _, v in found):
+        return False
+    return True if here is True or here == "true" else "ask" if any(v == "ask" for _, v in found) else None
+
+
+def why_off(path):
+    """Which file, and what in it. The name only: the value may be another tool's settings, with its keys."""
+    try:
+        names = dict.fromkeys(json.dumps(k, ensure_ascii=False) for k, v in mentions(path)[0] if off(v))
+    except OSError as e:
+        return f"설정 파일을 읽지 못해 지난 대화를 찾지 않았습니다 — {path}({e.strerror or e})."
+    return f'지난 대화 찾기를 꺼 두었습니다 — 켜려면 {path} 의 {" · ".join(names)} 칸을 지우세요(true · "ask" 가 아닌 값은 모두 꺼짐으로 봅니다).'
+
+
+# ---------- which install ----------
+
+def config_dir():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def plugins_dir():
+    return os.environ.get("CLAUDE_CODE_PLUGIN_CACHE_DIR") or os.path.join(config_dir(), "plugins")
+
+
+def settings_files():
+    """Highest precedence first (code.claude.com/docs/en/settings): managed · project local · shared project · user.
+    The local file sits at the root of the repository — for a worktree, of its main checkout; the shared one in the folder
+    Claude Code was started in. The shell may have moved into a subfolder since, so both are looked for on the way up,
+    never above the repository or into the home folder."""
+    dirs, main, home, d = [], [], os.path.realpath(os.path.expanduser("~")), os.getcwd()
+    while True:
+        dirs.append(d)
+        git = os.path.join(d, ".git")
+        if os.path.isfile(git):
+            with open(git, encoding="utf-8", errors="replace") as f:
+                main = re.findall(r"^gitdir: (.+)[/\\]\.git[/\\]worktrees[/\\]", f.read())
+        if os.path.exists(git) or d == home or os.path.dirname(d) in (d, home):
+            break
+        d = os.path.dirname(d)
+    managed = sorted(glob.glob(os.path.join(MANAGED, "managed-settings.d", "*.json")), reverse=True) + [os.path.join(MANAGED, "managed-settings.json")]
+    return (managed + [os.path.join(x, ".claude", "settings.local.json") for x in main + dirs[::-1]]
+            + [os.path.join(x, ".claude", "settings.json") for x in dirs] + [os.path.join(config_dir(), "settings.json")])
+
+
+def version(root):
+    return str(load(os.path.join(root, "package.json")).get("version") or os.path.basename(root))
+
+
+def version_key(root):
+    return [int(x) for x in re.findall(r"\d+", version(root))]
+
+
+def has_cli(root):
+    return bool(root) and os.path.isfile(os.path.join(root, CLI))
+
+
+def in_place(pid, markets):
+    """Where a plugin runs without being copied (a relative path in a marketplace that is a folder on this computer), else None."""
+    name, _, market = pid.rpartition("@")
+    place = markets.get(market) or {}
+    folder = place.get("installLocation")
+    if not folder or (place.get("source") or {}).get("source") not in ("directory", "file"):
+        return None
+    listed = load(os.path.join(folder, ".claude-plugin", "marketplace.json")).get("plugins") or []
+    return next((os.path.normpath(os.path.join(folder, x["source"])) for x in listed
+                 if x.get("name") == name and isinstance(x.get("source"), str)), None)
+
+
+def runnable(place, cached):
+    """The folder to run: where Claude Code runs it, unless its compiled parts are missing there and another copy has them — right
+    after an update the previous version does."""
+    others = [d for c in cached for d in glob.glob(os.path.join(glob.escape(os.path.dirname(c)), "*"))]
+    tries = [d for d in [place, *cached, *sorted(filter(has_cli, others), key=version_key, reverse=True)] if has_cli(d)]
+    return next((d for d in tries if all(os.path.isfile(os.path.join(d, x)) for x in PARTS)), tries[0])
+
+
+def installs():
+    """[(on, plugin id, folder to run)] of every memory-bank on this computer, best first."""
+    lists = [(p, e) for p, e in ((p, load(p).get("enabledPlugins")) for p in settings_files()) if isinstance(e, dict)]
+    switches = [e for _, e in lists]
+    markets = load(os.path.join(plugins_dir(), "known_marketplaces.json"))
+    record = load(os.path.join(plugins_dir(), "installed_plugins.json")).get("plugins")
+    copies = {}   # plugin id -> its folders in the cache
+    if isinstance(record, dict):
+        for pid in [*record, *(p for e in switches for p in e)]:   # an in-place plugin needs no install record
+            entries = record.get(pid) or []
+            copies[pid] = [e.get("installPath") for e in (entries if isinstance(entries, list) else [entries]) if isinstance(e, dict)]
+    else:
+        for cli in glob.glob(os.path.join(glob.escape(plugins_dir()), "cache", "*", "*", "*", CLI)):
+            root = os.path.dirname(os.path.dirname(cli))
+            if not os.path.exists(os.path.join(root, ".orphaned_at")):
+                market, plugin = root.split(os.sep)[-3:-1]
+                copies.setdefault(f"{plugin}@{market}", []).append(root)
+    # neither the record nor the user's settings there: nothing says it is off (an administrator's list of other plugins does not)
+    found, unsaid = [], not isinstance(record, dict) and all(p.startswith(MANAGED) for p, _ in lists)
+    for pid, cached in copies.items():
+        place, cached = in_place(pid, markets), sorted(filter(has_cli, cached), key=version_key, reverse=True)
+        if has_cli(place) or cached:
+            found.append((next((bool(e[pid]) for e in switches if pid in e), unsaid), pid, runnable(place, cached)))
+    return sorted(found, key=lambda x: (x[0], x[1] == OFFICIAL, version_key(x[2])), reverse=True)
+
+
+# ---------- asking it ----------
+
+RUNNING = set()
+SEARCHES = {"의미": ("vector", 2), "글자": ("text", 1)}   # label: mode, how many
+
+
+def time_limit():
+    try:
+        return max(1.0, float(os.environ.get("KM_MB_TIMEOUT") or 30))
+    except ValueError:
+        return 30.0
+
+
+def end(p):
+    """The CLI searches in a child process, so the whole group has to go."""
+    try:
+        os.killpg(p.pid, signal.SIGKILL) if os.name == "posix" else p.kill()
+    except (ProcessLookupError, PermissionError):   # it has just ended by itself (macOS says «not permitted» then)
+        pass
+
+
+def stop(signum, frame):
+    for p in list(RUNNING):
+        end(p)
+    os._exit(128 + signum)
+
+
+def ask(node, root, *args):
+    """(exit code | None on timeout, stdout, stderr)."""
+    p = subprocess.Popen([node, os.path.join(root, CLI), *args], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         encoding="utf-8", errors="replace", start_new_session=os.name == "posix")
+    RUNNING.add(p)
+    try:
+        out, err = p.communicate(timeout=time_limit())
+        return p.returncode, out, err
+    except subprocess.TimeoutExpired:
+        end(p)
+        p.communicate()
+        return None, "", ""
+    finally:
+        RUNNING.discard(p)
+
+
+def blocks(out, label):
+    """[(where, text)] of a result list. `where` = the «Lines A-B in <file>» line without its size suffix."""
+    found, cur = [], None
+    for line in out.splitlines():
+        if re.match(r"\d+\. \[", line):
+            cur = [None, [f"[mb:{label}] " + line.split(". ", 1)[1]]]
+            found.append(cur)
+        elif cur and line.strip():
+            if re.match(r"\s*Lines \d+-\d+ in ", line):
+                cur[0] = re.sub(r" \([^()]*\)$", "", line.strip())
+            cur[1].append(line)
+    return [(w, "\n".join(t)) for w, t in found]
+
+
+def said(where):
+    """What was said at «Lines A-B in <file>», or None when that cannot be read here (file moved, compressed)."""
+    m = re.match(r"Lines (\d+)-(\d+) in (.+\.jsonl)$", where or "")
+    if not m or not os.path.isfile(m[3]):
+        return None
+    words, n = [], 0
+    with open(m[3], encoding="utf-8", errors="replace", newline="\n") as f:
+        for line in f:
+            n += 1
+            if n > int(m[2]):
+                break
+            if n >= int(m[1]):
+                try:   # only the talk itself: the keys of the record (type, message, content …) are words of many questions
+                    d = json.loads(line)
+                    # an attachment is a message the user sent while Claude was working
+                    talk = d["message"]["content"] if "message" in d else d["attachment"]["prompt"]
+                except (ValueError, KeyError, TypeError):
+                    continue
+                words += [talk] if isinstance(talk, str) else [str(x.get("text") or "") for x in talk or [] if isinstance(x, dict)]
+            n += len(re.findall("[\u2028\u2029]|\r(?!\n)", line))   # memory-bank numbered the lines with Node's readline, which ends one here too
+    return " ".join(words).strip() or None
+
+
+def shares_a_word(query, talk):
+    """Any word of the question in the talk? Up to two trailing letters may differ (Korean particles: 배치를 · 배치는)."""
+    talk = talk.lower()
+    for w in re.findall(r"\w{2,}", query.lower()):
+        if any(w[:n] in talk for n in ([len(w)] if w.isascii() else range(len(w), max(1, len(w) - 3), -1))):
+            return True
+    return False
+
+
+def no_parts(err):
+    return bool(re.search(r"ERR_MODULE_NOT_FOUND|Cannot find (package|module)|Could not locate the bindings file|ERR_DLOPEN_FAILED", err))
+
+
+def reason(err):
+    lines = [x.strip() for x in err.splitlines() if x.strip()]
+    return next((x for x in lines if re.search(r"error|cannot|failed", x, re.I)), lines[0] if lines else "까닭을 말하지 않음")[:160]
+
+
+# ---------- answer ----------
+
+SAY = {"timeout": "시간 초과", "error": "오류"}
+
+
+def report(state, hits=0, note="", tail=""):
+    print(f"MB_STATE={state} mb_hits={hits}")
+    print("MB_TAIL=+ 메모리뱅크" + (tail or f"({SAY.get(state, state)}·{hits}건)"))
+    if note:
+        print("MB_NOTE=" + note)
+
+
+def first_time(pid, configs):
+    """What the user should know before the first past conversation reaches an answer. The file named is the last place, there or not:
+    callers put the one read from every folder last. Off in this folder's own file alone would leave it on in every other."""
+    path = os.path.abspath(configs[-1])
+    off = '"search": {"memoryBank": false}'
+    if not os.path.isfile(path):
+        off = f"{path} 를 만들어 {{{off}}}"
+    else:
+        off = f'{path} 의 "search" 안에 "memoryBank": false' if isinstance(load(path).get("search"), dict) else f"{path} 에 {off}"
+    return (f"지난 대화도 함께 찾습니다. 찾기는 내 PC 안에서 하고, 찾은 조각은 답을 쓸 때 {READER}에게 전달됩니다. 메모리뱅크는 대화를 정리할 때도 "
+            f"Claude(Haiku)를 씁니다. KM 에서 끄려면 {off} 를 적고, 메모리뱅크를 통째로 끄려면 claude plugin disable {pid} 를 치세요.")
+
+
+def remember_told():
+    try:
+        os.makedirs(os.path.dirname(TOLD), exist_ok=True)
+        with open(TOLD, "w", encoding="utf-8") as f:
+            f.write("/km:search 가 «지난 대화도 함께 찾습니다» 안내를 보여 주었다는 표시입니다. 지우면 한 번 더 보여 줍니다.\n")
+    except OSError:
+        pass
+
+
+def main():
+    for s in (sys.stdout, sys.stderr):
+        s.reconfigure(encoding="utf-8", errors="replace")
+    signal.signal(signal.SIGTERM, stop)
+    a = argparse.ArgumentParser()
+    a.add_argument("--query", default="")
+    a.add_argument("--config", action="append", default=[])
+    a.add_argument("--status", action="store_true")
+    o = a.parse_args()
+    configs = list(filter(None, o.config)) or CONFIGS
+    files = list(filter(there, configs))
+    wishes = [wish(p) for p in files]
+    wanted = wishes[:1] == [True]
+
+    def quiet(state, tail, note=""):
+        """Nothing to search. Only the setup screen says more than the state."""
+        if o.status:
+            return report(state, tail=tail, note=note)
+        print(f"MB_STATE={state} mb_hits=0")
+
+    if False in wishes:
+        return quiet("disabled(config)", " 꺼짐(설정)", " ".join(why_off(os.path.abspath(p)) for p, w in zip(files, wishes) if w is False))
+    found = installs()
+    if not found:
+        return quiet("absent", " 없음")
+    on, pid, root = found[0]
+    if not on and not wanted:
+        return quiet("disabled(plugin)", " 꺼짐(플러그인)", f"메모리뱅크 플러그인이 꺼져 있어 지난 대화를 찾지 않았습니다 — 켜기: claude plugin enable {pid} · "
+                     f'KM 에서만 쓰기: {os.path.abspath((files or configs)[0])} 에 "search": {{"memoryBank": true}}')
+    if "ask" in wishes and not wanted:
+        path = os.path.abspath(files[wishes.index("ask")])
+        return report("ask", tail=" 켜기 전", note=f'지난 대화도 함께 찾을 수 있지만 아직 켜지 않았습니다. 켜려면 {path} 의 "memoryBank": "ask" 를 "memoryBank": true 로 '
+                      f"바꾸세요(찾기는 내 PC 안에서 하고, 찾은 조각은 답을 쓸 때 {READER}에게 전달됩니다).")
+    node = shutil.which("node")
+    if not node:
+        return report("notready", tail=" 준비 중(node 없음)", note="node 를 찾지 못해 메모리뱅크를 부르지 못했습니다 — 메모리뱅크는 Node.js 가 있어야 돕니다.")
+
+    def indexed():
+        """(exit code | None on timeout, exchanges in the index | None when it does not say, stderr)."""
+        rc, out, err = ask(node, root, "stats")
+        m = re.search(r"Total Exchanges:\s*([\d.,]+)", out)
+        return rc, int(re.sub(r"\D", "", m[1])) if m else None, err
+
+    notready = ("notready", 0, "메모리뱅크의 부품이 아직 덜 깔렸습니다 — Claude Code 를 새로 켜 2~3분 열어 두면 저절로 깔리고, 그다음에 켤 때부터 지난 대화가 "
+                f'찾아집니다(계속 이러면 한 번 치기: npm --prefix "{root}" install).', " 준비 중(부품 없음)")
+    empty = ("empty", 0, "메모리뱅크에 색인된 지난 대화가 아직 없습니다 — Claude Code 를 한 번 더 켜면 뒤에서 색인합니다"
+             f'(지금 하기: node "{os.path.join(root, CLI)}" sync).', " 준비 중(색인 빔)")
+    notice = first_time(pid, configs)
+    if o.status:
+        rc, n, err = indexed()
+        if rc is None:
+            return report("timeout", tail=" 시간 초과", note="메모리뱅크가 제한 시간 안에 답하지 않아 지난 대화를 찾을 수 있는지 확인하지 못했습니다 — 잠시 뒤 다시 해 보세요.")
+        if rc:
+            return report(*notready) if no_parts(err) else report("error", tail=" 오류", note=f"메모리뱅크가 오류로 답하지 못했습니다: {reason(err)}")
+        return report(*empty) if n == 0 else report("ok", tail=f" 연결됨({pid} {version(root)}" + (f" · 지난 대화 {n:,}개)" if n else ")"), note=notice)
+
+    # a leading dash would be read as an option; a space in front is ignored by both searches
+    q = " " + o.query if o.query.startswith("-") else o.query
+    hits, weak, seen, state, why, late = 0, 0, set(), "ok", "", ""
+    for label, (mode, n) in SEARCHES.items():
+        rc, out, err = ask(node, root, "search", q, "--" + mode, "--limit", str(n))
+        if rc is None:
+            state, late = "timeout", label
+        elif rc != 0:
+            if no_parts(err):
+                return report(*notready)
+            state, why = ("error" if state == "ok" else state), why or reason(err)
+        for where, text in blocks(out if rc == 0 else "", label):
+            if hits == MAX_BLOCKS or (where and where in seen):
+                continue
+            # The meaning search always returns its nearest conversations, related or not (an unrelated question scored 77–82% on
+            # 1.10.0), so a block that shares no word with the question is marked. Unknown (file not readable) is not marked.
+            talk = said(where)
+            if talk and not shares_a_word(o.query, talk):
+                weak += 1
+                text += "\n   ⚠ 질문 낱말이 없음 — 뜻이 가장 가까운 대화일 뿐, 무관할 수 있음"
+            new = not hits and not os.path.exists(TOLD)
+            print(f"MB_NOTE={notice}\n{text}" if new else text, flush=True)   # in one piece: this script may be stopped at any time
+            if new:
+                remember_told()
+            seen.add(where)
+            hits += 1
+    if state == "ok" and not hits and indexed()[1] == 0:
+        return report(*empty)
+    if state == "timeout" and hits:   # the other half did answer
+        half, first = ("뜻 찾기", "(처음에는 뜻 찾기 모델 약 130MB 를 받느라 오래 걸립니다)") if late == "의미" else ("글자 찾기", "")
+        return report(state, hits, f"메모리뱅크의 {half}가 제한 시간 안에 끝나지 않았습니다{first} — 위 {hits}건은 나머지 찾기에서 나온 것입니다.")
+    if state == "timeout":
+        return report(state, hits, "메모리뱅크가 제한 시간 안에 답하지 않아 건너뛰었습니다(처음에는 뜻 찾기 모델 약 130MB 를 받느라 오래 걸립니다).")
+    if state == "error":
+        return report(state, hits, f"메모리뱅크 오류로 지난 대화를 다 찾지 못했습니다: {why}")
+    if hits and weak == hits:
+        return report(state, hits, f"질문 낱말이 든 지난 대화가 없습니다 — 위 {hits}건은 뜻이 가장 가까운 것일 뿐이니, 첫 문장이 질문과 맞지 않으면 «맞는 지난 대화 없음»으로 적습니다.",
+                      f"(ok·{hits}건 · 질문 낱말 없음)")
+    return report(state, hits)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as e:   # whatever is odd on this machine, the search around it goes on and says so
+        report("error", note=f"메모리뱅크를 찾다가 멈췄습니다: {type(e).__name__}: {e}"[:200])

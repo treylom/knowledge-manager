@@ -1,5 +1,5 @@
 ---
-description: 지식관리 설계 상담 — 폴더·MOC·wiki 대상·스킬 추천을 KM-DESIGN 문서로
+description: 지식관리 설계 상담 — 폴더·MOC·wiki 대상·스킬 추천을 KM-DESIGN 문서로 · 이럴 때(한) — km interview / 볼트 구조 상담 / 폴더·MOC 어떻게 짜 · when (en) — km interview / help me design my vault / vault structure interview
 allowedTools: Read, Write, Bash, Glob, Grep
 ---
 
@@ -18,7 +18,7 @@ $ARGUMENTS
 ```bash
 # VAULT_PATH 결정 — search.md Phase -1 규칙 그대로(추측 금지)
 if [ -z "$VAULT_PATH" ]; then
-  VAULT_PATH="$(python3 -c "import json,sys;d=json.load(open('km-config.json'));print(d.get('storage',{}).get('obsidian',{}).get('vaultPath',''))" 2>/dev/null)"
+  VAULT_PATH="$(python3 -c "import json,sys;d=json.load(open('km-config.json',encoding='utf-8-sig'));print(d.get('storage',{}).get('obsidian',{}).get('vaultPath',''))" 2>/dev/null)"
 fi
 if [ -z "$VAULT_PATH" ]; then
   OBSIDIAN_JSON=$(ls -1 "$HOME/Library/Application Support/obsidian/obsidian.json" /mnt/c/Users/*/AppData/Roaming/obsidian/obsidian.json "$APPDATA/obsidian/obsidian.json" 2>/dev/null | head -1)

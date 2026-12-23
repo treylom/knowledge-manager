@@ -5,10 +5,13 @@
 
 보는 것: 지원·미지원 갈래와 까닭 · 하위 폴더 · 숨김·링크·빈 파일·큰 파일 · 한글 이름 ·
 종료 코드(0 넣을 것 있음 / 1 없음 / 2 측정 불가) · JSON 모양 · 같은 입력이면 같은 출력 ·
-원본 폴더가 바이트·수정 시각까지 그대로인지 · --json 머리글(frontmatter 칸 · 첫 제목 · 본문 앞 400자 · PDF 빈 값 · 표에는 안 실림). 임시 폴더만 만들고 지운다. 표준 라이브러리만.
+원본 폴더가 바이트·수정 시각까지 그대로인지 · --json 머리글(frontmatter 칸 · 첫 제목 · 본문 앞 400자 · PDF 빈 값 · 표에는 안 실림) ·
+이름에 특수 글자가 든 파일은 건너뛰고 표에 몇 건인지 적는지 · 띄어쓰기 · 작은따옴표 · 괄호 · & · 맨 앞 «-» 가 든 이름은 일꾼의 명령까지 그대로 가는지. 임시 폴더만 만들고 지운다. 표준 라이브러리만.
 """
 import json
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -173,6 +176,71 @@ with tempfile.TemporaryDirectory() as tmp:
     check("exit-2-missing-folder", rc2 == 2 and "측정 불가" in err2, "rc=%d" % rc2)
     rc3, _, err3 = run(os.path.join(src, "a.md"))
     check("exit-2-file-not-folder", rc3 == 2 and "측정 불가" in err3, "rc=%d" % rc3)
+
+    # ── 이름에 특수 글자 ─────────────────────────────────────
+    odd_dir = os.path.join(tmp, "이름")
+    made = 0
+    for n in ("가격 $100.md", "따옴표 \"안\".txt", "글자 `한 쌍`.md", "역\\슬래시.txt", "줄\n바꿈.txt", "합치면 달라짐 \u1fef.txt", "폴더 $/안쪽.pdf"):
+        try:
+            write(odd_dir, n)
+            made += 1
+        except OSError:      # 그 글자를 못 쓰는 파일 시스템
+            pass
+    fine = ["& 와 (괄호) ! # %.txt", "-맨 앞 줄.txt", "Tom's 노트.md", "폴더/안쪽.md"]
+    for n in fine:
+        write(odd_dir, n)
+    rc_o, out_o, _ = run(odd_dir, "--json", "--vault", empty_vault)
+    data = json.loads(out_o)
+    check("odd-names-left-out", rc_o == 0 and [e["path"] for e in data["include"]] == fine, str([e["path"] for e in data["include"]]))
+    named = [e for e in data["skip"] if e["reason"] == "이름에 특수 글자 — 이름을 바꾼 뒤 다시"]
+    check("odd-names-reason-each", made >= 2 and len(named) == made and data["counts"] == {"include": len(fine), "skip": made}, str(data["skip"]))
+    check("odd-letters-shown-as-box", {"가격 □100.md", "폴더 □/안쪽.pdf"} <= {e["path"] for e in named} and not [e for e in named if re.search("[$`\"\\\\\n]", e["path"])], str(named))
+    _, table_o, _ = run(odd_dir)
+    check("odd-names-counted-in-table", "\n이름 때문에 뺀 것: %d건 — " % made in table_o and "이름을 바꾼 뒤 다시 해 주세요" in table_o, table_o[:300])
+    check("ordinary-table-has-no-such-line", "이름 때문에" not in out_a and "이름 때문에" not in run(cls)[1])
+    rc_p, out_p, err_p = run(os.path.join(odd_dir, "폴더 $"), "--json")
+    check("odd-source-folder-does-not-start", rc_p == 2 and out_p == "" and "이름을 바꾼 뒤 다시" in err_p and "$/" not in err_p and "폴더 □" in err_p, err_p)
+
+    # ── 일꾼 글에 적힌 명령에 그 밖의 이름을 그대로 채워 친다 ──
+    gate = os.path.join(REPO, "scripts", "km_delegation_gate.py")
+    env = dict(os.environ, TMPDIR=os.path.join(tmp, "t"), LANG="en_US.UTF-8")
+    os.makedirs(env["TMPDIR"])
+
+    def gate_plan(vault, plan_text, *more):
+        write(tmp, "plan.json", plan_text.encode("utf-8"))
+        return subprocess.run([sys.executable, "-I", "-B", gate, "plan", "--command", "bulk", "--vault", vault, "--plan-json", os.path.join(tmp, "plan.json"), "--json"] + list(more),
+                              env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8")
+
+    plan = json.loads(gate_plan(empty_vault, out_o).stdout)
+    check("odd-names-never-ordered", [t["source_rel"] for t in plan["tasks"]] == fine, str(plan["tasks"]))
+    with open(os.path.join(REPO, "agents", "bulk-worker.md"), encoding="utf-8") as fh:
+        worker = fh.read()
+    with open(os.path.join(REPO, "commands", "bulk.md"), encoding="utf-8") as fh:
+        bulk = fh.read()
+    look = re.search(r"^grep -rlF .*$", worker, re.M).group(0)
+    leave = re.search(r"^ *(python3 .* receipt .*)$", bulk, re.M).group(1)
+    check("receipt-reason-is-a-set-word", "<까닭 낱말" in leave and "«이미 있음» «칸 없음» «본문 없음» «PDF 못 읽음» «못 씀»" in worker and "«이미 있음» «칸 없음» «본문 없음» «PDF 못 읽음» «못 씀»" in bulk)
+    for shell in [s for s in ("bash", "zsh") if shutil.which(s)]:
+        for t in plan["tasks"] + [dict(plan["tasks"][0], source_value="-맨 앞 줄.txt")]:
+            note = os.path.join(empty_vault, "찾을 노트.md")
+            with open(note, "w", encoding="utf-8") as fh:
+                fh.write("---\nsource: \"%s\"\n---\n" % t["source_value"])
+            cmds = [look, leave]
+            for slot, value in (("<KM_GATE>", gate), ("<KM_RUN>", plan["run"]), ("<볼트>", empty_vault), ("<원본>", t["source"]), ("<source 값>", t["source_value"]), ("<저장 자리>", t["note_path"]), ("<번호>", t["id"]),
+                                ("<ok|skip|fail>", "ok"), ("<너의 모델 이름 · 모르면 unknown>", "haiku"), ("<까닭 낱말 · 성공이면 빈칸>", "")):
+                cmds = [c.replace(slot, value) for c in cmds]
+            done = [subprocess.run([shell, "-c", c], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, universal_newlines=True, encoding="utf-8") for c in cmds]
+            with open(os.path.join(plan["run"], "receipts", t["id"] + ".json"), encoding="utf-8") as fh:
+                left = json.loads(fh.read())
+            check("%s-%s" % (shell, t["source_value"]), done[0].stdout.strip() == note and done[1].returncode == 0 and (left["note"], left["source"]) == (t["note_path"], t["source_value"]),
+                  "".join(d.stdout + d.stderr for d in done)[-200:])
+            os.remove(note)
+    odd_vault = os.path.join(tmp, "볼트 $")
+    os.makedirs(odd_vault)
+    p = gate_plan(odd_vault, out_o)
+    check("odd-vault-path-does-not-start", p.returncode == 2 and p.stdout == "" and "볼트 경로에" in p.stderr and "이름을 바꾼 뒤 다시" in p.stderr, p.stderr)
+    p = gate_plan(empty_vault, run(odd_dir, "--json", "--folder", "자료 $")[1])
+    check("odd-save-folder-does-not-start", p.returncode == 2 and p.stdout == "" and "저장 자리에" in p.stderr, p.stderr)
 
 if fails:
     print("\nFAILED: %d — %s" % (len(fails), ", ".join(fails)))

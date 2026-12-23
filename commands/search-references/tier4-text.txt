@@ -5,8 +5,10 @@
 
 ### Tier 4 — 텍스트 검색 (비상 폴백, 항상 가능)
 ```bash
-grep -rln "${QUERY}" "${STRUCT_DIR}" --include="*.md" 2>/dev/null  # 3문서 우선
-grep -rn "${QUERY}" "${VAULT_PATH}" --include="*.md" -l | head -20
+KM_FTS_PY="${CLAUDE_PLUGIN_ROOT}/scripts/km_fts5_ws.py"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY="./.claude/scripts/km_fts5_ws.py"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY="$(find "$HOME/.claude/plugins/cache" "$HOME/.codex/plugins" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"; command grep -qs -- --check "$KM_FTS_PY" || KM_FTS_PY=""  # 색인에서 뺀 폴더 거르개(2.0.3)
+km_keep() { if [ -n "$KM_FTS_PY" ]; then python3 -I -B "$KM_FTS_PY" drop-excluded "$@" --vault "${VAULT_PATH}"; else command grep -qis '"excludeDirs"' "${VAULT_PATH}/km-config.json" || cat; fi; }
+grep -rln "${QUERY}" "${STRUCT_DIR}" --include="*.md" 2>/dev/null | km_keep  # 3문서 우선
+grep -rn "${QUERY}" "${VAULT_PATH}" --include="*.md" -l | km_keep | head -20
 ```
 - 문장형 질의는 통짜로 넣지 말고 **핵심 키워드 1~2개를 추출해** 검색한다(통짜 문장은 0히트).
 - 이 티어를 쓴 경우 답변에 **왜 여기까지 내려왔는지**를 명시한다. 문구는 `GRAPHRAG_STATE` 로 가른다:
@@ -15,6 +17,7 @@ grep -rn "${QUERY}" "${VAULT_PATH}" --include="*.md" -l | head -20
   - `unreachable` → **"GraphRAG 서버(`${SEARCH_ENDPOINT}`)가 응답하지 않아 텍스트 검색으로 대체했습니다 — 결과가 평소보다 부정확할 수 있습니다"**
   - `blocked` → **"이 세션은 네트워크가 막혀 있어 GraphRAG 서버에 접속할 수 없습니다 — 서버 문제가 아닙니다. 에이전트 실행 시 네트워크를 허용하면(codex: `-c sandbox_workspace_write.network_access=true`) 의미 검색이 살아납니다"**
   - `disabled` → **"검색 수리 스위치(`~/.claude-state/km-search-graphrag-off`)로 GraphRAG 를 일부러 꺼 둔 상태라 텍스트 검색으로 찾았습니다 — 서버 장애가 아닙니다. 되돌리기 = 그 파일 삭제"**
+  - `disabled(exclude)` → **"색인에서 뺀 폴더가 어느 것인지 알 수 없어 검색 서버에 묻지 않았습니다 — <블록이 찍은 까닭>"**. 이때는 이 티어의 텍스트 검색도 하지 않는다(위 블록도 아무것도 내지 않는다)
   - `disabled(config)` → **"이 폴더의 km-config.json 에서 검색 서버를 꺼 두어(`search.graphrag: false`) 이 볼트만 텍스트 검색으로 찾았습니다 — 서버 장애가 아닙니다. 되돌리기 = 그 키 삭제"**
   - ⚠️ 엔진이 **설치돼 있는데 응답만 없는** 경우에 "미설치"라고 쓰면 사용자는 원인을 영영 못 찾는다. 두 경우는 처방이 다르다(설치 vs 서버 점검).
 

@@ -23,6 +23,7 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 | 명령 | 이걸 치면 이렇게 돼요 | 예시 |
 |---|---|---|
 | `/km:search` | vault 에서 질문에 맞는 노트를 찾아 답과 출처를 보여줘요 | `/km:search MCP란?` |
+| `/km:search-q` · `/km:search-d` · `/km:search-w` | `/km:search`를 모드만 고정해 불러요 — 빠른(근거 노트 3개까지) · 깊은(8개까지) · 넓은(20개까지) | `/km:search-d 프롬프트 기법 비교` |
 | `/km:knowledge-manager` | 링크·PDF·영상을 노트로 만들어 vault 에 저장해요 | `/km:knowledge-manager https://example.com/article` |
 | `/km:setup` (= `/km:knowledge-manager-setup`) | 처음 한 번, vault 경로·도구·프로필을 설정해요 | `/km:setup` |
 | `/km:interview` | 「내 vault 를 어떻게 짜야 하나」 상담 → 설계 문서 1장 | `/km:interview` |
@@ -30,8 +31,15 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 | `/km:bulk` | 폴더째 들어 있는 원본 자료(md·txt·pdf)를 한 번에 노트로 넣어요(계획 표 먼저) | `/km:bulk ~/자료 --plan` |
 | `/km:tofugraph` | 검색 엔진(GraphRAG)을 설치·점검·수리해요 | `/km:tofugraph` |
 | `/km:index` | 서버 없이 쓰는 로컬 본문 색인(SQLite)을 보고·다시 짓고·뺄 폴더를 정해요(모델 호출 없음) | `/km:index status` |
-| `/km:km-update` | 플러그인을 최신으로 받고 vault 설정을 다시 입혀요 | `/km:km-update` |
+| `/km:km-update` | 업데이트하는 명령을 알려 줘요. 저장소를 클론해 쓰면 새 버전을 받고 vault 설정을 다시 입혀요 | `/km:km-update` |
 | `/km:tiro` | 티로 회의 기록(요약·전사)을 vault 로 가져와요 — 지금 한 번 · 기간·노트 선택 · 시간마다 자동(AI 토큰 소모 없음, 가이드 `docs/tiro-import.md`) | `/km:tiro setup` |
+
+### 명령을 안 쳐도 알맞은 명령을 권해요(자동 추천)
+Claude Code에서는 말로 부탁해도 알맞은 `/km:` 명령 **하나**를 Claude에게 권해요. 예: 「볼트에서 여행 계획 노트 전부 보여줘」 → `/km:search-w` · 「이 글 볼트에 저장해줘 <링크>」 → `/km:knowledge-manager` · 「km q 머신러닝」 → `/km:search-q`.
+- 권하기만 하고 직접 실행하지 않아요. 볼트·km·내 노트 같은 말이 없으면 권하지 않고, 따옴표·코드 안의 글, 「어떻게 동작해?」 같은 설명 질문, 웹·코드 검색, `5km` 같은 거리, 봇이 쓴 글(`sender_is_bot`)에는 반응하지 않아요.
+- 쓰기 명령은 조심해서 권해요: `/km:bulk`는 계획 표까지, `/km:reform`은 계획·점검까지만(적용은 권하지 않음), `/km:setup`·`/km:km-update`는 확인을 받은 뒤에 실행해요.
+- 끄기: 환경 변수 `KM_AUTO_ROUTE=off`, 또는 `km-config.json`에 `"routing": {"auto": false}`.
+- 낱말 표 = `scripts/km_route_words.json`(한·영) · 판정 = `scripts/km_route_detect.py`(Python 기본 라이브러리만 · 네트워크·볼트 읽기 없음) · 훅 = `hooks/hooks.json`(macOS·Linux·Windows). 훅이 없는 환경(Codex 등 · 플러그인 없이 프로젝트에만 설치한 경우)에서는 각 명령 설명에 적힌 낱말로 고르게 돼요.
 
 ## `/km:search` — vault 검색
 
@@ -43,6 +51,16 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 /km:search --deep 프롬프트 엔지니어링 기법 비교
 /km:search --quick 옵시디언 단축키
 ```
+모드를 직접 고르고 싶으면 짧은 명령 셋을 쓰세요. 질문 모양과 상관없이 그 모드로만 돌고, 근거 노트를 읽는 수에 상한이 있어요.
+```
+/km:search-q 옵시디언 단축키              # 빠른 검색(QUICK) · 근거 노트 3개까지
+/km:search-d 프롬프트 엔지니어링 기법 비교   # 깊은 검색(DEEP) · 8개까지
+/km:search-w 회의 기록 전부 목록            # 넓은 검색(WIDE) · 20개까지
+```
+세 명령은 `/km:search`를 그 모드로 고정해 부르는 것이라 검색 순서·답 형식은 같아요. `/km:search-d`는 근거가 모자라도 8개에서 멈추고 넓은 검색으로 넘어가지 않아요(`/km:search`는 깊은 검색에서 넓은 검색으로 넘어갈 수 있어요).
+읽기 상한 3·8·20은 명령 지침이 Claude에게 주는 지시예요. 도구가 그 수를 넘는 읽기를 막지는 않아요. 모드에 따라 수가 정해지는 것은 검색 서버에 요청하는 후보 수(5·10·20개)뿐이고, 로컬 검색 후보 목록은 모드로 잘리지 않아요.
+`km-config.json`의 `search.graphrag: false`도 같아요. 검색 절차는 검색 서버를 건너뛰도록 안내하고, 그 절차의 블록과 규칙 찾기 스크립트는 서버에 묻지 않아요. 하지만 도구로 막는 장치는 아니라서, Claude가 절차를 건너뛰고 설정된 서버 주소로 직접 요청하는 것까지 막지는 않아요(공개 질문 시험 200번 중 1번 있었어요).
+
 플래그가 없으면 질문 모양을 보고 자동으로 고릅니다 — 키워드 1~3개·「~란?」 = QUICK(즉답 3~5줄), 문장형·「비교/방법/차이」 = DEEP(상세 분석 + 연결 맥락). `--no-moc` 을 붙이면 MOC(Map of Content — 목차 노트)를 빼고 낱개 노트만 봅니다. 검색 엔진은 뒤에서 자동으로 골라요: GraphRAG 서버(있으면) → Obsidian CLI → Obsidian MCP → 텍스트 검색 순으로, 앞 단계가 없으면 다음으로 넘어갑니다.
 
 **결과는 어디에**: 채팅 답변에만 나와요. 이 명령은 **읽기 전용**이라 노트를 만들거나 고치지 않습니다. 답변 마지막 줄 `검색: <티어명> …` 이 어느 엔진으로 찾았는지 알려줘요.
@@ -51,10 +69,23 @@ Claude Code 안에서 아래 세 줄을 순서대로 치면 끝이에요.
 ```bash
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
-if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py 를 찾지 못했습니다 — /km:km-update 로 1.8.18 이상을 받은 뒤 다시 치세요"; fi
+if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py 를 찾지 못했습니다 — 터미널에서 claude plugin marketplace update knowledge-manager 와 claude plugin update km@knowledge-manager 를 차례로 실행해 1.8.18 이상을 받은 뒤 다시 치세요"; fi
 ```
 저장소를 클론했다면 `scripts/km_fts5_ws.py` 를 씁니다. `install-to-project.sh` 로 프로젝트에 설치했다면 `.claude/scripts/km_fts5_ws.py` 를 씁니다.
 만들어 두면 `/km:search` 가 본문·소제목 후보(`[fts]`)를 검색 후보에 더합니다. 발췌 한 줄(`[fts-snip]`)은 `KM_BODY_FTS_SNIPPET=on` 일 때만 나옵니다. 본문 색인에서 후보가 잡히면(GraphRAG 를 쓰지 않을 때) 답 끝 줄이 `검색: 로컬 본문 색인(FTS5) …` 로 나옵니다. 노트를 더하거나 고친 뒤에는 같은 `build` 명령을 다시 쳐야 새 내용이 반영됩니다. 화면에 보여 줄 때는 `build`·`status` 에 `--format lines` 를 붙이면 JSON 대신 한국어 몇 줄로 나오고, `build --exclude <볼트 기준 폴더>` 로 색인에서 뺄 폴더를 줄 수 있습니다. DB가 없거나 Claude Code 실행 전 셸에 `export KM_BODY_FTS=off` 를 두면 기존 검색 경로로 조용히 넘어갑니다. 자세한 사용법은 [docs/body-fts-search.md](docs/body-fts-search.md) 를 보세요.
+`/km:index exclude`로 뺀 폴더 목록은 볼트 안 `km-config.json`의 `search.excludeDirs`에 저장돼요. 색인 캐시를 지워도 남고, 이 파일이 볼트와 함께 옮겨지면 다른 기기·다른 계정에서 열어도 검색이 그 폴더를 계속 빼요. `km-config.json`을 git에서 뺐다면 다른 기기에는 옮겨지지 않으니, 그 기기에서도 한 번 더 빼세요.
+- **뺀 폴더는 KM의 검색과 저장에서 빠져요**(색인과 지도에서도요). Claude에게 그 폴더의 파일을 직접 열라고 하면 열려요. 비밀 자료를 지키는 기능이 아니에요.
+- 연결 점검과 `/km:reform`은 뺀 폴더도 함께 봐요. 뺀 폴더의 노트 이름이 목록에 나오고, 정리 계획을 승인하면 그 노트도 옮겨지거나 고쳐질 수 있어요. 승인하기 전에 계획에 뺀 폴더가 있는지 확인하세요. 연결 점검이 저장한 보고서도 노트라서 나중에 검색에 나올 수 있고, 거기 적힌 뺀 노트의 이름이 보일 수 있어요.
+
+**지난 대화도 같이 찾기(선택 · 다른 플러그인)**: 노트뿐 아니라 Claude Code와 나눈 지난 대화에서도 찾고 싶으면 [memory-bank](https://github.com/jung-wan-kim/memory-bank) 플러그인을 따로 깔아 두세요. KM에 들어 있지 않고 KM이 대신 깔지도 않지만, 깔려서 켜져 있으면 `/km:search`가 알아서 함께 찾아요(따로 이어 줄 것은 없어요).
+```
+/plugin marketplace add jung-wan-kim/memory-bank
+/plugin install memory-bank@memory-bank-dev
+```
+깐 뒤 Claude Code를 새로 켜 2~3분 열어 두면 필요한 구성 요소가 깔리고, 그다음에 켤 때 지난 대화가 색인돼요. 답의 «🧠 메모리뱅크» 칸과 마지막 줄 끝의 `+ 메모리뱅크 …`로 확인하세요(`ok` = 찾음 · `준비 중` = 아직 색인 전 · `absent` = 안 깔림 · `꺼짐` = 꺼 둠).
+지난 대화 조각이 처음 답에 들어갈 때 이 안내가 한 번 나와요: «지난 대화도 함께 찾습니다. 찾기는 내 PC 안에서 하고, 찾은 조각은 답을 쓸 때 Claude에게 전달됩니다. 메모리뱅크는 대화를 정리할 때도 Claude(Haiku)를 씁니다.» 그 뒤에 끄는 법이 내 컴퓨터의 실제 파일 경로로 붙어요.
+- **깔기 전에 알아 둘 것**: memory-bank는 이 컴퓨터에 남은 Claude Code 대화를 모두 읽어 컴퓨터 안에 사본과 색인을 만들어요. 대화에 적은 비밀번호나 열쇠도 그대로 들어가요. 그 가운데 일부는 Claude에게 가요. ① `/km:search`가 찾은 조각(많아야 3건)은 답을 쓸 때 ② 지난 대화에서 뽑아 둔 결정은 글을 보낼 때마다(KM과 상관없이 memory-bank가 스스로 붙여요) ③ 대화 내용은 세션을 켜고 끌 때 정리하느라(Claude Haiku · 사용량을 조금 써요). `/km:index exclude`로 뺀 폴더는 노트 찾기에서만 빠져요. 그 폴더의 글을 이전 대화에서 다뤘으면 지난 대화 조각으로는 나올 수 있어요. 디스크는 1GB쯤 써요(1.10.0 기준).
+- **끄기**: 플러그인을 끄거나 지우면 KM도 지난 대화를 읽지 않아요. 플러그인은 켜 둔 채 KM에서만 빼려면 `~/.config/km/km-config.json`(어느 폴더에서나 읽혀요. 한 폴더에서만 빼려면 그 폴더의 `km-config.json`)에 `"search": { "memoryBank": false }`를 적으세요. 그 파일이 없으면 `{ "search": { "memoryBank": false } }` 한 줄로 새로 만들면 돼요(위 ①만 멈춰요. ②와 ③까지 멈추려면 플러그인을 끄세요). 바로 찾지 말고 먼저 물어보게 하려면 `false` 대신 `"ask"`를 적으세요. `true`로 바꾸기 전에는 지난 대화를 부르지 않고 켜는 법만 알려 줘요.
 
 **자주 하는 실수**: 질문 없이 `/km:search` 만 치면 사용법만 나와요. 「vault 에서 찾지 못했습니다」가 뜨면 그 자료가 아직 없다는 뜻 — `/km:knowledge-manager` 로 먼저 넣으세요.
 
@@ -91,6 +122,16 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 
 **자주 하는 실수**: Windows 경로를 역슬래시로 적기. `C:\Users\...` 가 아니라 `C:/Users/...` 예요.
 
+**토큰이 든 파일은 커밋하지 않기**: 노션 토큰을 적은 `km-config.json`과 그 사본(`km-config.backup.*.json`), `.mcp.json`이 그래요. 이 파일이 든 폴더를 git으로 관리한다면 터미널에서 그 폴더로 이동해 이렇게 하세요.
+1. `.gitignore`에 `km-config*.json`과 `.mcp*.json`을 한 줄씩 적어요(파일이 없으면 그 이름으로 새로 만들어요). 맥이면 `.DS_Store`도 적어 두세요. 안 적으면 이 파일이 새로 생겼을 때 `/km:reform apply`가 멈춰요.
+2. 이미 커밋한 적이 있으면 그것만으로는 계속 커밋돼요. `git rm --cached km-config.json`을 실행하세요. 파일은 그대로 남고 git에서만 빠져요. 사본과 `.mcp.json`도 이름만 바꿔 똑같이 하면 돼요.
+3. 고친 `.gitignore`까지 커밋해요. `git add .gitignore`를 실행한 다음 `git commit -m "토큰이 든 파일을 git에서 뺌"`을 실행하세요. 2번에서 뺀 것도 함께 커밋돼요.
+4. 원격 저장소에 올린 적이 있으면 옛 커밋에 토큰이 남아 있어요. 노션에서 토큰을 새로 발급하세요.
+- 이 폴더를 다른 기기에서도 git으로 받아 쓰면 그 기기에서 3번 커밋을 받을 때(`git pull`) 그 기기의 `km-config.json`과 `.mcp.json`이 지워져요. 받기 전에 그 기기의 두 파일을 바탕화면처럼 볼트 밖에 있는 폴더에 복사해 두고, 받은 뒤 원래 폴더에 되돌려 놓으세요. `km-config.json`이 없으면 뺀 폴더(`/km:index exclude`)의 노트와 꺼 둔 지난 대화(`memoryBank`)가 다시 검색에 나올 수 있어요.
+- 그 기기에서 이 파일을 고친 적이 있으면 받기가 멈추고, git이 고친 것을 커밋하라고 말해요. 커밋하지 마세요. 먼저 볼트 밖에 복사해 둔 다음 터미널에서 `git checkout -- km-config.json`을 실행하고(`.mcp.json`을 고쳤으면 그 이름으로) 다시 받으세요. 받은 뒤 복사해 둔 파일을 되돌려 놓으면 돼요.
+- 2번을 하기 전에 만든 태그나 커밋으로 되돌리면 `km-config.json`이 옛 내용으로 바뀌고 다시 git에 들어가요. 되돌리기 전에 볼트 밖에 사본을 두세요.
+- 뺀 폴더 목록도 이 파일에 있어서 이제 git으로 옮겨지지 않아요. 폴더를 새로 빼면 다른 기기에서도 한 번 더 빼세요.
+
 ## `/km:interview` — 지식관리 설계 상담
 
 **언제 쓰나**: 「폴더를 어떻게 나누지, MOC 는 뭘로 잡지」가 막막할 때. 15분 안에 대화로 설계안을 뽑아요.
@@ -115,11 +156,13 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 /km:reform apply _meta/REFORM-PLAN-<시각>.md
 /km:reform check
 ```
-`plan`(인자 없이 쳐도 같음)은 **계획서만** 만들고 노트는 건드리지 않아요. `move`·`frontmatter`·`links` 는 그 유형만 담는 plan 단축이에요. `apply` 는 계획서 파일을 인자로 받고, 실행 전에 git 스냅샷(`km-reform-pre-<시각>` 태그, 미커밋 변경이 있으면 stash)을 자동으로 남깁니다. `check` 는 링크가 깨지지 않았는지 보는 게이트예요.
+`apply`를 치기 전에 먼저 볼트를 커밋하세요. 커밋하지 않은 것이 있으면 시작하지 않아요.
 
-**결과는 어디에**: `_meta/REFORM-PLAN-<시각>.md`(계획서) · `_meta/REFORM-REPORT-<시각>.md`(적용 결과). 되돌리기는 `git -C <vault> reset --hard km-reform-pre-<시각>`.
+`plan`(인자 없이 쳐도 같음)은 **계획서만** 만들고 노트는 건드리지 않아요. `move`·`frontmatter`·`links`는 그 유형만 담는 plan 단축이에요. `apply`는 계획서 파일을 인자로 받아요. 커밋하지 않은 것(새로 만든 노트 포함)이 있으면 무엇이 남았는지 알려 주고, 없으면 git 태그(`km-reform-pre-<시각>`)를 남긴 뒤 시작해요. git이 무시하는 노트(`.gitignore`에 적힌 것)는 정리하지 않아요. 옮길 자리에 같은 이름의 노트가 있으면 옮기지 않고 이름을 보여 줘요. 끝나면 정리 전 노트가 모두 있는지 세어 알려 줘요. `check`는 링크가 깨지지 않았는지 보는 게이트예요.
 
-**자주 하는 실수**: vault 가 git 저장소가 아니면 `apply` 가 멈춰요(스냅샷 없이는 진행 안 함). 먼저 `git -C <vault> init` 을 하세요.
+**결과는 어디에**: `_meta/REFORM-PLAN-<시각>.md`(계획서) · `_meta/REFORM-REPORT-<시각>.md`(적용 결과). 되돌리기는 `git -C <vault> reset --hard km-reform-pre-<시각>`(정리를 시작한 뒤에 새로 쓰거나 고친 것도 함께 사라져요). 그러니 정리하는 동안에는 노트를 고치지 마세요. Claude에게 되돌려 달라고 하면 사라지는 노트와 정리하는 동안 내용이 바뀐 노트를 먼저 보여 주고, 그래도 되돌릴지 언제나 물어봐요.
+
+**자주 하는 실수**: vault가 git 저장소가 아니거나 커밋하지 않은 노트가 있으면 `apply`가 멈춰요. 먼저 `git -C <vault> init`을 하고 지금 노트를 커밋하세요. 노션 토큰을 적은 `km-config.json`은 커밋하지 말고 `.gitignore`에 적으세요(방법은 위 `/km:setup`의 «토큰이 든 파일은 커밋하지 않기»).
 
 ## `/km:bulk` — 폴더째 일괄 저장 (계획 표 먼저, 넣기는 확인 뒤)
 
@@ -130,7 +173,7 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 /km:bulk ~/자료폴더 --plan
 /km:bulk ~/자료폴더
 ```
-`--plan` 은 어떤 파일을 넣고 어떤 파일을 왜 건너뛰는지 **표만** 보여 주고 아무것도 쓰지 않아요. `--plan` 없이 치면 같은 표를 보여 준 뒤 «표대로 넣기 · 일부만 · 멈추기» 를 한 번 물어보고(고르는 창은 이것 하나 — 정리 방식은 프로필이나 기본값으로 정해 표 아래에 한 줄로 보여 줘요), 고르면 일꾼들이 파일마다 노트를 만들어요(Agent 도구가 없는 환경은 하나씩 차례로). 숨김 파일·링크·빈 파일·20MB 넘는 파일·그 밖의 종류는 건너뛰고 까닭을 적어요.
+`--plan`은 어떤 파일을 넣고 어떤 파일을 왜 건너뛰는지 **표만** 보여 주고 아무것도 쓰지 않아요. `--plan` 없이 치면 같은 표를 보여 준 뒤 «표대로 넣기 · 일부만 · 멈추기»를 한 번 물어보고(고르는 창은 이것 하나 — 정리 방식은 프로필이나 기본값으로 정해 표 아래에 한 줄로 보여 줘요), 고르면 일꾼들이 파일마다 노트를 만들어요(Agent 도구가 없는 환경은 하나씩 차례로). 숨김 파일·링크·빈 파일·20MB 넘는 파일·그 밖의 종류는 건너뛰고 까닭을 적어요. 파일이나 하위 폴더 이름에 `$` · 백틱 · 큰따옴표 · 역슬래시 · 줄바꿈이 든 것도 건너뛰니, 이름을 바꾼 뒤 다시 실행하면 돼요.
 
 **결과는 어디에**: 노트는 계획 표에 파일마다 적힌 저장 폴더에 생기고(폴더는 파일 이름·첫 제목 줄·본문 앞부분의 낱말로 대본이 정해요 — 같은 자료면 늘 같은 폴더 · 노트 파일 이름은 원본 파일 이름 그대로 · 이미 넣은 원본은 «이미 있음» 으로 건너뜀), 폴더의 목차 노트에 링크 줄이 붙어요. 끝에 «넣은 것 · 건너뛴 것 · 실패» 와 «일꾼 N개에 맡김 · 위임 확인» 요약이 나오고, 로컬 본문 색인을 쓰고 있다면 `km_fts5_ws.py build` 를 다시 치라는 한 줄이 붙어요. 원본 폴더의 파일은 읽기만 해요. 일꾼 영수증 같은 실행 기록은 볼트 밖 임시 폴더에 남아요.
 
@@ -149,7 +192,7 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 /km:tofugraph heal
 /km:tofugraph auto
 ```
-인자 없이 치면 `doctor`(진단 + 처방) — 처음이면 여기부터. `build` 는 인덱스 구축(엔진이 없으면 설치 명령을 보여주고 실행 여부를 물어요), `heal` 은 1회 수리, `auto` 는 1시간마다 감시·자가치유하는 데몬을 켭니다. `guard-set` 은 노트를 일부러 줄인 뒤 기준선을 다시 잡을 때만.
+인자 없이 치면 `doctor`(진단 + 처방) — 처음이면 여기부터 시작하세요. `build`는 인덱스 구축(엔진이 없으면 설치 명령을 보여 주고 실행 여부를 물어요), `heal`은 1회 수리, `auto`는 1시간마다 감시·자가치유하는 데몬을 켜요. `auto`는 `.team-os` 배치에서만 돼요. 설치 스크립트로 설치한 경우에는 아직 쓸 수 없어요(서버가 꺼졌으면 `/km:tofugraph serve`). `guard-set`은 노트를 일부러 줄인 뒤 기준선을 다시 잡을 때만 쓰세요.
 
 **결과는 어디에**: 검색 인덱스와 서버 상태. 노트 파일은 건드리지 않아요. 진단 결과는 채팅에 요약돼요([FAIL]/[WARN] 이면 처방 줄이 같이 나옴).
 
@@ -157,7 +200,13 @@ if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/v
 
 ## `/km:km-update` — 플러그인 업데이트
 
-**언제 쓰나**: 저장소를 클론해 쓰는 사용자가 새 버전을 받을 때. vault 경로 설정을 잃지 않고 갱신해요.
+**언제 쓰나**: 새 버전을 받을 때.
+- 마켓에서 설치했으면(위 «설치»대로) 터미널에서 아래 두 줄을 차례로 실행하고 Claude Code를 다시 켜세요. `tofukyung-plugins` 마켓에서 설치했으면 두 줄의 `knowledge-manager` 자리에 `tofukyung-plugins`를 적어요. 이 명령을 치면 맞는 두 줄을 알려 주고, 아무것도 바꾸지 않아요.
+  ```
+  claude plugin marketplace update knowledge-manager
+  claude plugin update km@knowledge-manager
+  ```
+- 저장소를 클론해 쓰면 이 명령이 vault 경로 설정을 잃지 않고 갱신해요. 아래는 이 경우의 설명이에요.
 
 **치는 법**
 ```
@@ -237,6 +286,7 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 | Command | What happens when you type it | Example |
 |---|---|---|
 | `/km:search` | Finds notes in your vault that answer a question, with sources | `/km:search What is MCP?` |
+| `/km:search-q` · `/km:search-d` · `/km:search-w` | `/km:search` with the mode fixed — quick (up to 3 evidence notes) · deep (up to 8) · wide (up to 20) | `/km:search-d compare prompt techniques` |
 | `/km:knowledge-manager` | Turns a link, PDF, or video into a note and saves it to your vault | `/km:knowledge-manager https://example.com/article` |
 | `/km:setup` (= `/km:knowledge-manager-setup`) | One-time setup: vault path, tools, your profile | `/km:setup` |
 | `/km:interview` | A consultation on how to structure your vault → one design document | `/km:interview` |
@@ -244,8 +294,15 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 | `/km:bulk` | Files a whole folder of source material (md, txt, pdf) as notes in one go (plan table first) | `/km:bulk ~/sources --plan` |
 | `/km:tofugraph` | Installs, checks, and repairs the GraphRAG search engine | `/km:tofugraph` |
 | `/km:index` | Shows, rebuilds, or excludes folders from the local body index (SQLite) that search uses without a server — no LLM calls | `/km:index status` |
-| `/km:km-update` | Pulls the latest plugin version and re-applies your vault settings | `/km:km-update` |
+| `/km:km-update` | Tells you the update command. If you use a clone of the repository, pulls the latest version and re-applies your vault settings | `/km:km-update` |
 | `/km:tiro` | Imports Tiro meeting records (summary + transcript) into your vault — now, by date range / picked notes, or on a schedule with no LLM calls (guide in Korean: `docs/tiro-import.md`) | `/km:tiro setup` |
+
+### Suggested command without typing it (auto-routing)
+In Claude Code, a plain request also gets **one** matching `/km:` command suggested to Claude. For example: "list all my notes on trip planning" → `/km:search-w` · "save this to my vault <link>" → `/km:knowledge-manager` · "km q machine learning" → `/km:search-q`.
+- It only suggests; it never runs the command. Without a vault word (vault · km · my notes) it suggests nothing, and it ignores text inside quotes or code, "how does it work?" questions, web or code searches, distances like `5km`, and bot messages (`sender_is_bot`).
+- Write commands are suggested carefully: `/km:bulk` up to the plan table, `/km:reform` up to plan/check only (never apply). `/km:setup` and `/km:km-update` run only after you confirm.
+- Turn it off with `KM_AUTO_ROUTE=off`, or `"routing": {"auto": false}` in `km-config.json`.
+- Word table = `scripts/km_route_words.json` (Korean · English) · detector = `scripts/km_route_detect.py` (Python standard library only · no network, no vault reads) · hook = `hooks/hooks.json` (macOS · Linux · Windows). Where hooks are not available (Codex and others, or a project-only install without the plugin), the trigger words in each command description guide the choice.
 
 ## `/km:search` — Search Your Vault
 
@@ -257,6 +314,16 @@ The third line, `/km:setup`, walks you through the vault path, tool installation
 /km:search --deep compare prompt engineering techniques
 /km:search --quick obsidian shortcuts
 ```
+To pick the mode yourself, use the three short commands. They run in that mode whatever the question looks like, with a cap on how many evidence notes are read.
+```
+/km:search-q obsidian shortcuts                  # quick (QUICK) · up to 3 evidence notes
+/km:search-d compare prompt engineering techniques # deep (DEEP) · up to 8
+/km:search-w list every meeting note             # wide (WIDE) · up to 20
+```
+Each one calls `/km:search` with the mode fixed, so the search order and answer format are the same. `/km:search-d` stops at 8 notes even when evidence is still missing and does not move up to the wide mode (plain `/km:search` may move from deep to wide).
+The 3 · 8 · 20 read limits are instructions the command text gives Claude; no tool blocks a read past that number. The only count fixed by the mode is how many candidates are requested from the search server (5 · 10 · 20); the local candidate list is not cut by mode.
+`search.graphrag: false` in `km-config.json` works the same way. The search procedure tells Claude to skip the search server, and the procedure's own blocks and the rule-lookup script do not contact it. It is not a tool-level block, though: if Claude skips the procedure and calls the configured server address directly, nothing stops that request (seen once in 200 public test questions).
+
 With no flag, the command picks a mode from the shape of your question: one to three keywords or a "what is X?" question gets QUICK (a direct answer in 3–5 lines); a full sentence or a "compare / how to / difference" question gets DEEP (a structured analysis plus the surrounding link context). Add `--no-moc` to skip MOC notes (Maps of Content — index notes) and search only atomic notes. The search engine is chosen for you: GraphRAG server (if installed) → Obsidian CLI → Obsidian MCP → plain text search, falling through whenever a stage is missing.
 
 **Where the result goes**: Only into the chat reply. This command is **read-only** — it never creates or edits a note. The last line of the reply, `검색: <tier> …`, tells you which engine answered.
@@ -265,10 +332,23 @@ With no flag, the command picks a mode from the shape of your question: one to t
 ```bash
 KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*knowledge-manager/km/*' 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_FTS" ] || KM_FTS="$(find "$HOME/.claude/plugins/cache" -name km_fts5_ws.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
-if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py not found — run /km:km-update to install 1.8.18+ and try again"; fi
+if [ -f "$KM_FTS" ]; then python3 -I -B "$KM_FTS" build --vault "/path/to/your/vault"; else echo "km_fts5_ws.py not found — run claude plugin marketplace update knowledge-manager, then claude plugin update km@knowledge-manager, to install 1.8.18+ and try again"; fi
 ```
 Cloned repo: use `scripts/km_fts5_ws.py`. Project install (`install-to-project.sh`): use `.claude/scripts/km_fts5_ws.py`.
 Once built, `/km:search` adds body and section candidates (`[fts]` lines). One-line excerpts (`[fts-snip]`, snippet body capped at 160 UTF-8 bytes) appear only when `KM_BODY_FTS_SNIPPET=on` is set in the shell environment before starting Claude Code. When GraphRAG is not active and the local index finds hits, the reply footer reports `검색: 로컬 본문 색인(FTS5) …`. Re-run the `build` command after adding or editing notes. For screen demos, add `--format lines` to `build` and `status` for a few readable Korean lines instead of JSON, and use `build --exclude <vault-relative folder>` (repeatable) to keep folders out of the index. With no database, or with `export KM_BODY_FTS=off` set before starting Claude Code, search quietly falls back to the usual engines. Details (Korean): [docs/body-fts-search.md](docs/body-fts-search.md).
+Folders left out with `/km:index exclude` are saved in the vault's own `km-config.json` (`search.excludeDirs`). The list is still there after the index cache is deleted, and when this file moves with the vault, those folders stay out of search on another machine or account too. If you keep `km-config.json` out of git, it does not reach your other machine, so leave the folders out there as well.
+- **Left-out folders stay out of KM's search and saving** (and out of the index and the maps). If you ask Claude to open a file in such a folder directly, it opens. This is not a way to protect secrets.
+- The link audit and `/km:reform` still look at left-out folders. Names of notes in them appear in the lists, and if you approve a plan those notes can be moved or edited too. Check the plan for left-out folders before you approve it. The report the link audit saves is also a note, so it can come up in a later search and show the names of left-out notes written in it.
+
+**Past conversations too (optional · separate plugin)**: To search your past Claude Code conversations as well as your notes, install the [memory-bank](https://github.com/jung-wan-kim/memory-bank) plugin yourself. KM neither contains it nor installs it for you, but once it is installed and turned on, `/km:search` finds and uses it on its own — there is nothing to connect.
+```
+/plugin marketplace add jung-wan-kim/memory-bank
+/plugin install memory-bank@memory-bank-dev
+```
+After installing, start Claude Code again and leave it open for two or three minutes so its parts can install; your past conversations are indexed the next time you start it. Check the «🧠 메모리뱅크» section of an answer and the end of its last line, `+ 메모리뱅크 …` (`ok` = searched · `준비 중` = not indexed yet · `absent` = not installed · `꺼짐` = turned off).
+The first time a piece of a past conversation goes into an answer, you see one note (in Korean) that says: past conversations are searched too; the search runs on your PC and the pieces it finds are passed to Claude when it writes the answer; memory-bank also uses Claude (Haiku) to tidy up conversations. It ends with how to turn this off, naming the actual file on your computer.
+- **Before you install it**: memory-bank reads every Claude Code conversation on this computer and keeps a copy and an index of them on the computer. Passwords or keys typed into a conversation are copied as they are. Some of it goes to Claude: (1) the pieces `/km:search` finds (three at most) when an answer is written, (2) decisions taken from past conversations with every message you send (memory-bank adds these by itself, with or without KM), (3) conversations when a session starts or ends, to tidy them up (Claude Haiku, a little of your usage). Folders left out with `/km:index exclude` are left out of note search only: if a conversation once quoted a note from such a folder, that piece can still come up. It takes about 1 GB of disk (as of 1.10.0).
+- **Turning it off**: when the plugin is disabled or uninstalled, KM stops reading past conversations too. To keep the plugin but leave it out of KM, put `"search": { "memoryBank": false }` in `~/.config/km/km-config.json` (read from every folder; for one folder only, use the `km-config.json` in that folder). If that file does not exist, create it with this one line: `{ "search": { "memoryBank": false } }`. This stops (1) only; to stop (2) and (3) as well, disable the plugin. To be asked first, write `"ask"` instead of `false`. Until you change it to `true`, past conversations are not searched and KM only tells you how to turn them on.
 
 **Common mistake**: Typing `/km:search` with no question only prints the usage line. If you see "no related material in the vault", the material isn't there yet — add it first with `/km:knowledge-manager`.
 
@@ -305,6 +385,16 @@ It asks, in order: ① whether you use Obsidian → ② your vault path (or a lo
 
 **Common mistake**: Writing a Windows path with backslashes. Use `C:/Users/...`, not `C:\Users\...`.
 
+**Keep files with tokens out of git**: that means a `km-config.json` that holds your Notion token, its copies (`km-config.backup.*.json`), and `.mcp.json`. If git tracks the folder they are in, go to that folder in a terminal and do this.
+1. Add `km-config*.json` and `.mcp*.json` to `.gitignore`, one per line (create the file if there isn't one). On a Mac, add `.DS_Store` too; otherwise a new one can stop `/km:reform apply`.
+2. If the file was ever committed, that alone does not stop it from being committed again. Run `git rm --cached km-config.json`. The file stays; git just stops tracking it. Do the same for the copies and `.mcp.json`.
+3. Commit, including the changed `.gitignore`: run `git add .gitignore`, then `git commit -m "Keep token files out of git"`. What you removed in step 2 goes into the same commit.
+4. If you ever pushed it, the token is still in the old commits. Issue a new token in Notion.
+- If you also use this folder on another machine through git, pulling the commit from step 3 on that machine (`git pull`) deletes its `km-config.json` and `.mcp.json`. Before you pull, copy both files on that machine to a folder outside the vault, such as the desktop, and put them back afterwards. Without `km-config.json`, notes in left-out folders (`/km:index exclude`) and past conversations you turned off (`memoryBank`) can show up in searches again.
+- If the file was edited on that machine, the pull stops and git tells you to commit your changes. Don't commit them. First copy the file outside the vault, then run `git checkout -- km-config.json` in a terminal (use `.mcp.json` if that is the one you edited) and pull again. Afterwards, put the copy back.
+- If you roll back to a tag or commit made before step 2, `km-config.json` goes back to its old content and is tracked again. Keep a copy outside the vault before you roll back.
+- The list of left-out folders is in this file, so git no longer carries it. When you leave out another folder, do the same on your other machine.
+
 ## `/km:interview` — Vault Design Consultation
 
 **When to use it**: When you're stuck on "how should I split folders, what should my MOCs be?" A 15-minute conversation produces a design.
@@ -329,11 +419,13 @@ It asks five anchor questions one at a time and follows up once on each answer (
 /km:reform apply _meta/REFORM-PLAN-<timestamp>.md
 /km:reform check
 ```
-`plan` (also the default with no argument) writes **only a plan** and touches no notes. `move`, `frontmatter`, and `links` are shortcuts for a plan limited to that one kind of change. `apply` takes the plan file as its argument and, before doing anything, saves a git snapshot (a `km-reform-pre-<timestamp>` tag, or a stash if there are uncommitted changes). `check` is the gate that verifies no links were broken.
+Commit your vault before you type `apply`. It does not start while anything is uncommitted.
 
-**Where the result goes**: `_meta/REFORM-PLAN-<timestamp>.md` (the plan) and `_meta/REFORM-REPORT-<timestamp>.md` (what was applied). To roll back: `git -C <vault> reset --hard km-reform-pre-<timestamp>`.
+`plan` (also the default with no argument) writes **only a plan** and touches no notes. `move`, `frontmatter`, and `links` are shortcuts for a plan limited to that one kind of change. `apply` takes the plan file as its argument. If anything is uncommitted (new notes included) it tells you what is left; otherwise it saves a git tag (`km-reform-pre-<timestamp>`) and begins. It leaves alone the notes git ignores (those listed in `.gitignore`). If a note with the same name is already in the target folder, it does not move the note and shows you the name. When it finishes, it counts whether every note from before is still there and tells you. `check` is the gate that verifies no links were broken.
 
-**Common mistake**: Running `apply` on a vault that isn't a git repository — it stops, because it won't proceed without a snapshot. Run `git -C <vault> init` first.
+**Where the result goes**: `_meta/REFORM-PLAN-<timestamp>.md` (the plan) and `_meta/REFORM-REPORT-<timestamp>.md` (what was applied). To roll back: `git -C <vault> reset --hard km-reform-pre-<timestamp>` (anything you wrote or edited after the reform started goes away too). So don't edit notes while a reform is running. If you ask Claude to roll back, it first shows which notes would disappear and which notes changed during the reform, and always asks whether to go ahead.
+
+**Common mistake**: Running `apply` on a vault that isn't a git repository, or with uncommitted notes — it stops. Run `git -C <vault> init` and commit your current notes first. Do not commit a `km-config.json` that holds your Notion token: list it in `.gitignore` (see «Keep files with tokens out of git» under `/km:setup`).
 
 ## `/km:bulk` — File a Whole Folder (Plan Table First, Filing After You Confirm)
 
@@ -344,7 +436,7 @@ It asks five anchor questions one at a time and follows up once on each answer (
 /km:bulk ~/sources --plan
 /km:bulk ~/sources
 ```
-`--plan` shows **only a table** — which files would go in and which are skipped, with the reason — and writes nothing. Without `--plan` it shows the same table, asks once "file as listed · only some · stop" (the only question — the note style comes from your profile or the defaults and is shown as one line under the table), and then the workers turn the files into notes (one by one where the Agent tool is unavailable). Hidden files, links, empty files, files over 20 MB and other file types are skipped, each with its reason.
+`--plan` shows **only a table** — which files would go in and which are skipped, with the reason — and writes nothing. Without `--plan` it shows the same table, asks once "file as listed · only some · stop" (the only question — the note style comes from your profile or the defaults and is shown as one line under the table), and then the workers turn the files into notes (one by one where the Agent tool is unavailable). Hidden files, links, empty files, files over 20 MB and other file types are skipped, each with its reason. Files whose name (or subfolder name) contains `$`, a backtick, a double quote, a backslash or a line break are skipped too — rename them and run the command again.
 
 **Where the result goes**: Notes land in the save folder listed for each file in the plan table (a script picks it from words in the file name, first heading and opening text — the same material always lands in the same folder; the note file is named after the source file; sources already filed show as "already there" and are skipped), and each folder's index note (MOC) gets a link line. At the end you get an "added · skipped · failed" summary with a "handed to N workers · delegation check" line, plus one line reminding you to re-run `km_fts5_ws.py build` if you use the local body index. Files in the source folder are only read. Run records such as worker receipts stay in a temp folder outside the vault.
 
@@ -363,7 +455,7 @@ It asks five anchor questions one at a time and follows up once on each answer (
 /km:tofugraph heal
 /km:tofugraph auto
 ```
-With no argument it runs `doctor` (diagnosis plus a fix for each problem) — start here. `build` constructs the index (if the engine isn't installed, it shows the install command and asks before running it), `heal` is a one-time repair, and `auto` installs a daemon that watches and self-heals every hour. `guard-set` resets the baseline only after you've deliberately removed notes.
+With no argument it runs `doctor` (diagnosis plus a fix for each problem) — start here. `build` constructs the index (if the engine isn't installed, it shows the install command and asks before running it), `heal` is a one-time repair, and `auto` installs a daemon that watches and self-heals every hour. `auto` works only with the `.team-os` layout. It is not available yet when you set the server up with the installer script (if the server is off, run `/km:tofugraph serve`). `guard-set` resets the baseline only after you've deliberately removed notes.
 
 **Where the result goes**: The search index and server state. Note files are never touched. Diagnosis is summarized in chat; any [FAIL] or [WARN] item comes with its fix line.
 
@@ -371,7 +463,13 @@ With no argument it runs `doctor` (diagnosis plus a fix for each problem) — st
 
 ## `/km:km-update` — Update the Plugin
 
-**When to use it**: When you installed by cloning the repository and want the latest version without losing your vault-path settings.
+**When to use it**: When you want the latest version.
+- If you installed from a marketplace (as in "Install" above), run these two lines in a terminal, in order, and restart Claude Code. If you used the `tofukyung-plugins` marketplace, write `tofukyung-plugins` in place of `knowledge-manager` in both lines. This command prints the right two lines for you and changes nothing.
+  ```
+  claude plugin marketplace update knowledge-manager
+  claude plugin update km@knowledge-manager
+  ```
+- If you use a clone of the repository, this command updates it without losing your vault-path settings. The rest of this section is about that case.
 
 **How to type it**
 ```

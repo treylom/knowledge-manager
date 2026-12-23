@@ -1,5 +1,5 @@
 ---
-description: 티로(Tiro) 회의 기록을 볼트로 가져오기 — 처음 설정 · 지금 한 번 가져오기 · 기간/노트 골라 가져오기 · 시간마다 자동 켜기/끄기 · 상태 보기 (가져오기는 LLM 없이 도는 코드)
+description: 티로(Tiro) 회의 기록을 볼트로 가져오기 — 처음 설정 · 지금 한 번 가져오기 · 기간/노트 골라 가져오기 · 시간마다 자동 켜기/끄기 · 상태 보기 (가져오기는 LLM 없이 도는 코드) · 이럴 때(한) — km tiro / 티로 회의 가져와 / 티로 자동 켜/꺼 / 티로 상태 · when (en) — km tiro / import Tiro meetings / tiro sync / tiro status
 allowed-tools: Bash, Read, AskUserQuestion
 ---
 
@@ -59,7 +59,10 @@ API·MCP·CLI 는 티로 모든 요금제에 추가 비용 없이 들어 있다(
 
 ### 2-2. 설정 고르기 (AskUserQuestion 한 번에 최대 4문항)
 
-1. **볼트 경로** — `./km-config.json` 이 있으면 `storage.obsidian.vaultPath` 값을 기본으로 제안한다(`Read` 로 확인). 없으면 사용자에게 묻는다.
+1. **볼트 경로** — 이 폴더의 `km-config.json` 에 적힌 볼트를 기본으로 제안한다. 파일을 열지 말고(적어 둔 토큰이 화면에 나온다) 아래 줄로 그 칸만 본다. 없으면 사용자에게 묻는다.
+   ```bash
+   python3 -I -c 'import json; print(json.load(open("km-config.json", encoding="utf-8-sig"))["storage"]["obsidian"]["vaultPath"])' 2>/dev/null || echo "적힌 볼트 없음"
+   ```
 2. **저장 폴더**(볼트 안 상대 경로) — 기본 `Tiro`. 예: `Meetings/Tiro`
 3. **키 저장 방식**
    - `file` (권장) — 키를 권한 600 파일(`~/.km-tiro/tiro.key`)에 둔다. 나중에 «시간마다 자동»을 쓰려면 이쪽이어야 한다(예약 실행은 셸 환경변수를 못 읽음).

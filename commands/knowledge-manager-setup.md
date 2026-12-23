@@ -75,7 +75,7 @@ Obsidian vault 경로를 알려주세요.
   Mac: /Users/이름/Documents/MyVault
 ```
 
-경로는 사용자가 적은 글자 그대로 받는다 — 위 예시 두 줄 말고 후보 경로를 지어 보이지 않는다(전역 지침 · 기억 · 지금 작업 폴더 · 일꾼 결과에 적힌 다른 볼트 경로를 예시나 고르기로 내놓지 않는다).
+경로는 사용자가 적은 글자 그대로 받는다(맨 앞의 `~` 만 홈 폴더의 전체 경로로 풀어 쓴다) — 위 예시 두 줄 말고 후보 경로를 지어 보이지 않는다(전역 지침 · 기억 · 지금 작업 폴더 · 일꾼 결과에 적힌 다른 볼트 경로를 예시나 고르기로 내놓지 않는다).
 
 경로 입력 후(바로 Phase 2.9 의 일꾼을 띄우고 그 `exists` · `obsidian` 값으로 본다 — Agent 도구가 없으면 본 세션이 직접):
 - 경로 존재 확인
@@ -145,12 +145,12 @@ AskUserQuestion:
 
 폴더 생성:
 ```javascript
-// 폴더 존재 확인
-exists = Bash(`ls -la "${folderPath}" 2>/dev/null || echo "NOT_FOUND"`)
+// 폴더 존재 확인 — 경로는 작은따옴표로 감싼다(큰따옴표 안에서는 이름의 $ 와 백틱이 풀린다 · 경로에 작은따옴표가 있으면 '\'' 로 적는다)
+exists = Bash(`ls -la '${folderPath}' 2>/dev/null || echo "NOT_FOUND"`)
 
 if (exists.includes("NOT_FOUND")) {
   // 폴더 생성
-  Bash(`mkdir -p "${folderPath}"`)
+  Bash(`mkdir -p '${folderPath}'`)
 
   console.log(`
 ✅ 폴더를 만들었어요: ${folderPath}
@@ -175,7 +175,7 @@ const folders = [
 ]
 
 folders.forEach(folder => {
-  Bash(`mkdir -p "${folderPath}/${folder}"`)
+  Bash(`mkdir -p '${folderPath}/${folder}'`)
 })
 
 console.log(`
@@ -352,6 +352,7 @@ README.md의 "Antigravity 설정" 섹션을 참고해주세요.
 ```bash
 # 경로 = 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 바꿔 넣음) → 플러그인 캐시의 가장 새 판 → Codex 플러그인 폴더
 KM_BD="${CLAUDE_PLUGIN_ROOT}/scripts/km_browser_detect.py"
+[ -f "$KM_BD" ] || KM_BD="$PWD/.claude/scripts/km_browser_detect.py"   # install-to-project.sh 로 설치한 프로젝트
 [ -f "$KM_BD" ] || KM_BD="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_browser_detect.py 2>/dev/null | sort -V | tail -1)"
 [ -f "$KM_BD" ] || KM_BD="$(find "$HOME/.codex/plugins" -name km_browser_detect.py 2>/dev/null | sort -V | tail -1)"
 if [ -f "$KM_BD" ]; then python3 "$KM_BD" --get provider; else echo fallback; fi
@@ -426,8 +427,6 @@ if (!cliWin.includes("NOT_FOUND")) {
 }
 
 if (detectedCliPath) {
-  // km-config.json에 CLI 경로 자동 저장
-  config.obsidianCli = { path: detectedCliPath }
   console.log(`
 ✅ Obsidian CLI (v1.12.4)가 감지되었어요!
    경로: ${detectedCliPath}
@@ -547,6 +546,22 @@ north_star: ""                   # F
 ---
 ```
 
+**이미 프로필이 있으면 덮기 전에 사본을 둔다** — 사용자가 손으로 고친 글이 들어 있을 수 있다. 프로필을 쓰기 **직전에** 아래 블록을 고치지 않고 한 번 친다(맨 앞에 `VAULT_PATH='<Phase 2 경로>'` 를 작은따옴표로 적는다 · 통합 설치면 대신 `KM_PROFILE="$HOME/.claude/USER-PROFILE.md"`):
+
+```bash
+case "${VAULT_PATH:-}" in "~"|"~/"*) VAULT_PATH="${HOME}${VAULT_PATH#?}" ;; esac   # 따옴표 안의 ~ 는 셸이 풀지 않는다
+KM_PROFILE="${KM_PROFILE:-${VAULT_PATH:?VAULT_PATH 를 노트 폴더 경로로 적고 다시 치세요}/_meta/USER-PROFILE.md}"
+if [ -n "${VAULT_PATH:-}" ] && [ ! -d "$VAULT_PATH" ]; then echo "PROFILE_BACKUP=failed — 노트 폴더가 없음: $VAULT_PATH"
+elif [ ! -e "$KM_PROFILE" ] && [ ! -L "$KM_PROFILE" ]; then echo "PROFILE_BACKUP=none"; else
+  BAK="$KM_PROFILE.backup.$(date +%Y%m%d-%H%M%S)"; [ ! -e "$BAK" ] || BAK="$BAK-$$"   # .md 로 끝나지 않아 검색과 노트 수에 안 잡힌다
+  if cp -p "$KM_PROFILE" "$BAK" && cmp -s "$KM_PROFILE" "$BAK"; then echo "PROFILE_BACKUP=$BAK"; else rm -f "$BAK"; echo "PROFILE_BACKUP=failed"; fi
+fi
+```
+
+- `none` = 처음 만드는 프로필이다. 그대로 쓴다.
+- 자리가 찍히면 사본을 둔 것이다. 새 프로필을 쓰고, 완료 화면에 그 자리를 적는다.
+- `failed` = 사본을 만들지 못했다. **프로필을 쓰지 않고** 있던 것을 그대로 두며, 완료 화면에 그렇게 적는다. «노트 폴더가 없음»이 붙어 있으면 경로를 고쳐 이 블록부터 다시 친다.
+
 - 본문 = 인터뷰 대화의 **요약 산문**(후속 답변의 뉘앙스 보존 — frontmatter는 기계용, 본문은 봇이 읽는 컨텍스트용).
 - 생성 후 안내: "저장했어요. **이 답들은 노트의 구조·저장 방식(폴더·분할·연결)에 직접 반영됩니다** — 이제 `/knowledge-manager`로 정리할 때 매번 묻던 상세수준·구조·연결을 이 프로필에서 기본값으로 잡고 확인만 받습니다."
 
@@ -562,43 +577,27 @@ north_star: ""                   # F
 
 ### km-config.json 생성
 
+설정 파일은 Write 로 지어 쓰지 않고 **아래 대본이 쓴다.** 이 폴더에 이미 있던 `km-config.json` 을 바탕으로 두고 이번에 답한 것만 바꾸므로, 묻지 않은 칸(검색 서버 주소 · 고른 모델 · 꺼 둔 것 · 뺀 폴더 · 이 문서에 없는 칸)은 그대로 남는다. 옛 파일을 먼저 지우거나 이름을 바꾸지 않는다. 끝 줄의 `< >` 자리만 이번 답으로 바꾸고, **묻지 않은 것은 그 인자를 뺀다**:
+
+```bash
+KM_CFG="${CLAUDE_PLUGIN_ROOT}/scripts/km_config.py"
+[ -f "$KM_CFG" ] || KM_CFG=".claude/scripts/km_config.py"
+[ -f "$KM_CFG" ] || KM_CFG="$(find "$HOME/.claude/plugins/cache" -name km_config.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$KM_CFG" setup --vault '<노트 폴더>' --obsidian <on|off> --notion <on|off>
+```
+
+- `--vault` = Phase 2 에서 정한 노트 폴더(Obsidian 을 안 써도 그 폴더). 작은따옴표로 감싼다(큰따옴표 안에서는 `$` 와 백틱이 풀려 다른 폴더가 적힌다) · 경로에 작은따옴표가 있으면 `'\''` 로 적는다.
+- `--obsidian` = Obsidian MCP 를 연결했으면 `on` · «파일로 저장»이거나 Obsidian 을 안 쓰면 `off`(그 폴더에 파일로 저장).
+- `--notion` = Notion 을 물었을 때만: 연결했으면 `on` · 아니면 `off`. 토큰을 받았으면 `python3` 앞에 `KM_NOTION_TOKEN='<토큰>'` 을 붙인다.
+- 맨 아래 «재설정»에서 «기존 설정 백업 후 재설정»을 골랐으면 끝에 `--backup` 을 더한다.
+
+찍힌 줄대로 한다:
+
+- `CONFIG=ok` → 계속한다. `CONFIG_KEPT=` 가 있으면 완료 화면에 한 줄 적는다(Phase 6). `CONFIG_NOTE=` 는 그 글을 사용자에게 한 줄로 전한다.
+- `CONFIG=failed` → 파일은 그대로다. 까닭을 전하고, 고친 뒤 이 블록만 다시 친다. Write 로 대신 쓰지 않는다.
+- `CONFIG=` 줄이 아예 없음(`python3` 이 없는 컴퓨터) → 설정 파일을 쓰지 못한 것이다. 그렇게 전하고, `python3` 을 깐 뒤 이 블록을 다시 치게 한다(km 의 검색과 저장도 `python3` 을 쓴다).
+
 ```javascript
-const config = {
-  storage: {
-    primary: obsidianMcpInstalled ? "obsidian" : "local",
-
-    obsidian: {
-      enabled: obsidianMcpInstalled,
-      vaultPath: vaultPath || "",
-      defaultFolder: "Zettelkasten"
-    },
-
-    notion: {
-      enabled: notionMcpInstalled,
-      token: notionToken || ""
-    },
-
-    local: {
-      enabled: true,
-      outputPath: localPath || "./km-notes"
-    }
-  },
-
-  browser: {
-    provider: "auto"  // 기본값: 자동 탐색(Aside → ego lite → 내장 computer-use → WebFetch)
-  },
-
-  defaults: {
-    detailLevel: 2,
-    connectionLevel: "normal"
-  }
-}
-
-Write({
-  file_path: "km-config.json",
-  content: JSON.stringify(config, null, 2)
-})
-
 console.log(`
 ✅ 설정 파일 생성 완료: km-config.json
 `)
@@ -609,7 +608,7 @@ console.log(`
 (skills/, agents/, commands/ 아래의 모든 .md 파일 업데이트)
 `)
 
-// 이 단계는 이 저장소를 클론해 그 루트(위 :590 이 km-config.json 을 쓰는 현재 폴더)에서 실행할 때만 동작해요 — configure-vault-paths.sh 는 자기 위치 기준 저장소 루트로 cd 해 그곳의 km-config.json 을 읽습니다. 플러그인 설치·프로젝트 설치에서는 이 단계를 건너뛰세요(스크립트가 프로젝트에 복사되지 않음).
+// 이 단계는 이 저장소를 클론해 그 루트(위 대본이 km-config.json 을 쓴 현재 폴더)에서 실행할 때만 동작해요 — configure-vault-paths.sh 는 자기 위치 기준 저장소 루트로 cd 해 그곳의 km-config.json 을 읽습니다. 플러그인 설치·프로젝트 설치에서는 이 단계를 건너뛰세요(스크립트가 프로젝트에 복사되지 않음).
 const substResult = Bash(`bash scripts/configure-vault-paths.sh 2>&1`)
 console.log(substResult)
 
@@ -649,22 +648,29 @@ Bash(`claude mcp list`)
 
 ```bash
 # VAULT_PATH = Phase 2 경로(vaultPath|localPath) · PLUGIN_ROOT = 이 플러그인 루트(templates/start-here/ 가 있는 곳)
+# 색인에서 뺀 폴더(/km:index exclude)와 그 안의 노트는 안내 문서에도 적지 않아요 — 어느 폴더인지 모르면 문서를 만들지 않고 멈춰요
+KM_FTS="${PLUGIN_ROOT:-.claude}/scripts/km_fts5_ws.py"
+case "${VAULT_PATH:-}" in "~"|"~/"*) VAULT_PATH="${HOME}${VAULT_PATH#?}" ;; esac   # 따옴표 안의 ~ 는 셸이 풀지 않는다
+mkdir -p "$VAULT_PATH"; KM_WHY="$(python3 -I -B "$KM_FTS" drop-excluded --check --vault "$VAULT_PATH" 2>&1)" || { echo "구조 문서를 만들지 않았어요 — ${KM_WHY}"; exit 1; }
 SH_DIR="${VAULT_PATH}/000-START-HERE"; TPL="${PLUGIN_ROOT:-.claude}/templates/start-here"; [ -d "$TPL" ] || echo "templates/start-here 가 없어요: $TPL — 클론/플러그인 루트를 PLUGIN_ROOT 로 지정해 주세요"; mkdir -p "$SH_DIR"
 VAULT_NAME="$(basename "$VAULT_PATH")"; DATE="$(date +%F)"
 PROFILE="${VAULT_PATH}/_meta/USER-PROFILE.md"
 NORTH_STAR="$( [ -f "$PROFILE" ] && sed -n 's/^north_star: *"\{0,1\}\([^"]*\)"\{0,1\}.*/\1/p' "$PROFILE" | head -1 )"
 [ -n "$NORTH_STAR" ] || NORTH_STAR="(아직 비어 있음 — /km:setup 의 프로필 인터뷰에서 채워요)"
-TREE="$(cd "$VAULT_PATH" && find . -maxdepth 2 -type d -not -path '*/.*' | sort)"
+TREE="$( (cd "$VAULT_PATH" && find . -maxdepth 2 -type d -not -path '*/.*') | sort | python3 -I -B "$KM_FTS" drop-excluded --vault "$VAULT_PATH")"
 ```
+
+`구조 문서를 만들지 않았어요 — …` 가 나오면 ②③으로 가지 않고, 그 줄을 완료 화면에 그대로 옮겨요(까닭을 고친 뒤 `/km:setup` 을 다시 하면 만들어져요).
 
 ### ② 허브(MOC) 찾아서 표 만들기
 
 ```bash
 # 허브 후보를 세 갈래로 모아 합쳐요 — ①머리말 type ②머리말 tags ③파일 이름
 # 000-START-HERE 안의 문서는 이 단계가 방금 만든 안내 문서라 허브로 세지 않아요(재실행 때 자기 자신을 잡는 것 방지)
-MOC_LIST="$( { grep -rlE --include='*.md' '^type: *MOC|^tags:.*moc' "$VAULT_PATH" 2>/dev/null; find "$VAULT_PATH" -name '*-MOC.md' 2>/dev/null; } | sort -u | grep -v "^${SH_DIR}/" )"
+KM_FTS="${PLUGIN_ROOT:-.claude}/scripts/km_fts5_ws.py"   # 색인에서 뺀 폴더의 것은 표에도 안 넣어요
+MOC_LIST="$( { grep -rlE --include='*.md' '^type: *MOC|^tags:.*moc' "$VAULT_PATH" 2>/dev/null; find "$VAULT_PATH" -name '*-MOC.md' 2>/dev/null; } | sort -u | grep -v "^${SH_DIR}/" | python3 -I -B "$KM_FTS" drop-excluded --vault "$VAULT_PATH")"
 MOC_COUNT="$(printf '%s\n' "$MOC_LIST" | grep -c '.')"; echo "MOC 수집: ${MOC_COUNT}건 (3축 합집합)"
-TOPDIRS="$(cd "$VAULT_PATH" && find . -maxdepth 1 -type d | sed 's|^\./||' | grep -v '^\.' | sort)"
+TOPDIRS="$( (cd "$VAULT_PATH" && find . -maxdepth 1 -type d) | sed 's|^\./||' | grep -v '^\.' | sort | python3 -I -B "$KM_FTS" drop-excluded --vault "$VAULT_PATH")"
 # 표 본문 — 헤더 `| 도메인 | 허브 MOC | 범위 | 상태 |` 는 템플릿에 이미 있어요
 MOC_TABLE=""
 if [ "$MOC_COUNT" -gt 0 ]; then
@@ -727,22 +733,23 @@ for name in ("START-HERE", "VAULT-STRUCTURE", "MOC-Map"):
 PY
 # 이미 있고 내용이 다른 파일 — 무엇이 달라지는지 보여 주고, 물어본 뒤에만 바꿔요
 ASK=0
-for NEWF in "$SH_DIR"/*.md.new; do
+# 파일 고르기 = find(zsh 는 맞는 파일이 없으면 for 의 글로브에서 «no matches found» 로 멈춤 · bash·zsh 둘 다 같은 꼴)
+while IFS= read -r NEWF; do
   [ -f "$NEWF" ] || continue
   OLDF="${NEWF%.new}"; echo "── $(basename "$OLDF") 달라진 곳(앞 20줄)"; diff "$OLDF" "$NEWF" | head -20
   if [ "${KM_STRUCT_OVERWRITE:-0}" = "1" ]; then
-    cp "$OLDF" "${OLDF}.bak-$(date +%Y%m%d-%H%M%S)" && mv "$NEWF" "$OLDF" && echo "  갱신했어요(원래 파일은 .bak- 로 남겨 둠)"
+    BAK="${OLDF}.bak-$(date +%Y%m%d-%H%M%S)"; cp "$OLDF" "$BAK" && mv "$NEWF" "$OLDF" && echo "  갱신했어요(원래 파일은 .bak- 로 남겨 둠)" && echo "사본: $BAK"
   else ASK=1; fi
-done
+done < <(find "$SH_DIR" -maxdepth 1 -type f -name '*.md.new' | sort)
 [ "$ASK" = "0" ] || echo "❓ 위 파일을 새 내용으로 갱신할까요? (예/아니오)"
 # 채우지 못한 자리가 남았는지 확인 — 하나라도 남으면 멈춰요
-for F in "$SH_DIR"/*.md; do N="$(grep -c '{{' "$F")"; [ "$N" = "0" ] || { echo "❌ 치환 누락 ${N}건: $F"; exit 1; }; done
+while IFS= read -r F; do N="$(grep -c '{{' "$F")"; [ "$N" = "0" ] || { echo "❌ 치환 누락 ${N}건: $F"; exit 1; }; done < <(find "$SH_DIR" -maxdepth 1 -type f -name '*.md' | sort)
 printf '✅ 구조 문서 3종을 만들었어요\n   - %s/START-HERE.md\n   - %s/VAULT-STRUCTURE.md\n   - %s/MOC-Map.md\n' "$SH_DIR" "$SH_DIR" "$SH_DIR"
 echo "   폴더를 나누거나 허브를 더 만드는 게 고민되면 /km:interview 로 상담할 수 있어요"
 ```
 
-- 사용자가 **「예」** 라고 답하면: `for N in "$SH_DIR"/*.md.new; do O="${N%.new}"; cp "$O" "${O}.bak-$(date +%Y%m%d-%H%M%S)"; mv "$N" "$O"; done`
-- 사용자가 **「아니오」** 라고 답하면: `rm -f "$SH_DIR"/*.md.new` (원래 파일은 손대지 않아요)
+- 사용자가 **「예」** 라고 답하면: `find "$SH_DIR" -maxdepth 1 -type f -name '*.md.new' | while IFS= read -r N; do O="${N%.new}"; B="${O}.bak-$(date +%Y%m%d-%H%M%S)"; cp "$O" "$B" && mv "$N" "$O" && echo "사본: $B" || echo "그대로 둠: $O"; done` (사본을 못 만든 문서는 바꾸지 않아요)
+- 사용자가 **「아니오」** 라고 답하면: `find "$SH_DIR" -maxdepth 1 -type f -name '*.md.new' -delete` (원래 파일은 손대지 않아요)
 - 사람 없이 자동으로 돌릴 때(점검 스크립트 등)는 `KM_STRUCT_OVERWRITE=1` 을 앞에 붙여요. 묻지 않고 「예」와 같게 처리해요.
 
 ---
@@ -803,6 +810,20 @@ python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 - exit 0 이 아니면(1 = 영수증 모자람 · 2 = 측정 불가) 완료 화면 맨 위 «설정 요약» 바로 아래에 `⚠️ 서브에이전트 위임 미통과 — <까닭 줄 그대로>` 한 줄을 적는다(조용히 통과로 두지 않는다). 이 확인은 도구 호출을 직접 보지 못하고 영수증으로만 판정한다.
 - Agent 도구가 없어 Phase 2.9 를 건너뛰었으면 확인도 건너뛴다.
 
+지난 대화 검색(memory-bank 플러그인)이 이어져 있는지도 한 번 본다 — 있는 것을 찾기만 한다:
+
+```bash
+KM_MB="${CLAUDE_PLUGIN_ROOT}/scripts/km_memory_bank.py"
+[ -f "$KM_MB" ] || KM_MB=".claude/scripts/km_memory_bank.py"
+[ -f "$KM_MB" ] || KM_MB="$(find "$HOME/.claude/plugins/cache" -name km_memory_bank.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_MB" ]; then python3 -I -B "$KM_MB" --status --config ./km-config.json --config "$HOME/.config/km/km-config.json"; else echo "MB_STATE=absent mb_hits=0"; fi
+```
+
+- `MB_STATE=ok` → 완료 화면 «설치된 도구»에 `✅ 지난 대화 검색 — ` + `MB_TAIL=` 의 `연결됨(…)` 그대로. 바로 아래에 `MB_NOTE=` 의 글(찾은 조각이 누구에게 가는지 · 끄는 법)을 줄이지 말고 글자 그대로 적는다.
+- `absent` → `⬜ 지난 대화 검색 — memory-bank 플러그인을 따로 깔면 /km:search 가 함께 찾아요(README «지난 대화도 같이 찾기»)`.
+- 그 밖 → `⬜ 지난 대화 검색 — ` + `MB_NOTE=` 의 글(없으면 `확인 못 함`).
+- 이 셋업은 memory-bank 를 깔거나 켜지 않는다 — 이 컴퓨터의 대화를 모두 읽는 플러그인이라, 사용자가 README 를 보고 스스로 고른다.
+
 ```
 ═══════════════════════════════════════════════════════════
   🎉 축하해요! 설정이 완료됐어요!
@@ -812,11 +833,14 @@ python3 -I -B "<KM_GATE>" check --run "<KM_RUN>"; echo "DELEGATION_RC=$?"
 
   📁 노트 저장 위치
      ${hasObsidianMcp ? "Obsidian vault: " + vaultPath : "로컬 폴더: " + localPath}
+     ${덮기 전에 둔 사본이 있을 때만 한 줄씩 — "📄 전에 쓰던 프로필은 여기 남겨 두었어요: " + PROFILE_BACKUP 의 자리 · 구조 문서를 바꿨으면 "📄 바꾸기 전 구조 문서: " + 찍힌 «사본:» 자리 · PROFILE_BACKUP=failed 면 "⚠️ 프로필은 새로 쓰지 않았어요 — 사본을 만들지 못해 전 것을 그대로 두었어요"}
+     ${Phase 5 에서 CONFIG_KEPT 가 찍혔을 때만 한 줄 — "⚙️ 그대로 둔 설정: " + CONFIG_KEPT 의 글 + " (처음 상태로 돌리려면 km-config.json 을 지우고 다시 셋업하세요)"}
 
   🔌 설치된 도구
      ${browserReady ? "✅ 웹 읽기 = " + browserReady + " (자동 탐색)" : "⬜ 웹 읽기 = 기본 읽기(WebFetch) — Aside 나 ego lite 를 깔면 자동으로 써요"}
      ${hasObsidianMcp ? "✅ Obsidian 연결" : "⬜ Obsidian (나중에 연결 가능)"}
      ${Phase 5.8 결과 한 줄 — "✅ 로컬 본문 색인 — 노트 N개" | "⬜ 로컬 본문 색인 — 나중에 /km:index rebuild" | 실패 이유 줄}
+     ${지난 대화 검색 한 줄 — 위 확인 결과}
 
 ═══════════════════════════════════════════════════════════
 
@@ -898,6 +922,8 @@ MCP 도구를 설치하려면 Node.js가 필요해요.
 
 ## 재설정
 
+프로필(`USER-PROFILE.md`)과 구조 문서 셋은 아래에서 무엇을 고르든 사본을 먼저 둔 뒤에만 바꾼다(Phase 4 · Phase 5.5).
+
 기존 설정을 덮어쓰려면:
 
 ```
@@ -910,13 +936,9 @@ AskUserQuestion:
     - label: "기존 설정 백업 후 재설정"
       description: "기존 파일을 .backup으로 저장하고 새로 설정"
     - label: "기존 설정 덮어쓰기"
-      description: "기존 파일을 삭제하고 새로 설정"
+      description: "백업 없이, 이번에 답한 것만 바꾸고 나머지 설정은 그대로 둠"
 ```
 
-백업 선택 시:
-```javascript
-// 타임스탬프 백업
-const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
-Bash(`mv km-config.json km-config.backup.${timestamp}.json`)
-Bash(`mv .mcp.json .mcp.backup.${timestamp}.json`)
-```
+백업이든 덮어쓰기든 파일을 먼저 옮기거나 지우지 않는다 — Phase 5 의 대본이 옛 설정 위에 이번에 답한 것만 바꾼다. 백업을 골랐으면 그 블록에 `--backup` 을 더한다(대본이 `km-config.backup.<때>.json` 을 같은 폴더에 둔다). 이 폴더의 다른 파일(`.mcp.json` 등)은 건드리지 않는다.
+
+모두 처음 상태로 돌리고 싶다고 하면 `km-config.json` 을 지우고 셋업을 다시 하면 된다고 한 줄로 알린다(대신 지우지 않는다).

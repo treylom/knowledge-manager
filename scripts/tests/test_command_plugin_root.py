@@ -1,0 +1,75 @@
+#!/usr/bin/env python3
+"""명령·스킬 문서 안의 ${CLAUDE_PLUGIN_ROOT:-…} 꼴을 막는다.
+Claude Code 는 문서 본문의 글자 ${CLAUDE_PLUGIN_ROOT} 만 플러그인 절대 경로로 바꾸고 `:-` 기본값 꼴은 그대로 둔다.
+그런데 셸에는 CLAUDE_PLUGIN_ROOT 가 없어서 `:-` 꼴은 기본값(.claude · .)으로 풀리고, 플러그인 설치에서는 «파일 없음»이 된다
+(2.0.2 /km:tofugraph 의 마법사·build·status·동사 줄 8곳).
+그 경로를 읽어 할 일을 가르는 /km:km-update 블록도 여기서 친다(네트워크 0 · claude 는 부르지 않음).
+"""
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+BAD = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT:-")
+DIRS = ("commands", "skills")
+
+
+def offenders(text):
+    return [i for i, ln in enumerate(text.splitlines(), 1) if BAD.search(ln)]
+
+
+def scan(root):
+    files = sorted(p for d in DIRS for p in (root / d).rglob("*") if p.is_file() and p.suffix in (".md", ".txt"))
+    return files, {str(p.relative_to(root)): offenders(p.read_text(encoding="utf-8")) for p in files}
+
+
+class PluginRootForm(unittest.TestCase):
+    def test_detector_pair(self):
+        self.assertEqual(offenders('bash "${CLAUDE_PLUGIN_ROOT:-.}/scripts/x.sh"'), [1])
+        self.assertEqual(offenders('KM="${CLAUDE_PLUGIN_ROOT:-}/scripts/x.py"'), [1])
+        self.assertEqual(offenders('case "${CLAUDE_PLUGIN_ROOT:-$KM}" in'), [1])
+        self.assertEqual(offenders('KM="${CLAUDE_PLUGIN_ROOT}/scripts/x.py"\n# `:-` 꼴은 안 바뀜'), [])
+
+    def test_commands_and_skills_use_the_plain_form(self):
+        files, bad = scan(ROOT)
+        self.assertGreater(len(files), 10)
+        self.assertEqual({k: v for k, v in bad.items() if v}, {})
+
+
+class UpdateCommand(unittest.TestCase):
+    BLOCK = re.search(r"(?ms)^```bash\n(.*?)^```", (ROOT / "commands/km-update.md").read_text(encoding="utf-8")).group(1)
+
+    def run_block(self, root, cwd):
+        """Claude Code 처럼 ${CLAUDE_PLUGIN_ROOT} 를 깔린 자리로 바꿔 넣고 친다(빈 글자 = 안 바꿔 주는 자리)"""
+        for shell in filter(shutil.which, ("bash", "zsh")):
+            r = subprocess.run([shell, "-c", self.BLOCK.replace("${CLAUDE_PLUGIN_ROOT}", root) if root else self.BLOCK], cwd=cwd, env={"PATH": os.environ["PATH"], "HOME": cwd}, capture_output=True, text=True, timeout=30)
+            yield shell, r.returncode, r.stdout + r.stderr
+
+    def test_a_marketplace_install_is_told_its_own_command(self):
+        """마켓에서 깐 사람에게는 그 마켓의 업데이트 명령 두 줄만 말하고 아무것도 바꾸지 않는다. 저장소를 클론해 쓰는 사람은 전처럼 대본이 돈다. 알 수 없으면 모두 말한다"""
+        top = tempfile.mkdtemp(prefix="km-update-t-")
+        self.addCleanup(shutil.rmtree, top, True)
+        clone = pathlib.Path(top, "받은 저장소")
+        (clone / "scripts").mkdir(parents=True)
+        (clone / "scripts/km-update.sh").write_text("echo 저장소를 새로 받음\n", encoding="utf-8")
+        here = lambda: sorted(str(p) for p in pathlib.Path(top).rglob("*"))
+        before, says = here(), lambda out: re.findall(r"(?m)^claude plugin marketplace update ([\w-]+)\nclaude plugin update km@([\w-]+)$", out)
+        for root, market in (("/집/.claude/plugins/cache/knowledge-manager/km/2.0.3", "knowledge-manager"), ("/Users/km/.claude/plugins/cache/tofukyung-plugins/km/2.0.3", "tofukyung-plugins"), ("/옮긴 설정/plugins/cache/tofukyung-plugins/km/2.0.10", "tofukyung-plugins")):
+            for cwd in (top, str(clone)):                          # 저장소 안에서 쳐도 마켓에서 깐 것이면 저장소를 건드리지 않는다
+                for shell, code, out in self.run_block(root, cwd):
+                    with self.subTest(root=root, shell=shell, cwd=cwd):
+                        self.assertEqual((code, says(out), "저장소를 새로 받음" in out), (0, [(market, market)], False), out)
+        for shell, code, out in self.run_block("", str(clone)):
+            self.assertEqual((code, out), (0, "저장소를 새로 받음\n"), shell)
+        for root in ("", "/어딘가/knowledge-manager"):
+            for shell, code, out in self.run_block(root, top):
+                self.assertEqual((code, says(out)), (0, [("knowledge-manager",) * 2, ("tofukyung-plugins",) * 2]), out)
+        self.assertEqual(here(), before)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,17 +7,26 @@ description: Unified storage interface for Obsidian, Notion, and local file syst
 
 > Unified interface for saving notes across different storage backends
 
+> **뺀 폴더가 있는 볼트**: 뺀 폴더(`/km:index exclude`)가 있거나 어느 폴더를 뺐는지 모르는 볼트면 Obsidian MCP 로 노트를 찾지 않고 찾기 대본(`km_vault_find.py`)으로만 찾는다 — MCP 는 그 목록을 모른다. 대본을 먼저 치면 안다: 그런 볼트에서는 `뺀 폴더가 있는 볼트` 나 `KM_EXCLUDE_WARN=` 줄이 나온다(치는 법 = `commands/knowledge-manager.md` 0-2 · Codex 는 `km-workflow` 의 Step 2-2).
+
 ---
 
 ## Storage Selection and Target-Root Contract
 
 ```javascript
 function get_storage_backend(options = {}) {
-  config = Read("km-config.json") || {}
+  config = show("km-config.json") || {}
   if (options.explicit_backend) return options.explicit_backend
   if (options.project_scoped) return "local"
   return config?.storage?.primary || "local"
 }
+```
+
+Never open `km-config.json` with `cat` or a file-reading tool: the tokens saved in it would appear on screen. `show` in this file means the block below (a saved token reads `***`, an empty one `""`). If it prints `KM_CONFIG=읽지 못함`, do not treat the config as empty — tell the user the reason:
+
+```bash
+KM_FILE=./km-config.json; KM_CFG="${CLAUDE_PLUGIN_ROOT}/scripts/km_config.py"; [ -f "$KM_CFG" ] || KM_CFG="./.claude/scripts/km_config.py"; [ -f "$KM_CFG" ] || KM_CFG="./scripts/km_config.py"; [ -f "$KM_CFG" ] || [ -f ./.claude/scripts/km_cli_stage.py ] || KM_CFG="$(find "$HOME/.claude/plugins/cache" "$HOME/.codex/plugins" -name km_config.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+if [ -f "$KM_CFG" ]; then python3 -I -B "$KM_CFG" show "$KM_FILE" || echo "KM_CONFIG=읽지 못함 — python3 이 없거나 대본이 멈춤"; else echo "KM_CONFIG=읽지 못함 — 대본(km_config.py)을 찾지 못함 · km 플러그인을 최신으로 업데이트하거나, 이 폴더에 깐 옛 판을 install-to-project.sh 로 다시 깐 뒤 하세요"; fi
 ```
 
 For project-scoped file saves, the workflow must pass `target_root`. The backend may choose a tool, but it must not choose or redirect the destination root.
@@ -86,7 +95,7 @@ function resolve_within(canonical_root, relativePath) {
 }
 
 function save_note(relativePath, content, options = {}) {
-  config = Read("km-config.json") || {}
+  config = show("km-config.json") || {}
   backend = get_storage_backend(options)
   target_root = options.target_root
 

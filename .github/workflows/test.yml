@@ -8,85 +8,214 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    # Every step runs even after one fails (one push shows every failure); any failure still turns the job red.
     steps:
       - uses: actions/checkout@v4
       - name: install-to-project contract
+        if: ${{ !cancelled() }}
         run: bash scripts/tests/test_install_to_project.sh
       - name: installer signal and interrupted-retry contract
+        if: ${{ !cancelled() }}
         run: python3 scripts/tests/test_install_signals.py
       - name: link gate
+        if: ${{ !cancelled() }}
         run: bash scripts/tests/test_km_link_gate.sh
       - name: project-root save contract
+        if: ${{ !cancelled() }}
         run: bash scripts/tests/verify-project-root-save-contract.sh
       - name: configure-vault-paths contract
+        if: ${{ !cancelled() }}
         run: bash scripts/tests/test_configure_vault_paths.sh
       - name: GitHub star prompt — asks once, stars only on yes (fake gh)
+        if: ${{ !cancelled() }}
         run: bash scripts/tests/test_star_prompt.sh
       - name: zsh for the search block contracts (Claude Code runs blocks in the user's shell)
+        if: ${{ !cancelled() }}
         run: sudo apt-get update -qq && sudo apt-get install -y -qq zsh
       # verdict = sealed manifest outside the suites (cell ids + region hashes); the manifest sha256 is pinned in the
       # repository variable KM_TEST_MANIFEST_SEAL (repo settings, not in the tree) — set it when cells.manifest is resealed.
       - name: search Tier 0 memory-bank contract (sealed)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/seal_cells.py check scripts/tests/test_search_tier0_mb.sh
         env:
           KM_TEST_REQUIRE_SHELLS: bash zsh
           KM_TEST_REQUIRE_SEAL: "1"
           KM_TEST_MANIFEST_SEAL: ${{ vars.KM_TEST_MANIFEST_SEAL }}
+      - name: search Tier 0 memory-bank lookup — any plugin name or folder · off or removed = not read · says why when there is no answer
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_memory_bank.py
+      - name: km-config.json — one place writes it (links, permissions, no half file) · shown with secrets veiled · setting up again changes only what was answered (bash · zsh)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_config.py
       - name: search graph expansion contract (sealed)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/seal_cells.py check scripts/tests/test_search_graph_expansion.sh
         env:
           KM_TEST_REQUIRE_SHELLS: bash zsh
           KM_TEST_REQUIRE_SEAL: "1"
           KM_TEST_MANIFEST_SEAL: ${{ vars.KM_TEST_MANIFEST_SEAL }}
       - name: browser auto-detect contract (Aside → ego lite → fallback)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_browser_detect.py
       - name: note fragment boundary (2,500-char budget keeps a link that ends one char before it)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_note_fragment_boundary.py
       - name: same-vault note read stops safely where symlink-safe open is missing (Windows Python)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_note_guard_platform.py
       - name: km_bulk_plan — /km:bulk folder listing (supported vs skipped with reasons, exit codes, source untouched)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_bulk_plan.py
+      - name: /km:bulk file names — 58 names reach every command unchanged, none is run (bash · zsh)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_bulk_name_cases.py
+      - name: bulk/setup delegation gate — plan table, receipts, note shape, related notes
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_delegation_gate.py
+      - name: /km:knowledge-manager commands — received addresses, file names, titles and words arrive unchanged, none is run · what the old lines found is still found (bash · zsh)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_save_commands.py
+      - name: image downloads for a note — outside http(s) addresses only, limits, images only, no overwrite (local test server)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_get_images.py
       - name: km_tiro — Tiro import against a fake local server (setup, key handling, locked transcript, dedupe, since, redaction)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_tiro.py
       - name: command bodies carry no $0-$9 (Claude Code substitutes them with argument words)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_command_posargs.py
       - name: map descent — keyword route unchanged, ambiguity flags, bounded menus inside the vault
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_map_descent.py
       - name: search read budget — WIDE reads up to 20 notes when needed, QUICK/DEEP defaults unchanged
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_search_read_budget.py
       - name: local body FTS5 (Whole+Section unicode61) build, query, snippet & clean fallback contract
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_fts5_ws_public.py
       - name: OFM warning lint (heading/block targets · callouts · fold · %% / == pairs · tags) — warn mode
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_ofm_lint.py
       - name: folder .base save conditions (filter · expected set · base:query rows · MOC entry · no duplicate)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_base_check.py
       - name: search rules route contract
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_rules_route.py
       - name: agent frontmatter — tools are real tool names that cover the body; no "the single command builds teams" claim
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_agent_frontmatter.py
       - name: model call transports — no --bare · no API key in the subscription child env · subscription path never loads the SDK
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_llm_transport.py
       - name: tofugraph wizard helper — diagnose levels · config holds the mode name only · notice text · command document steps
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_tofugraph_wizard.py
       - name: local search without Obsidian CLI — fake CLI never called by default · same output lines · opt-in switch · TAG-Map local count · save/setup docs
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_cli_stage_local.py
       - name: /km:index — status · rebuild · exclude over km_fts5_ws · same DB the search stage reads · no Obsidian
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_index.py
       - name: recent-change supplement — notes edited after the local index (24h without one) · no Obsidian · skip on other vault
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_fresh_local.py
       - name: one-hop expansion from index rows — same rows as a full disk read · only changed notes re-read · old index without the table falls back
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_scan_index.py
       - name: wikilink one-hop into the local rank — off by default · neighbours linked by two or more found notes · equal-weight RRF
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_rank_wikihop.py
       - name: shadow rerank contract — synthetic adapter only (no HTTP, no model)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_shadow.py
-      - name: deep search wiring (mock) — local + graph rank → S2 only with recorded consent → 1:1 fusion · no sockets · no model
+      - name: deep search wiring (mock) — local + graph rank → S2 only with recorded consent → one fused rank · no sockets · no model
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_deep_mock.py
+      - name: rank fusion rules — server first 5 + local top 2 · 50-note line (49 · 50 · 51) · every other state as in 2.0.2
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_deep_rules.py
+      - name: rank fusion functions (km_fusion)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_fusion.py
+      - name: follow-up search rounds (km_s2)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_s2.py
+      - name: key-shaped text in excerpts is blanked before it is sent to a model
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_llm_redact.py
+      - name: command suggestions (hook) — 252 cases, off switch, bad input · times are only printed on this shared machine
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_route.py
+      - name: search-q · search-d · search-w fix the mode of /km:search
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_search_mode_commands.py
+      - name: folders left out of the index do not come back through other search paths
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_exclude_leak.py
+      - name: folders left out of the index — the list lives in km-config.json
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_exclude_config.py
+      - name: which folder each written line leaves out — one table, read by the search engine's tests too (fixtures/exclude-lines.json)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_exclude_lines.py
+      - name: every search · save · index · map · server path written in the command documents (Claude and Codex) — nothing from a left-out folder · no new line walks the vault unfiltered
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_exclude_everywhere.py
+      - name: reform's snapshot block, run as written — nothing uncommitted is lost, and one tag undoes it (bash · zsh)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_reform_snapshot.py
+      - name: command documents find their scripts in a plugin install
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_command_plugin_root.py
+      - name: /km:setup structure block runs the same in bash and zsh
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_setup_struct_block_shells.py
+      - name: tofugraph — engine pin
+        if: ${{ !cancelled() }}
+        run: bash scripts/tests/test_tofugraph_engine.sh
+      - name: tofugraph — left-out folders
+        if: ${{ !cancelled() }}
+        run: bash scripts/tests/test_tofugraph_exclude.sh
+      - name: tofugraph — serve port
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_tofugraph_serve_port.py
+      - name: alias helper v3.1
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_alias_v31.py
       - name: search Tier 1 endpoint (no fallback)
+        if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_search_tier1_endpoint.py
       - name: search Tier 2 entry contract — stage-script call · CLI procedure only in the reference file · copy parity (live smoke SKIP without KM_TEST_VAULT)
+        if: ${{ !cancelled() }}
         run: bash scripts/tests/test_search_tier2_axes.sh
       - name: km-tools pytest
+        if: ${{ !cancelled() }}
         run: |
           python3 -m pip install --quiet pytest pyyaml
           python3 -m pytest agent-office/km-tools/tests -q
+
+  # The same commands on a Mac. Nothing is decided here: the list is read from the job above, and a failure only shows in this job's log.
+  macos:
+    name: macOS (log only)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: every command of the job above, one by one
+        continue-on-error: true
+        env:
+          KM_TEST_REQUIRE_SHELLS: bash zsh
+          KM_TEST_REQUIRE_SEAL: "1"
+          KM_TEST_MANIFEST_SEAL: ${{ vars.KM_TEST_MANIFEST_SEAL }}
+        run: |
+          # python3 with pytest and PyYAML comes first on PATH (the Ubuntu image's python3 has PyYAML, the Mac image's does not)
+          python3 -m venv "$RUNNER_TEMP/venv" && "$RUNNER_TEMP/venv/bin/python3" -m pip install --quiet pytest pyyaml && export PATH="$RUNNER_TEMP/venv/bin:$PATH" || true
+          { grep -oE '(bash|python3|python3 -I -B) scripts/tests/.*' .github/workflows/test.yml; echo "python3 -m pytest agent-office/km-tools/tests -q"; } > "$RUNNER_TEMP/list"
+          n=0; failed=0
+          while IFS= read -r line; do
+            n=$((n + 1)); t=$SECONDS; echo "::group::$n $line"
+            if bash -e -c "$line" < /dev/null; then r=ok; else r=FAILED; failed=$((failed + 1)); fi
+            echo "::endgroup::"; echo "$n $r $((SECONDS - t))s $line"
+          done < "$RUNNER_TEMP/list"
+          echo "ran $n, failed $failed"; [ "$failed" = 0 ]

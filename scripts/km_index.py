@@ -14,9 +14,12 @@ Obsidian 앱·CLI 를 부르지 않고, 모델도 부르지 않는다. 표준 �
 색인 파일 자리: 환경값 `KM_BODY_FTS_DB` → 없으면 `km_fts5_ws.default_db_path(볼트)` — `/km:search` 의
 Tier 2 대본(`km_cli_stage.py` stage_fts)이 찾는 자리와 같다.
 
-뺄 폴더 목록은 따로 파일을 두지 않고 색인 안 `db_meta.exclude_dirs` 에 둔다(빌드가 이미 적는 자리).
-그래서 rebuild 는 지난번 뺀 폴더를 그대로 다시 빼고, exclude add/remove/clear 는 바뀐 목록으로 곧바로 다시 짓는다
-(목록과 색인이 어긋날 틈이 없다 · 5,000 노트 합성 볼트에서 짓기 1.0초 실측 — 결과 파일 참조).
+뺄 폴더 목록의 정본 = 볼트 안 `km-config.json` 의 `search.excludeDirs`(볼트와 함께 다님 — 캐시를 지우거나 새 기기·새 HOME
+이어도 목록이 남는다). 색인 안 `db_meta.exclude_dirs` 에도 같은 목록을 적고, 읽을 때는 둘을 합친다(어느 쪽이든 있으면 뺌).
+exclude add/remove/clear 는 설정과 색인을 둘 다 고치고 곧바로 다시 짓는다 · rebuild 는 지난번 뺀 폴더를 그대로 다시 빼고,
+옛 판처럼 색인에만 목록이 있으면(설정에 키가 없음) 그 목록을 설정으로 옮겨 적는다. 설정 쓰기 = 다른 키 그대로 · 임시 파일 →
+바꿔치기 · 못 읽는 설정 파일은 덮어쓰지 않는다(어느 폴더를 빼야 하는지 모르면 exclude 도 rebuild 도 까닭 한 줄과 rc 2 —
+색인이 있어도 같다. 그 뒤에 정한 폴더가 색인에는 없을 수 있다). 폴더 이름은 대소문자·NFC·NFD 가 달라도 같은 폴더로 견준다(km_fts5_ws.fold_path).
 
 저장 명령 끝 자동 갱신(④ · 친절 명세 §3-1 «완료 뒤 백그라운드 자동 갱신»):
     km_index.py rebuild --if-exists --background --vault DIR
@@ -54,9 +57,10 @@ def vault_from_config(paths):
         if not p or not os.path.isfile(p):
             continue
         try:
-            with open(p, encoding="utf-8") as f:
+            with open(p, encoding="utf-8-sig") as f:
                 cfg = json.load(f)
         except (OSError, ValueError):
+            print("설정 파일을 읽지 못함: %s" % p, file=sys.stderr)
             continue
         v = (((cfg or {}).get("storage") or {}).get("obsidian") or {}).get("vaultPath")
         if isinstance(v, str) and v.strip():
@@ -78,15 +82,24 @@ def db_for(fts, vault):
     return os.path.abspath(os.path.expanduser(env)) if env else fts.default_db_path(vault)
 
 
-def current_excludes(fts, db):
-    ok, _reason, meta = fts.validate_db(db)
-    if not ok or not meta.get("exclude_dirs"):
-        return []
-    try:
-        got = json.loads(meta["exclude_dirs"])
-    except ValueError:
-        return []
-    return [d for d in got if isinstance(d, str)]
+def current_excludes(fts, db, vault):
+    """→ (적힌 그대로의 뺀 폴더 = 볼트 km-config.json search.excludeDirs ∪ 색인 목록, 모르는 까닭) — 검색 대본과 같은 함수(km_fts5_ws.exclude_state)."""
+    return fts.exclude_state(vault, db, links=False)
+
+
+def migrate_to_config(fts, vault, have):
+    """옛 판처럼 색인에만 목록이 있으면(설정에 키 없음) 설정으로 옮겨 적는다 → 알림 한 줄 또는 ""."""
+    cfg, warn = fts.config_exclude_dirs(vault)
+    if warn or not have:
+        return ""
+    data, _w = fts._read_vault_config(fts.vault_config_path(vault))
+    search = (data or {}).get("search")
+    if isinstance(search, dict) and "excludeDirs" in search:
+        return ""
+    err = fts.save_config_exclude_dirs(vault, have)
+    if err:
+        return "- 뺄 폴더 목록을 설정에 옮겨 적지 못함: %s" % err
+    return "- 뺄 폴더 목록을 %s (search.excludeDirs)에 옮겨 적음 — 이제 색인이 없어도 지켜짐" % fts.vault_config_path(vault)
 
 
 # km_fts5_ws 자체 CLI 의 하위 명령 이름은 build 라 그 대본의 안내 글은 «build» 를 가리킨다 — /km:index 사용자에게는
@@ -114,12 +127,17 @@ def do_status(fts, vault, db, fmt):
     else:
         print(index_words(fts.format_status_lines(out)))
         print("- 볼트: " + vault)
+        tell_absent(fts, vault)
         if not out["db_exists"]:
             print("→ /km:index rebuild 로 만들 수 있습니다(모델 호출 없음 · Obsidian 안 띄움)")
     return 0
 
 
-def do_build(fts, vault, db, excludes, fmt, head=""):
+def do_build(fts, vault, db, excludes, fmt, head="", why=""):
+    if why:  # 다 넣고 지으면 뺀 폴더가 색인에 들어간다
+        why = "어느 폴더를 빼야 하는지 모릅니다. 고친 뒤 다시 하세요: " + why
+        print(json.dumps({"error": why, "db_path": db}, ensure_ascii=False) if fmt == "json" else "색인 만들기 실패: " + why)
+        return 2
     try:
         meta = fts.build_ws_uni_db(vault, db_path=db, exclude_dirs=excludes)
     except (FileExistsError, IsADirectoryError, FileNotFoundError, RuntimeError, ValueError) as exc:
@@ -134,7 +152,15 @@ def do_build(fts, vault, db, excludes, fmt, head=""):
         if head:
             print(head)
         print(fts.format_build_lines(meta))
+        tell_absent(fts, vault)
     return 0
+
+
+def tell_absent(fts, vault):
+    """설정에 적힌 뺄 폴더 가운데 볼트에 없는 것을 한 줄로 — 막지는 않는다(지웠거나 앞으로 만들 폴더일 수 있음)."""
+    rows = fts.absent_exclude_lines(vault)
+    if rows:
+        print("- 볼트에 없는 뺄 폴더 %d줄: %s — 이름을 잘못 적었는지 보세요(%s)" % (len(rows), " · ".join(rows), fts.vault_config_path(vault)))
 
 
 def refresh_paths(db):
@@ -212,7 +238,8 @@ def run_worker(fts, vault, db):
     try:
         for _ in range(WORKER_ROUNDS):
             _unlink(again)
-            rc = do_build(fts, vault, db, current_excludes(fts, db), "lines")
+            have, why = current_excludes(fts, db, vault)
+            rc = do_build(fts, vault, db, have, "lines", why=why)
             if not os.path.exists(again):
                 break
     finally:
@@ -264,22 +291,34 @@ def main(argv=None):
                 return 0
         if args.background:
             return start_background(vault, db)
-        return do_build(fts, vault, db, current_excludes(fts, db), args.format)
+        have, why = current_excludes(fts, db, vault)
+        note = migrate_to_config(fts, vault, have)
+        if note and args.format != "json":
+            print(note)
+        return do_build(fts, vault, db, have, args.format, why=why)
 
     # exclude
     sub = args.rest[0] if args.rest else "list"
     dirs = args.rest[1:]
-    have = current_excludes(fts, db)
+    have, why = current_excludes(fts, db, vault)
+    cfg_path = fts.vault_config_path(vault)
     if sub == "list":
         if dirs:
             ap.error("exclude list 뒤에는 낱말을 받지 않습니다")
         exists = os.path.isfile(db)
+        have = fts.with_link_targets(have, vault)  # 링크인 폴더는 실제 폴더까지 — 검색과 검색 서버가 빼는 그대로
         if args.format == "json":
-            print(json.dumps({"exclude_dirs": have, "db_path": db, "db_exists": exists}, ensure_ascii=False))
-        elif not exists:
-            print("색인이 아직 없습니다 — 뺄 폴더는 /km:index exclude add <폴더> 로 정하면 그 자리에서 색인을 짓습니다")
+            out = {"exclude_dirs": have, "db_path": db, "db_exists": exists, "config_path": cfg_path,
+                   "config_exclude_dirs": fts.config_exclude_dirs(vault)[0], "index_exclude_dirs": fts.read_exclude_dirs(db)}
+            if why:  # 어느 폴더를 빼야 하는지 모를 때만 있는 두 칸
+                out.update(config_warning=why, unknown=True)
+            print(json.dumps(out, ensure_ascii=False))
         else:
-            print("색인에서 뺀 폴더: " + (" · ".join(d + "/" for d in have) if have else "없음"))
+            print("색인에서 뺀 폴더: " + ("알 수 없음 — " + why if why else " · ".join(d + "/" for d in have) if have else "없음"))
+            print("- 목록 저장 자리: %s (search.excludeDirs)" % cfg_path)
+            tell_absent(fts, vault)
+            if not exists:
+                print("- 로컬 본문 색인은 아직 없습니다(없어도 검색은 위 목록대로 뺌) — 만들려면 /km:index rebuild")
         return 0
     if sub not in ("add", "remove", "clear"):
         ap.error("exclude 뒤에는 list · add · remove · clear 가운데 하나")
@@ -287,21 +326,30 @@ def main(argv=None):
         ap.error("exclude %s 뒤에 볼트 기준 폴더를 하나 이상 주세요" % sub)
     if sub == "clear" and dirs:
         ap.error("exclude clear 뒤에는 낱말을 받지 않습니다")
-    try:
-        asked = fts.normalize_exclude_dirs(dirs)
-    except ValueError as exc:
-        print("색인 만들기 실패: %s" % exc)
+    if why and sub != "clear":  # 지금 목록을 모르면 거기에 더하거나 뺄 수 없다(clear 는 목록을 비우는 것이라 된다 — 파일을 읽을 수 있을 때만)
+        print("뺄 폴더를 바꾸지 못함 — 지금 목록을 알 수 없습니다: %s" % why)
         return 2
+    try:
+        asked = fts.normalize_exclude_dirs(dirs, vault)
+    except ValueError as exc:
+        print("뺄 폴더를 바꾸지 못함: %s" % exc)
+        return 2
+    names = lambda dirs: {fts.fold_path(d) for d in dirs}  # 같은 폴더인지는 검색·색인과 같은 규칙으로
     if sub == "add":
-        new = have + [d for d in asked if d not in have]
+        new = fts.merge_exclude_dirs(have, asked)
     elif sub == "remove":
-        new = [d for d in have if d not in asked]
+        new = [d for d in have if fts.fold_path(d) not in names(asked)]
     else:
         new = []
-    head = "뺄 폴더 바꿈: %s → %s · 바뀐 목록으로 색인을 다시 지음" % (
-        " · ".join(d + "/" for d in have) or "없음", " · ".join(d + "/" for d in new) or "없음")
+    if new or os.path.lexists(cfg_path):
+        err = fts.save_config_exclude_dirs(vault, new)
+        if err:
+            print("뺄 폴더를 바꾸지 못함(설정 저장 실패 · 색인도 그대로): %s" % err)
+            return 2
+    head = "뺄 폴더 바꿈: %s → %s · 저장 %s · 바뀐 목록으로 색인을 다시 지음" % (
+        " · ".join(d + "/" for d in have) or "없음", " · ".join(d + "/" for d in new) or "없음", cfg_path)
     if sub == "remove":
-        gone = [d for d in asked if d not in have]
+        gone = [d for d in asked if fts.fold_path(d) not in names(have)]
         if gone:
             head += "\n- 원래 빼 두지 않았던 폴더: " + " · ".join(d + "/" for d in gone)
     return do_build(fts, vault, db, new, args.format, head=head)

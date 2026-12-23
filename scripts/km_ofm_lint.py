@@ -242,6 +242,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="OFM 경고 검사 5종 (exit 0 경고 모드 / --strict 1 / 측정 불가 2)")
     ap.add_argument("vault", help="vault 루트 경로")
     ap.add_argument("--notes", default="", help="검사할 노트(vault 상대경로) 쉼표 목록")
+    ap.add_argument("--notes-from", help="검사할 노트(vault 상대경로)를 한 줄에 하나씩 적은 파일 — 노트 이름을 명령에 적지 않을 때")
     ap.add_argument("--exclude", default=None,
                     help="전체 스캔 제외 글롭(기본 %s · '' 로 해제)" % DEFAULT_EXCLUDE)
     ap.add_argument("--json", action="store_true", help="JSON 만 출력")
@@ -256,8 +257,17 @@ def main(argv=None):
         return die_unmeasurable("md 0건 %s" % root)
     raw_exclude = DEFAULT_EXCLUDE if args.exclude is None else args.exclude
     globs = [g.strip() for g in raw_exclude.split(",") if g.strip()]
-    if args.notes.strip():
-        targets = [n.strip().replace(os.sep, "/") for n in args.notes.split(",") if n.strip()]
+    asked = args.notes.split(",")
+    if args.notes_from is not None:
+        try:
+            with open(args.notes_from, encoding="utf-8-sig") as f:
+                asked = f.read().splitlines()
+        except (OSError, ValueError):
+            asked = []
+        if not any(n.strip() for n in asked):
+            return die_unmeasurable("--notes-from 파일이 없거나 비어 있음")
+    if any(n.strip() for n in asked):
+        targets = [n.strip().replace(os.sep, "/") for n in asked if n.strip()]
         missing = [n for n in targets if n not in all_md]
         if missing:
             return die_unmeasurable("노트 없음 %s" % ",".join(missing))

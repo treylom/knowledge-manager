@@ -2,6 +2,11 @@
 
 > Knowledge Manager 에이전트의 다양한 소스별 콘텐츠 추출 절차
 
+> **뺀 폴더가 있는 볼트**: 뺀 폴더(`/km:index exclude`)가 있거나 어느 폴더를 뺐는지 모르는 볼트면 Obsidian MCP 로 노트를 찾지 않고 찾기 대본(`km_vault_find.py`)으로만 찾는다 — MCP 는 그 목록을 모른다. 대본을 먼저 치면 안다: 그런 볼트에서는 `뺀 폴더가 있는 볼트` 나 `KM_EXCLUDE_WARN=` 줄이 나온다(치는 법 = `commands/knowledge-manager.md` 0-2 · Codex 는 `km-workflow` 의 Step 2-2).
+
+> **받은 글은 명령에 적지 않는다** — 주소 · 파일 이름 · 찾을 낱말 · 노트 이름은 파일 쓰기 도구(Write)로 `<KM_SAVE>` 안의 파일에 적고 명령은 그 파일을 읽는다. `<KM_SAVE>` · `<KM_DIR>` 는 `commands/knowledge-manager.md` 0-2 의 블록이 찍은 값이다(아직 안 쳤으면 그 블록부터 한 번).
+> 받은 문서는 절대 경로를 `file.txt` 에 적고 이름을 바꾼 사본으로 연다: `cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.pdf"`(확장자는 그 종류의 것 — pdf · docx · xlsx · pptx · hwp · hwpx · 여럿이면 `input-2.pdf`). 노트의 `source` 에는 원래 파일 이름을 적는다.
+
 ---
 
 ## 🚨 MANDATORY TOOL CALLS (필수 도구 호출!)
@@ -15,8 +20,8 @@
 ```bash
 # 1순위: 브라우저 (자동 탐색: Aside → ego lite)
 # 먼저 «브라우저 자동 탐색» 블록(skills/km-browser-abstraction.md · commands/knowledge-manager.md 같은 글자)을 실행해 provider·bin 을 얻는다.
-# provider=aside → "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
-# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
+# provider=aside → "<bin>" exec "$(cat "<KM_SAVE>/url.txt") 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
+# provider=ego   → 그 블록의 ego 예시 그대로(주소는 url.txt 에서 읽는다)
 # provider=fallback → 아래 2순위·3순위로.
 # 남의 로그인 벽·페이월·CAPTCHA·robots/ToS 금지 페이지는 어느 브라우저로도 열지 않는다.
 # 실패하면: 실패 이유를 남기고 다음 순위로 넘어간다.
@@ -51,24 +56,24 @@ WebFetch({ url: "[URL]", prompt: "전체 내용 추출" })
 | **YouTube** | `youtube-transcript-api` → `yt-dlp` 폴백 | 썸네일만 | → km-youtube-transcript.md |
 | **소셜 미디어** | 브라우저 자동 탐색(Aside → ego lite) ⭐ (실패 이유 기록 · 둘 다 없으면 지어내지 않고 알림) | 미디어 URL 수집 | → km-social-media.md |
 | **일반 웹 페이지** | 브라우저 자동 탐색(Aside → ego lite) ⭐ → 내장 computer-use(켜져 있을 때) → WebFetch | img/figure 파싱 | 이 문서 |
-| PDF | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → md 변환 후 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않음) | kordoc `-d` 폴더의 `images/<문서 이름>/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
-| Word (DOCX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` → **2순위**: `Read` | 임베디드 이미지 설명 추출 | → 아래 "Word 문서" · docx 스킬은 **편집 전용** |
-| Excel (XLSX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "[파일]"` (수식 없는 표 한정) → **2순위**: `xlsx` 스킬 (수식·분석·편집) | 차트 없음 (데이터만) | → 아래 "Excel" — 🔴 수식 셀 소실·헤더 밀림 주의 |
+| PDF | **kordoc**: `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"` → md 변환 후 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않음) | `<KM_SAVE>/doc/images/input/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
+| Word (DOCX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.docx"` → **2순위**: `Read` | 임베디드 이미지 설명 추출 | → 아래 "Word 문서" · docx 스킬은 **편집 전용** |
+| Excel (XLSX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.xlsx"` (수식 없는 표 한정) → **2순위**: `xlsx` 스킬 (수식·분석·편집) | 차트 없음 (데이터만) | → 아래 "Excel" — 🔴 수식 셀 소실·헤더 밀림 주의 |
 | CSV | `Read` 도구 (anydoc 편입 보류 — 헤더 밀림) | 해당 없음 | → 아래 "CSV" |
 | PowerPoint | `Read` 도구 | 슬라이드 이미지 설명 추출 | → pptx 스킬 (anydoc 은 슬라이드 경계 소실로 미편입) |
-| 한글 (HWP/HWPX) | **kordoc**: `npx -y kordoc@latest <files> -d <outdir>` → md 변환 후 `Read` | 변환 md 표·수치 원문 대조 | → 아래 "한국어 로컬 문서 fallback" |
+| 한글 (HWP/HWPX) | **kordoc**: `npx -y kordoc@latest "<KM_SAVE>/input.hwp" -d "<KM_SAVE>/doc"` → md 변환 후 `Read` | 변환 md 표·수치 원문 대조 | → 아래 "한국어 로컬 문서 fallback" |
 | 이미지 | `Read` 도구 (Vision) · 글자를 그대로 옮겨야 하는 스캔본·문서 사진은 kordoc(이미지는 OCR 자동 적용) | 원본 그대로 활용 | 이 문서 |
 | Notion | `mcp__notion__API-get-block-children` | image 블록 URL 수집 | 이 문서 |
-| Vault 종합 | Obsidian CLI search (fallback: MCP search) | 기존 attachments/ 참조 | 이 문서 |
+| Vault 종합 | 찾기 대본(`word`) 또는 MCP search | 기존 attachments/ 참조 | 이 문서 |
 
 > **한국어 로컬 문서 변환 fallback = kordoc**: 입력이 로컬 문서인데 기본 경로(`Read`·기존 어댑터)로 충실히 못 읽는 형식 — **HWP·HWPX, 표가 복잡한 XLSX/DOCX** — 은 [kordoc](https://github.com/chrisryugj/kordoc)으로 마크다운 변환 후 진행한다. **PDF 는 fallback 이 아니라 처음부터 kordoc 이 기본이다**(언어 무관 · 쪽수가 적은 작은 PDF 는 Read 로 바로 읽어도 됨 — 아래 "PDF 파일 — kordoc 하나").
 >
 > ```bash
-> npx -y kordoc@latest <files> -d <outdir>   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR 자동 적용) → Markdown
+> npx -y kordoc@latest "<KM_SAVE>/input.hwp" -d "<KM_SAVE>/doc"   # HWP3/HWP/HWPX/HWPML/PDF/XLS/XLSX/DOCX/이미지(OCR 자동 적용) → Markdown
 > ```
 >
 > - 변환된 md 는 **원문 보존 검증**(표 행수·수치 표본 대조) 후 사용한다.
-> - kordoc = 늘 최신판(`@latest`) — npx 캐시에 옛 판이 있어도 실행할 때 npm 에서 최신판을 확인해 받는다(2026-11-17 확인: 캐시의 4.24.45 가 4.24.83 으로 바뀜). 최신판 변환이 실패하면(오류로 끝나거나 산출 md 가 없거나 비면) 마지막으로 확인한 판으로 한 번 더 돌린다: `npx -y kordoc@4.24.83 <files> -d <outdir>`(2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 각 1건 변환 확인). anydoc 은 0.2.4 고정 그대로 — 올릴 때는 `npm view <패키지> version` 으로 새 판을 확인하고 한 번 돌려 본 뒤 이 줄과 호출을 함께 바꾼다.
+> - kordoc = 늘 최신판(`@latest`) — npx 캐시에 옛 판이 있어도 실행할 때 npm 에서 최신판을 확인해 받는다(2026-11-17 확인: 캐시의 4.24.45 가 4.24.83 으로 바뀜). 최신판 변환이 실패하면(오류로 끝나거나 산출 md 가 없거나 비면) 마지막으로 확인한 판으로 한 번 더 돌린다: 같은 줄에서 `@latest` 만 `@4.24.83` 으로(2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 각 1건 변환 확인). anydoc 은 0.2.4 고정 그대로 — 올릴 때는 `npm view <패키지> version` 으로 새 판을 확인하고 한 번 돌려 본 뒤 이 줄과 호출을 함께 바꾼다.
 > - PDF 는 따로 설치할 것이 없다 — kordoc 4.24.82 부터 패키지 안에 든 엔진으로 PDF 를 읽는다(`pdfjs-dist` 빠짐 · kordoc 변경 기록). OCR 런타임은 kordoc 의 선택 의존성으로 함께 설치된다(4.15.7 실측 · 4.24.83 패키지 정보에서도 선택 의존성). 4.24.83 은 2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 변환을 다시 확인 · OCR 은 다시 확인하지 않음. OCR 모델은 첫 사용 때 자동으로 받는다 — 스캔 PDF `--ocr-mode on`(~18MB) · 수식 `--formula-ocr`(~155MB).
 > - **글자 인식(OCR)은 kordoc 이 맡는다**(kordoc 4.25.88 `--help` · 2026-12-15 확인). 이미지 파일(PNG/JPG/WebP/TIFF/GIF/BMP/AVIF/HEIC/PCX)은 OCR 이 자동으로 적용된다. PDF 는 `--ocr-mode <auto|on|off|force>` — `auto`(기본)는 모델 캐시가 있을 때 자동 인식 · `on` 은 필요한 쪽·그림 인식 · `force` 는 전 쪽 재인식. 글자가 안 뽑히는 스캔 PDF 는 `--ocr-mode on` 을 붙여 한 번 더 돌린다. 손글씨 서류는 `--ocr-rec handwriting`, 기울거나 흐린 스캔은 `--ocr-det medium`. 따로 까는 OCR 도구는 쓰지 않는다.
 > - RAG 용 구조 청크가 필요하면 `--format chunks`(헤딩 위계·표 독립 청크 JSON).
@@ -119,12 +124,7 @@ WebFetch({ url: "[URL]", prompt: "전체 내용 추출" })
 - https://threads.net/@user/post/123
 - https://example2.com/docs
 
-→ 자동 탐색이 aside 로 잡히는 페이지일 때, 3개 aside exec Bash 호출 차례로 실행:
-
-3개 도구 호출:
-1. aside exec "example1.com/... 본문 그대로"
-2. aside exec "threads.net/... 본문 그대로"
-3. aside exec "example2.com/... 본문 그대로"
+→ 주소를 url-1.txt · url-2.txt · url-3.txt 에 하나씩 적고, 자동 탐색이 aside 로 잡히면 aside 줄을 파일 번호만 바꿔 차례로 3번 실행
 
 각 결과 수집 후 통합 분석
 ```
@@ -138,8 +138,8 @@ WebFetch({ url: "[URL]", prompt: "전체 내용 추출" })
 
 Step 1: kordoc 으로 PDF 전체를 한 번에 Markdown 으로 변환 (쪽수와 상관없이 호출 한 번)
 
-  npx -y kordoc@latest "doc.pdf" -d <outdir>
-  → <outdir>/doc.md
+  npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"
+  → <KM_SAVE>/doc/input.md
 
 Step 2: 변환 md 에서 목차/구조 파악
 
@@ -182,7 +182,7 @@ Step 4: 결과 통합
 → 5개 Read 도구 병렬 호출:
 
 동일 메시지에서:
-1. Bash: npx -y kordoc@latest "doc1.pdf" -d <outdir> → Read(file_path="<outdir>/doc1.md")   # PDF 는 kordoc 변환 md 를 읽는다
+1. Bash: npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" → Read(file_path="<KM_SAVE>/doc/input.md")   # PDF 는 kordoc 변환 md 를 읽는다
 2. Read(file_path="doc2.docx")
 3. Read(file_path="doc3.xlsx")
 4. Read(file_path="doc4.pptx")
@@ -214,23 +214,17 @@ Step 3: 결과 통합
 ```
 시나리오: 여러 키워드로 관련 노트 검색
 
-→ 여러 검색 쿼리 병렬 실행:
+→ 키워드를 word.txt 에 한 줄에 하나씩 적으면 한 번에 찾는다:
 
-# 1순위: Obsidian CLI search (병렬 Bash 호출)
-# Obsidian CLI 경로 (km-config.json obsidianCli.path 또는 /knowledge-manager-setup 참조)
-OBSIDIAN_CLI="$OBSIDIAN_CLI"
-동일 메시지에서:
-1. "$OBSIDIAN_CLI" search query="AI 에이전트" format=json
-2. "$OBSIDIAN_CLI" search query="MCP 프로토콜" format=json
-3. "$OBSIDIAN_CLI" search query="프롬프트 엔지니어링" format=json
+python3 -I -B "<KM_DIR>/km_vault_find.py" word --vault "<VAULT_PATH>" --from "<KM_SAVE>/word.txt"
 
-# CLI 실패 시: Obsidian MCP fallback
+# 또는 Obsidian MCP — 동일 메시지에서
 1. mcp__obsidian__search_vault(query="AI 에이전트")
 2. mcp__obsidian__search_vault(query="MCP 프로토콜")
 3. mcp__obsidian__search_vault(query="프롬프트 엔지니어링")
 
 결과 병합 후 중복 제거
-→ CLI read 루프 또는 mcp__obsidian__read_multiple_notes로 일괄 읽기
+→ Read 또는 mcp__obsidian__read_multiple_notes로 일괄 읽기
 ```
 
 ### 에러 처리
@@ -295,8 +289,8 @@ Step 4: 콘텐츠 분석 (프리셋 반영 — 타임라인, 인사이트, 인�
 ```bash
 # 1순위: 브라우저 (자동 탐색: Aside → ego lite)
 # 먼저 «브라우저 자동 탐색» 블록(skills/km-browser-abstraction.md · commands/knowledge-manager.md 같은 글자)을 실행해 provider·bin 을 얻는다.
-# provider=aside → "<bin>" exec "[URL] 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
-# provider=ego   → "<bin>" nodejs -e '…page.goto("[URL]") … document.body.innerText …'  (블록의 예시 그대로)
+# provider=aside → "<bin>" exec "$(cat "<KM_SAVE>/url.txt") 페이지를 열고 본문 텍스트를 요약 없이 그대로 돌려줘. 제목·작성자·날짜·이미지 설명 포함."
+# provider=ego   → 그 블록의 ego 예시 그대로(주소는 url.txt 에서 읽는다)
 # provider=fallback → 아래 2순위·3순위로.
 # 남의 로그인 벽·페이월·CAPTCHA·robots/ToS 금지 페이지는 어느 브라우저로도 열지 않는다.
 # 실패하면: 실패 이유를 남기고 다음 순위로 넘어간다.
@@ -351,10 +345,10 @@ PDF 는 kordoc 으로 Markdown 으로 바꾼 뒤 그 md 를 읽는 것이 기본
 #### 변환
 
 ```bash
-npx -y kordoc@latest "{PDF경로}" -d "${TMPDIR:-/tmp}/km-pdf"
-# 출력: <-d 폴더>/{파일명}.md
-#       그림이 있으면 <-d 폴더>/images/{파일명}/ (그림 파일 + manifest.json) — md 에는 ![image](images/{파일명}/image_001.png) 꼴로 들어간다
-Read("<-d 폴더>/{파일명}.md")
+cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.pdf" && npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"
+# 출력: <KM_SAVE>/doc/input.md
+#       그림이 있으면 <KM_SAVE>/doc/images/input/ (그림 파일 + manifest.json) — md 에는 ![image](images/input/image_001.png) 꼴로 들어간다
+Read("<KM_SAVE>/doc/input.md")
 ```
 
 - 변환 md 는 임시 폴더에 둔다(원본 PDF 옆·vault 안에 두지 않는다).
@@ -373,8 +367,7 @@ Read("<-d 폴더>/{파일명}.md")
 ```
 1순위: anydoc (기본 경로 — 로컬 실행, API 키 불필요, MIT)
 
-npx -y @firecrawl/anydoc@0.2.4 "{파일경로}"                # Markdown 을 stdout 으로
-npx -y @firecrawl/anydoc@0.2.4 "{파일경로}" -o "{출력.md}"  # 파일로 저장
+cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.docx" && npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.docx"   # Markdown 을 stdout 으로 · 파일로 저장 = 끝에 -o "<KM_SAVE>/doc.md"
 
 - 헤딩/리스트/테이블을 GitHub-Flavored Markdown 으로 변환
 - 한글 docx 1건 실측(2026-08-05): 한글 글자수 1258 = 1258, 문단 순서 보존
@@ -400,7 +393,7 @@ Step 2: 구조화된 정보 추출
 ```
 1순위: anydoc — 단, 수식이 없는 데이터 표에 한정
 
-npx -y @firecrawl/anydoc@0.2.4 "{파일경로}"
+cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.xlsx" && npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.xlsx"
 
 - 표 구조·병합 셀을 마크다운 표로 보존
 - 🔴 실측 결함 2개 (fixture 대조) — 호출 전 확인:
@@ -570,10 +563,10 @@ Step 5: Image Catalog 생성
 
 ```
 Step 1: kordoc 출력 스캔
-  Glob("<kordoc -d 폴더>/images/{name}/*") → 추출된 이미지 파일 목록 (manifest.json 포함)
+  ls "<KM_SAVE>/doc/images/input" → 추출된 이미지 파일 목록 (manifest.json 포함)
 
 Step 2: 이미지 ↔ 마크다운 위치 매핑
-  - 마크다운 내 ![image](images/{name}/image_NNN.png) 패턴 검색
+  - 마크다운 내 ![image](images/input/image_NNN.png) 패턴 검색
   - 해당 이미지 참조의 위치(섹션/헤딩) 기록
 
 Step 3: 유형 분류
@@ -583,7 +576,7 @@ Step 3: 유형 분류
 
 Step 4: Image Catalog 생성
   - Source: pdf
-  - Path: <kordoc -d 폴더>/images/{name}/{filename}
+  - Path: doc/images/input/{filename} (<KM_SAVE> 기준 — images.json 의 from 에 그대로)
 ```
 
 ### 이미지 필터링 기준
@@ -648,22 +641,14 @@ image_extraction = "auto" 시 추가 제한 적용:
 ### Step 2: 관련 노트 검색 및 수집
 
 ```
-# Obsidian CLI 경로 (km-config.json obsidianCli.path 또는 /knowledge-manager-setup 참조)
-OBSIDIAN_CLI="$OBSIDIAN_CLI"
-
-# 1순위: Obsidian CLI search
-"$OBSIDIAN_CLI" search query="[주제 키워드]" format=json
-
-# CLI 실패 시: Obsidian MCP fallback
+# 주제 키워드를 word.txt 에 한 줄에 하나씩 적고
+python3 -I -B "<KM_DIR>/km_vault_find.py" word --vault "<VAULT_PATH>" --from "<KM_SAVE>/word.txt"
+# 또는 Obsidian MCP
 mcp__obsidian__search_vault({ query: "[주제 키워드]" })
 
-# MCP 실패 시: Grep fallback
-Grep(pattern="[키워드]", path="{{VAULT_PATH}}/")
-
-# 폴더별 목록 (옵션)
-# 1순위: Bash ls 또는 Glob
-Glob(pattern="**/*.md", path="{{VAULT_PATH}}/[특정 폴더]/")
-# 2순위: mcp__obsidian__list_notes({ folder: "[특정 폴더]" })
+# 폴더 하나를 통째로 · 최근 노트만: 폴더 이름(볼트 전체는 .)을 title.txt 에 적고 — 고친 날짜와 함께 최근 것부터 나온다(«(뺀 폴더 …)» 가 붙은 노트는 읽지 않는다)
+python3 -I -B "<KM_DIR>/km_vault_find.py" folder --vault "<VAULT_PATH>" --from "<KM_SAVE>/title.txt" --limit 100
+# 또는 mcp__obsidian__list_notes({ folder: "[특정 폴더]" })
 
 필터링 기준:
 - 태그 매칭
@@ -675,18 +660,11 @@ Glob(pattern="**/*.md", path="{{VAULT_PATH}}/[특정 폴더]/")
 ### Step 3: 노트 읽기 및 분석
 
 ```
-# Obsidian CLI 경로 (km-config.json obsidianCli.path 또는 /knowledge-manager-setup 참조)
-OBSIDIAN_CLI="$OBSIDIAN_CLI"
-
-# 1순위: Obsidian CLI read (순차 루프)
-for path in [관련 노트 경로 배열]:
-    "$OBSIDIAN_CLI" read path="{path}"
-
-# CLI 실패 시: MCP fallback
-mcp__obsidian__read_multiple_notes({ paths: [관련 노트 경로 배열] })
-
-# MCP 실패 시: Read 도구 fallback
+# Read 도구(순차)
 Read(file_path="{{VAULT_PATH}}/{path}")
+
+# 또는 Obsidian MCP
+mcp__obsidian__read_multiple_notes({ paths: [관련 노트 경로 배열] })
 
 각 노트에서 추출:
 - 핵심 개념 (핵심 개념 섹션)

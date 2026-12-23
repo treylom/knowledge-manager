@@ -20,8 +20,8 @@ Run the following when a social media URL is detected.
 
 ```
 # 1. Run the «브라우저 자동 탐색» block (km-browser-abstraction / commands/knowledge-manager.md) → provider · bin
-# 2. provider=aside → one exec prompt that also loads the replies:
-Run: "<bin>" exec "[URL] 포스트를 열고, 답글이 더 나오지 않을 때까지 아래로 내린 뒤 본문과 답글 전부를 요약 없이 그대로 돌려줘. 작성자·날짜·이미지 설명 포함."
+# 2. provider=aside → one exec prompt that also loads the replies (write the address to <KM_SAVE>/url.txt with the Write tool first · never into the command · <KM_SAVE> = commands/knowledge-manager.md 0-2):
+Run: "<bin>" exec "$(cat "<KM_SAVE>/url.txt") 포스트를 열고, 답글이 더 나오지 않을 때까지 아래로 내린 뒤 본문과 답글 전부를 요약 없이 그대로 돌려줘. 작성자·날짜·이미지 설명 포함."
 # 3. provider=ego → open with the taskSpace("km read") block; for scrolling read `"<bin>" skill` first and use only the APIs it lists
 # 4. provider=fallback (no Aside / ego lite) → do not invent the post. Tell the user a real browser is needed
 #    (installing Aside or ego lite is enough) and offer to work from text they paste.

@@ -4,10 +4,12 @@
 > 증거로 쓸 vault 노트 Read 만 primary read 로 센다.
 
 ### Tier 2 — Obsidian CLI (질문 분해 → 재조립 → 실행 · v1.7.0)
+> Tier 2 대본이 `EXCLUDE_DIRS=` 줄을 찍은 볼트면 여기서 멈춘다(맨 아래 «색인에서 뺀 폴더»).
+
 vault 이름 = km-config `obsidianCli.vault`(비면 `storage.obsidian.vaultPath` 의 basename) → `OBSIDIAN_VAULT`. **모든 CLI 호출은 `vault=` 를 «명령 맨 앞»에 둔다** — `perl -e 'alarm shift; exec @ARGV' "${KM_CLI_TIMEOUT:-20}" "$OBSIDIAN_CLI" ${OBSIDIAN_VAULT:+vault="${OBSIDIAN_VAULT}"} ${OBSIDIAN_VAULT:+vault="${OBSIDIAN_VAULT}"} <명령> …`(명령 뒤에 붙인 `vault=` 는 조용히 무시되고 앱 활성 볼트로 간다 · 2026-11-11 실측)(기본 vault 가 테스트용 vault 일 수 있음).
 **0-γ 질의 이스케이프(S3 · 모든 `search`·`search:context` 공통)**: Obsidian 검색 문법은 `낱말:`(예: 「(기준: …)」)·가운데 콜론(`14:26`·`https://…`)을 연산자로 읽어 rc 0 · stdout `Error: Operator "X" not recognized` 로 끝난다(JSON 아님). CLI 를 부르는 Bash 호출마다 앞머리에 아래 3줄을 두고 **query 값은 항상 `$(cliq "<질의>")`** 로 넣는다(셸 함수는 호출 사이에 안 남는다). 알려진 연산자(`tag:` `path:` `file:` `line:` `section:` `block:` `task:` …)·`[k:v]`·따옴표 구문은 그대로 통과한다.
 ```bash
-KM_CLI_Q="${CLAUDE_PLUGIN_ROOT:-}/scripts/km_cli_query.py"
+KM_CLI_Q="${CLAUDE_PLUGIN_ROOT}/scripts/km_cli_query.py"
 [ -f "$KM_CLI_Q" ] || KM_CLI_Q="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -name km_cli_query.py 2>/dev/null | sort | tail -1)"
 cliq() { if [ -f "$KM_CLI_Q" ]; then python3 "$KM_CLI_Q" "$1"; else printf '%s' "$1" | sed -E 's/([^[:space:]"]):([[:space:])]|$)/\1\2/g'; fi; }
 ```
@@ -60,4 +62,5 @@ TOPN = QUICK 2 / DEEP 5 (Tier 1 결과 ∪ 0단 결과에서 상위 TOPN 노트 
 - **질의는 핵심 키워드 1~2개로 축약해 넣는다** — CLI 는 전문 일치(full-text) 검색이라 문장형 통짜 질의는 0히트가 정상이다(실측: 문장형 "No matches" vs 키워드 2개 다수 히트). **0건이면 키워드 변형(동의어·영/한 표기) 1회 재질의**, 그래도 0건일 때만 다음 티어로.
 - CLI는 관련도 순위가 약하므로 흔한 단어는 limit을 크게 잡고 결과에서 추린다.
 - CLI 부재·실행 오류 → Tier 3로.
+- **색인에서 뺀 폴더(2.0.3)**: Tier 2 대본이 `EXCLUDE_DIRS=` 줄을 찍은 볼트에서는 이 파일의 명령을 치지 않는다 — Obsidian CLI 는 그 목록을 몰라 뺀 폴더의 노트를 그대로 낸다. 같은 축(본문·역링크·정방향·태그·속성)은 Tier 2 대본이 뺀 폴더를 거르고 이미 냈다. 모자라면 `KEYWORDS_TOP` 만 바꿔 대본을 한 번 더 친다.
 

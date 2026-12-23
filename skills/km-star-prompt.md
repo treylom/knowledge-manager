@@ -21,7 +21,7 @@ OpenCodex 설치 끝 별 질문과 같은 방식이다. 별은 사용자 자신�
 KM_STAR="${CLAUDE_PLUGIN_ROOT}/scripts/star-prompt.sh"
 [ -f "$KM_STAR" ] || KM_STAR="$(find "$HOME/.claude/plugins" "$HOME/.codex/plugins" -name star-prompt.sh -path '*km*' 2>/dev/null | sort | tail -1)"
 KM_STAR_REPOS="treylom/knowledge-manager"
-case "${CLAUDE_PLUGIN_ROOT:-$KM_STAR}" in */tofukyung-plugins/*) KM_STAR_REPOS="$KM_STAR_REPOS treylom/tofukyung-plugins";; esac
+case "$KM_STAR" in */tofukyung-plugins/*) KM_STAR_REPOS="$KM_STAR_REPOS treylom/tofukyung-plugins";; esac
 echo "repos=$KM_STAR_REPOS"
 if [ -f "$KM_STAR" ]; then bash "$KM_STAR" check $KM_STAR_REPOS; else echo no-gh; fi
 ```

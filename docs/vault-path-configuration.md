@@ -176,9 +176,9 @@ Users may need to re-run the wizard if they:
 The re-run flow:
 
 1. User runs `/knowledge-manager-setup` again.
-2. The wizard detects an existing `km-config.json` and **backs it up** to `km-config.json.bak.<YYYYMMDD-HHMMSS>`.
-3. The wizard prompts for new values, seeding defaults from the existing config.
-4. The wizard writes the new `km-config.json`.
+2. The wizard detects an existing `km-config.json` and asks whether to keep it, back it up first (`km-config.backup.<time>.json`, readable only by you), or go on without a copy.
+3. The wizard asks its questions again.
+4. `scripts/km_config.py` takes the existing file as the base and changes only what you answered this time. Everything the wizard does not ask about stays, including keys it does not know. To start from scratch, delete `km-config.json` and run the wizard again.
 5. The wizard invokes `scripts/configure-vault-paths.sh`, which automatically:
    - Unlocks skip-worktree on previously locked files.
    - Restores pristine placeholder form via `git checkout HEAD -- <files>`.
@@ -258,7 +258,7 @@ bash scripts/configure-vault-paths.sh
 bash scripts/configure-vault-paths.sh
 
 # 2. If the issue persists, check your config
-cat km-config.json | node -e "const c=require('./km-config.json'); console.log('vault:', c.storage?.obsidian?.vaultPath); console.log('cli:', c.obsidianCli?.path)"
+node -e "const c=require('./km-config.json'); console.log('vault:', c.storage?.obsidian?.vaultPath); console.log('cli:', c.obsidianCli?.path)"
 
 # 3. Verify the file is not the anti-pattern exclusion
 grep -l '{{' skills/ -r

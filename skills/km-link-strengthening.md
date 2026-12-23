@@ -7,6 +7,8 @@ description: Use when needing Knowledge Manager 링크 강화 스킬. Obsidian v
 
 > 새로 생성된 노트와 기존 vault 노트 간 자동 양방향 링크 생성
 
+> **뺀 폴더가 있는 볼트**: 뺀 폴더(`/km:index exclude`)가 있거나 어느 폴더를 뺐는지 모르는 볼트면 Obsidian MCP 로 노트를 찾지 않고 찾기 대본(`km_vault_find.py`)으로만 찾는다 — MCP 는 그 목록을 모른다. 대본을 먼저 치면 안다: 그런 볼트에서는 `뺀 폴더가 있는 볼트` 나 `KM_EXCLUDE_WARN=` 줄이 나온다(치는 법 = `commands/knowledge-manager.md` 0-2 · Codex 는 `km-workflow` 의 Step 2-2).
+
 ---
 
 ## 스킬 개요
@@ -91,36 +93,21 @@ description: Use when needing Knowledge Manager 링크 강화 스킬. Obsidian v
 이미 인간이 큐레이션한 관계(wikilink)가 가장 높은 신뢰도를 가집니다.
 
 ```
-Tier 1: Obsidian CLI backlinks (최우선)
-
-검색 전략 (wikilink 역추적):
-1. CLI backlinks로 이 노트를 참조하는 모든 노트 발견:
-   Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" backlinks path="{새노트경로}" format=json
-2. CLI links로 이 노트가 참조하는 노트 확인:
-   Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" links path="{새노트경로}"
+검색 전략 (wikilink 역추적) — 새 노트의 이름과 핵심 키워드를 Write 로 <KM_SAVE>/title.txt 에 한 줄씩 적고
+(이름과 키워드는 명령에 적지 않는다 · <KM_SAVE> · <KM_DIR> = commands/knowledge-manager.md 0-2 의 블록이 찍은 값):
+1. python3 -I -B "<KM_DIR>/km_vault_find.py" link --vault "<VAULT_PATH>" --from "<KM_SAVE>/title.txt"
+   → 줄마다: 그 이름이나 키워드가 든 wikilink 를 건 노트 · 많이 이어진 노트
+2. 이 노트가 참조하는 노트는 Read 로 확인
 3. 발견된 노트들을 관련성 점수 +4점으로 후보에 추가
-
-CLI 실패 시 Tier 2: Grep 폴백
-1. 새 노트의 제목으로 Grep 실행
-   → Grep \[\[노트제목\]\] → 이 노트를 참조하는 모든 노트 발견
-2. 새 노트의 핵심 키워드로 wikilink 패턴 검색
-   → Grep \[\[.*키워드.*\]\] → 키워드 관련 모든 wikilink 발견
-3. 발견된 wikilink에서 노트명 추출
-4. 해당 노트들을 관련성 점수 +4점으로 후보에 추가
 ```
 
 **예시:**
 ```
 새 노트: "GraphRAG 아키텍처 분석"
 
-Tier 1 (CLI):
-  "/mnt/c/Program Files/Obsidian/Obsidian.com" backlinks path="Library/Zettelkasten/AI-연구/GraphRAG 아키텍처 분석.md" format=json
-  → 결과: Efficient-Memory-MOC.md, RAG-Pipeline-Overview.md 등
-
-CLI 실패 시 Tier 2 (Grep):
-  Grep \[\[.*GraphRAG.*\]\] → 결과:
-    - Efficient-Memory-MOC.md: "[[Obsidian-GraphRAG-RAG-Optimization-Analysis-2026-02]]"
-    - RAG-Pipeline-Overview.md: "[[GraphRAG-vs-Vector-RAG]]"
+title.txt 의 «GraphRAG» 줄 → 결과:
+    - Efficient-Memory-MOC.md → [[Obsidian-GraphRAG-RAG-Optimization-Analysis-2026-02]]
+    - RAG-Pipeline-Overview.md → [[GraphRAG-vs-Vector-RAG]]
 
 → 이 노트들을 관련 후보에 +4점으로 추가
 ```
@@ -128,14 +115,9 @@ CLI 실패 시 Tier 2 (Grep):
 ### 2.1 Vault 검색 (키워드 기반)
 
 ```
-Tier 1: Obsidian CLI search (최우선)
-  Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" search query="{키워드}" format=json
-
-CLI 실패 시 Tier 2: Obsidian MCP
-  도구: mcp__obsidian__search_vault
-
-Tier 3: Grep 폴백
-  Grep 패턴으로 vault 직접 검색
+키워드를 Write 로 <KM_SAVE>/word.txt 에 한 줄에 하나씩 적고:
+  python3 -I -B "<KM_DIR>/km_vault_find.py" word --vault "<VAULT_PATH>" --from "<KM_SAVE>/word.txt"
+또는 Obsidian MCP: mcp__obsidian__search_vault
 
 검색 전략:
 1. 키워드별 검색 실행
@@ -150,7 +132,7 @@ Tier 3: Grep 폴백
 
 ```
 Basic 모드 (기본):
-  → 2.0 Wikilink Grep + 2.1 search_vault 로 완료
+  → 2.0 wikilink 역추적 + 2.1 검색으로 완료
 
 Standard 모드 (Chroma 사용 가능 시):
   → 위 결과 + Chroma 벡터 유사도 검색
@@ -239,17 +221,13 @@ Advanced 모드 (Neo4j 사용 가능 시):
 **CRITICAL**: 각 관련 노트에도 새 노트 링크 추가
 
 ```
-Tier 1: Obsidian CLI append (섹션 추가용)
-  Bash: "/mnt/c/Program Files/Obsidian/Obsidian.com" append path="{기존노트경로}" content="\n- [[새노트]] - 자동 연결 (YYYY-MM-DD)"
-
-CLI 실패 시 Tier 2: Obsidian MCP update_note (surgical edit용)
-  도구: mcp__obsidian__update_note
+도구: Edit 또는 Obsidian MCP(mcp__obsidian__update_note)
 
 업데이트 전략:
-1. 기존 노트 읽기 (CLI read 또는 read_note)
+1. 기존 노트 읽기 (Read 또는 read_note)
 2. "## 관련 노트" 섹션 찾기
-3. 섹션 있으면 CLI append로 끝에 추가 (Tier 1)
-4. 없으면 새 섹션 생성 → mcp__obsidian__update_note 사용 (surgical edit 필요 — Tier 2)
+3. 섹션 있으면 끝에 추가
+4. 없으면 새 섹션 생성
 
 형식:
 - [[새노트]] - 자동 연결 (YYYY-MM-DD)
@@ -383,16 +361,12 @@ Phase 6: 검증 및 보고
 
 ---
 
-## 참고: Obsidian 도구 (3-Tier)
+## 참고: Obsidian 도구
 
-이 스킬에서 사용하는 도구 (Tier 1 → Tier 2 → Tier 3 순서):
-
-| 작업 | Tier 1: CLI | Tier 2: MCP | Tier 3: 폴백 |
-|------|------------|-------------|-------------|
-| 관련 노트 검색 | `"/mnt/c/Program Files/Obsidian/Obsidian.com" search query="{q}" format=json` | `mcp__obsidian__search_vault` | Grep |
-| 역추적 (backlinks) | `"/mnt/c/Program Files/Obsidian/Obsidian.com" backlinks path="{p}" format=json` | Grep `\[\[노트명\]\]` | - |
-| 노트 링크 확인 | `"/mnt/c/Program Files/Obsidian/Obsidian.com" links path="{p}"` | Read + wikilink 파싱 | - |
-| 노트 읽기 | `"/mnt/c/Program Files/Obsidian/Obsidian.com" read path="{p}"` | `mcp__obsidian__read_note` | Read |
-| 역방향 링크 추가 (append) | `"/mnt/c/Program Files/Obsidian/Obsidian.com" append path="{p}" content="{c}"` | `mcp__obsidian__update_note` | Edit |
-| surgical text 편집 | - (CLI 미지원) | `mcp__obsidian__update_note` | Edit |
-| 일괄 백링크 (배치) | CLI orphans + backlinks + 커스텀 로직 | `mcp__obsidian__auto_backlink_vault` | - |
+| 작업 | 기본 | Obsidian MCP 가 있을 때 |
+|------|------|-------------|
+| 관련 노트 검색 | `km_vault_find.py word` | `mcp__obsidian__search_vault` |
+| 역추적 (backlinks) | `km_vault_find.py link` | - |
+| 노트 링크 확인 · 읽기 | Read + wikilink 파싱 | `mcp__obsidian__read_note` |
+| 역방향 링크 추가 · surgical text 편집 | Edit | `mcp__obsidian__update_note` |
+| 일괄 백링크 (배치) | `km_vault_find.py link` + 커스텀 로직 | `mcp__obsidian__auto_backlink_vault` |

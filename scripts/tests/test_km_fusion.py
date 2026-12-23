@@ -67,7 +67,11 @@ class Fusion(unittest.TestCase):
 
     def test_missing_rank(self):
         self.assertEqual(search_order(['a'], [], vault_mode='same'), ['a'])
-        self.assertEqual(search_order([], ['b'], vault_mode='same'), [])
+        # 2.0.3 E1 — 로컬 0 + 서버 N = 서버 순위 · 둘 다 0 = [] · 다른 볼트 = 로컬 그대로(서버 섞임 0)
+        self.assertEqual(search_order([], ['b', 'c'], vault_mode='same'), ['b', 'c'])
+        self.assertEqual(search_order([], [], vault_mode='same'), [])
+        self.assertEqual(search_order([], ['b'], vault_mode='other'), [])
+        self.assertEqual(search_order(['a'], ['b'], vault_mode='other'), ['a'])
 
     def test_response_budget_includes_citations(self):
         # Headers fit in 2,000 but repeated path labels exceed the 12,000 total.
