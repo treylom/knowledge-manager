@@ -66,7 +66,7 @@ KM doesn't stop after saving a file. Here is how one short club memo ("Gym under
   </picture>
 </p>
 
-Save web links, YouTube videos, PDFs, Korean HWP/HWPX documents, and text files as Markdown notes with one `/km:knowledge-manager` command. In our walkthrough, saving the club memo creates a new note with date, tags, source, and related-note fields, linked via a wikilink to the existing "Regular Meetup Guide" note.
+Save web links, YouTube videos, PDFs, Korean HWP/HWPX documents, and text files as Markdown notes with one `/km:knowledge-manager` command. In our walkthrough, saving the club memo creates a new note with date, tags, source, and related-note fields, linked via a wikilink to the existing "Regular Meetup Guide" note. You choose whether to keep one note or split it into several when you save ([how notes are split](#how-notes-are-split-and-saved)).
 
 The released KM 2.0.4 supports saving web links and documents, and you can organize a folder of exported KakaoTalk TXT files with `/km:bulk <folder>`. Direct import from Slack or Discord and a dedicated command to convert past chats into notes are not included.
 
@@ -92,7 +92,7 @@ KM never moves or deletes your original file. It does not copy the original file
   </picture>
 </p>
 
-Out of the box, KM starts with your **local index** alone; you add **past chats** and the **search server** only when needed. KM searches in order: past chats → search server → local index. You do not need to install the search server, but unless you turn it off, KM first checks your machine's default address for a server and moves on if there is no reply. Your **local index** still runs on every search even when the search server is on, and past chats are shown separately, never merged into your notes.
+Out of the box, KM starts with your **local index** alone; you add **past chats** and the **search server** only when needed. KM searches in order: past chats → search server → local index. You do not need to install the search server, but unless you turn it off, KM first checks your machine's default address for a server and moves on if there is no reply. Your **local index** still runs on every search even when the search server is on, and past chats are shown separately, never merged into your notes. For details, see [what goes into the index](#what-goes-into-the-sqlite-index) and [how it shares the work with memory-bank](#how-it-shares-the-work-with-memory-bank).
 
 To run without the server, add `"search": { "graphrag": false }` to `km-config.json` in the folder where you launch Claude Code ([how to turn it off and limits](docs/guide.en.md#kmsearch--search-your-vault)).
 Version 2.0.4 only checks note paths and filenames to tell whether a server belongs to another vault, so notes with the same name can be misread. Do not connect a server that indexes a different vault.
@@ -232,7 +232,7 @@ A dedicated one-click command to save an on-screen answer directly is not in 2.0
   </picture>
 </p>
 
-When you save a new note through KM, only an already-built local index refreshes automatically, and a line is added to the folder index note (MOC). You build the graph index separately with `/km:tofugraph build`, and for full-vault restructuring `/km:reform plan` only generates a plan first; after you review it, run `/km:reform apply <plan>` separately to apply changes (which saves a git tag at apply time).
+When you save a new note through KM, only an already-built local index refreshes automatically, and a line is added to the folder index note (MOC). KM may also add links and new information to related existing notes ([how links are made](#how-links-are-made)). You build the graph index separately with `/km:tofugraph build`, and for full-vault restructuring `/km:reform plan` only generates a plan first; after you review it, run `/km:reform apply <plan>` separately to apply changes (which saves a git tag at apply time).
 
 Rolling back also removes anything you wrote after the cleanup started. Excluded folders are not a privacy lock—if you ask Claude to open a file there directly, it still can.
 
@@ -248,6 +248,119 @@ Rolling back also removes anything you wrote after the cleanup started. Excluded
 </p>
 
 When you open a new chat and ask your next question, the meetup prep note saved in your project folder can be found as a source note (if not yet indexed, it can still show up as a recently edited note). Material that began as a single memo becomes a new note, a project prep note, and evidence for the next task—closing the loop.
+
+---
+
+## How Saving and Searching Work in Detail
+
+What KM works with lives in **three separate places**. The original is always the note in your vault.
+
+| What | Where it is | What is in it | If it is gone |
+|---|---|---|---|
+| **Notes** | `.md` files in your vault folder | The written-up text, tags, source, and links between notes | This is the original, so keep a backup |
+| **Local index** | One SQLite file outside the vault, in `~/.cache/km-body-fts/` | A copy of your notes, laid out for fast searching | Build it again with `/km:index rebuild` |
+| **Past conversations** (optional) | The memory-bank plugin's folder, `~/.config/superpowers/` | A copy and an index of your Claude Code conversations, plus the decisions taken from them | Your notes and the index are not affected |
+
+Claude splits the notes and picks the links by following KM's procedure. Scripts check that the links are really there and build the index. So the way notes are split varies a little with the source and the model, and smaller models sometimes skip steps.
+
+### How Notes Are Split and Saved
+
+When you give a source to `/km:knowledge-manager`, it asks about **detail, focus, how to split, and how much to connect**. If you made a profile in `/km:setup`, KM fills these in from it and asks you to confirm once.
+
+| How to split | Notes you get | Good for |
+|---|---|---|
+| Single note | One note for one source | Short articles, memos, meeting notes |
+| By topic | One note per main topic, plus a map note | Articles with three or four topics |
+| Atomic | One note per concept, plus a map note | Concepts you want to reuse one by one |
+| **Three levels** (recommended) | A main map note → a map note per area → one note per concept | Papers, long reports, research from several sources |
+
+`/km:bulk`, which takes a whole folder, shows you a plan first and asks you to confirm once. After that it does not ask the four questions above and makes one note per file. A **map note** collects links to related notes. Its file name ends in `-MOC.md`.
+
+**The folder** is the first one that fits, in this order:
+
+1. The folder you name
+2. The folder listed in your vault's structure document (`000-START-HERE/VAULT-STRUCTURE.md`)
+3. If the vault already has `Mine/` or `Library/`: your own writing goes in `Mine/`, outside material in `Library/`
+4. Otherwise a preset folder with a Korean name (for example `10-논문/` for papers, `20-웹정리/` for web articles)
+
+Each note starts with a header (frontmatter) that helps you find it later. It usually looks like this:
+
+```yaml
+---
+title: Regular meeting moved to Sunday
+tags: [club, meeting]
+aliases: [meeting day]
+author: Club secretary
+date: 2026-12-23
+source: club-memo.txt
+related: ["[[Regular Meetup Guide]]"]
+---
+```
+
+If you have already saved the same source, KM asks whether to **update the existing note, make a new one, or stop**. An update does not delete older content just because the new source leaves it out.
+
+### How Links Are Made
+
+1. **It looks for notes to connect.** Before saving, KM searches the vault for related notes by title, tags, and words in the text. From notes with many links it follows one or two more steps. If you have built the graph index, it checks that too.
+2. **It puts links in three places.** It picks the 3 to 5 closest notes and adds them to `related` in the header, to the text as `[[note name]]`, and adds a link to a map note. If the folder has no map note, KM first makes `<folder name>-MOC.md`.
+3. **A script checks them.** Every note needs at least one link, including one to a map note (map notes themselves are not checked). If the check fails, KM fixes the note and tries up to two more times. If it still fails, KM stops saving and tells you.
+4. **Closer notes get a more visible place.** This happens when you choose the "normal" or "maximum" connection level. Claude estimates the score from the table below. It is not a score measured by a program.
+
+   | Estimated score | Where the link goes |
+   |---|---|
+   | 60 or more | Where the concept first appears in the text (up to 5) |
+   | 40–59 | "Related documents" at the bottom of the note (up to 7) |
+   | Below 40 | Not added |
+
+   The score looks at **whether the notes are already connected** (same map note, existing links, same folder; up to 40), **whether the content overlaps** (title, aliases, text, tags; up to 45), and **whether the meaning is close** (up to 25).
+5. **It writes in the other notes too.** KM adds a link back from the notes it linked to and a line in the map note. In closely related notes it adds the new information under "Recent updates" or "Related notes", and marks anything that disagrees with "⚠️ Contradiction" (the marks are written in Korean). It changes at most 15 existing notes at a time.
+
+So saving one note **can change a few existing notes as well**. When it finishes, KM tells you what it changed. `/km:bulk` updates only map notes and the vault's structure documents, and leaves your other notes alone.
+
+### What Goes into the SQLite Index
+
+The local index behind `/km:search` uses FTS5, the text search built into SQLite. Each note is stored in five fields, and a match counts for more in some fields than in others.
+
+| Field | What goes in | Weight |
+|---|---|---|
+| Title | File name, plus `title` and `aliases` from the header | 10 |
+| Headings | `#` to `######` in the text | 6 |
+| Path | Folder and file names, split into words | 4 |
+| Tags | `tags` from the header and `#tags` in the text | 3 |
+| Text | The whole text without the header (no length limit) | 1 |
+
+- **Everything goes in twice.** Once as a whole note and once per section, split at the larger headings (`#` to `###`). That way KM can find a long note even if only one part of it has the answer.
+- **Links are stored separately.** For each note KM separately keeps its header, outgoing links, tags, last edit time, and size, and uses them to look at the notes next to the ones it found. If a note has changed since then, KM reads the note again instead. Having many links does not raise a note's rank.
+- **Korean particles are removed.** A question with "환불은" looks for words that start with "환불".
+- **It does not search by meaning (no vectors).** If the wording is completely different, it may miss the note. Add the search server to search by meaning. On the other hand, building and searching the index calls no AI model and does not use the internet.
+
+| What a word search cannot find | Good to know |
+|---|---|
+| Files other than `.md` (PDFs, images, Office documents) | What you saved from them as notes can be found |
+| Header fields such as `source`, `author`, and `date` | Word search uses only `title`, `aliases`, and `tags`. The rest is only kept in the separate place described above |
+| The `.obsidian`, `.trash`, `.git`, `.venv`, `node_modules`, and `__pycache__` folders | Other dot folders, `_meta`, and template folders do go in |
+| Folders you left out with `/km:index exclude` | The index is rebuilt when you leave one out |
+| Symbolic links | Files outside the vault are not read |
+
+**When is it updated?** Once you have built the index, KM rebuilds it from scratch in the background each time it saves notes. Notes you edit yourself in Obsidian go in when you run `/km:index rebuild`. Until then, each search also checks notes edited after the index was built and shows up to 5 of them.
+
+**After searching**, Claude reads the notes themselves and answers: up to 3 for a simple question, 8 for a deep one, and 20 for a broad one.
+
+### How It Shares the Work with memory-bank
+
+**Your notes hold the knowledge you have written up. [memory-bank](https://github.com/jung-wan-kim/memory-bank) holds the conversations you had.** Neither writes to the other's storage. KM only searches memory-bank. The details below come from reading the code of memory-bank 1.11.0.
+
+| What memory-bank keeps | Where (under `~/.config/superpowers/`) | What it is |
+|---|---|---|
+| Copies of conversations | `conversation-archive/` | The conversation files as they are, including what tools returned |
+| Conversation index | `conversation-index/db.sqlite` | What you said, what Claude answered, and the names and inputs of the tools used. You can search it by words and by meaning. The values for searching by meaning are made on your computer |
+| Extracted decisions | The same file | Decisions, preferences, and rules that Claude (Haiku) took from the conversations. **To do this, parts of what you said and the answers are sent to Claude** |
+
+- **When is it saved?** Conversations not yet indexed are processed when a session starts, the word index is updated while you talk, and decisions are extracted when a session ends.
+- **How does it appear in KM?** `/km:search` also searches past conversations once with the same question and shows at most 3 results in a separate "🧠 메모리뱅크" (memory-bank) section. They are not mixed into the ranking of your notes. If the two disagree, KM answers from the notes.
+- **Do conversations become notes by themselves?** No. If you want to keep a decision, ask in that same conversation: "Save what we just decided as a note in my vault." The saved note goes into the index.
+- **Which one should I use?** Keep knowledge you will reuse and decisions you have settled as notes. Search past conversations when you want to know why you decided something.
+- **Be careful:** everything is saved on your computer, but that does not mean your conversations never leave it. Their content is sent to Claude when decisions are extracted, when conversations are summarized, and when Claude answers using the parts it found. The copies do not hide passwords or API keys. To leave a project out, write its folder name as shown in `conversation-archive/` in `conversation-index/exclude.txt`, one per line. Copies that already exist are not deleted automatically. The [guide](docs/guide.en.md#past-conversations-too-optional--separate-plugin) explains how to install it and turn it off.
 
 ---
 
