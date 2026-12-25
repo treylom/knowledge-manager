@@ -64,7 +64,7 @@ Indexing a vault of 23,839 notes on a Mac took about 4 minutes 28 seconds and pr
 
 ## 6. Side by side with published scores
 
-These are scores other systems published on the same public tests. The questions and the way scores are calculated match, but the models and the number of searches differ. Read them as a reference, not a ranking.
+These are scores other systems published on the same public tests. They use the same named tests and the same way of calculating scores, but the models and the number of searches differ. For KURE-v3, we also could not confirm that the number of questions and the range of passages match. Read them as a reference, not a ranking.
 
 ### 2WikiMultiHopQA, 1,000 questions (6,119 passages)
 
@@ -124,7 +124,7 @@ First install and set up the search server with `/km:tofugraph`. Then:
 2. Rebuild the index with `/km:tofugraph build` (required when the embedding model changes). The model files are downloaded once.
 3. Start the server with `/km:tofugraph serve`.
 
-«Read, then search again» in the README runs only when the reranking model is `KURE-Reranker-nano` and you agreed to it in the `/km:tofugraph` setup. It is skipped in vaults of 50 notes or fewer.
+«Read, then search again» in the README runs only when the reranking model is `KURE-Reranker-nano` and you agreed to it in the `/km:tofugraph` setup. It is skipped when 50 notes or fewer are indexed on the search server.
 
 **Check your memory first.** Building an index of 1,000 notes with `bge-m3` used more than 11 GB (2.1 GB with the default model). If memory is tight, use the default model or just the index on your PC. See the [user guide](guide.en.md#kmtofugraph--run-the-graphrag-search-engine) for details.
 
