@@ -17,7 +17,7 @@ description: Use when needing GraphRAG frontmatter 양방향 동기화. TBox/ABo
 | 계층 | 개념 | Obsidian 대응 | 동기화 대상 |
 |------|------|-------------|-----------|
 | **TBox** (Type Box) | 개념/관계 정의, 메타데이터 스키마 | frontmatter 필드 | `graph_entity`, `graph_community`, `graph_connections` |
-| **ABox** (Assertion Box) | 구체적 사실, 실제 링크 | 노트 본문 + wikilink | 본문 내 `[[wikilink]]`, 섹션 참조 |
+| **ABox** (Assertion Box) | 구체적 사실, 실제 링크 | 노트 본문 + wikilink | 본문 내 `[[wikilink]]`(`[[노트#제목]]` 꼴은 색인에 관계로 들어가지 않는다) |
 
 **TBox/ABox 동기화 원칙**:
 - TBox(frontmatter): Graph DB의 엔티티/커뮤니티 메타데이터 → frontmatter에 구조화
@@ -32,31 +32,18 @@ description: Use when needing GraphRAG frontmatter 양방향 동기화. TBox/ABo
 |------|------|------|------|
 | `graph_entity` | string | TBox | 노트의 GraphRAG 엔티티 ID |
 | `graph_community` | string | TBox | 소속 커뮤니티 ID |
-| `graph_connections` | list | TBox + 메타엣지 | 관련 엔티티 연결 목록 (Named Graph 컨텍스트 포함) |
+| `graph_connections` | list | TBox + 메타엣지 | 관련 노트 연결 목록. `"노트 이름 (관계 종류)"` 꼴의 글자열 |
 | `graph_meta_edges` | list | 메타엣지 전용 | reified 관계 (관계에 대한 관계) 저장 |
 
-### graph_connections 형식 (Named Graph 컨텍스트 포함)
+### graph_connections 형식
 
 ```yaml
 graph_connections:
-  - target: "entity-id-001"
-    relation: "CITES"
-    weight: 0.85
-    # Named Graph 컨텍스트 (관계별 출처/신뢰도/추출일)
-    context:
-      source_note: "Library/Zettelkasten/AI-연구/note1.md"
-      confidence: 0.91
-      extracted_at: "2026-03-16"
-      extraction_method: "wikilink"    # wikilink / co-occurrence / explicit
-  - target: "entity-id-002"
-    relation: "RELATED_TO"
-    weight: 0.72
-    context:
-      source_note: "Library/Research/GraphRAG-Theory/paper.md"
-      confidence: 0.78
-      extracted_at: "2026-03-16"
-      extraction_method: "co-occurrence"
+  - "단가 (cites)"
+  - "거래처 목록 (related_to)"
 ```
+
+검색 엔진은 `"노트 이름 (관계 종류)"` 꼴의 글자열만 읽는다. `target:` · `relation:` 처럼 나눠 적은 것은 버린다.
 
 상위 5개만 저장 (weight 기준 내림차순).
 
@@ -84,6 +71,8 @@ graph_meta_edges:
 ---
 
 ## Phase G6: Graph DB → Frontmatter 동기화
+
+> **⚠ 노트에 쓰지 않는다.** 검색 엔진 1.6.1은 노트 머리글(맨 위 `---` 두 줄 사이)에 아무것도 쓰지 않는다. 1.6.0까지는 `--apply` 를 붙이면 썼고, 그때 머리글의 값이 바뀌거나 사라지는 일이 있었다. 이 절의 코드와 «G6 완료 후 필수 작업», 그리고 아래 «충돌 해결»과 체크리스트의 «frontmatter 에 적용 · 갱신»은 옛 설계의 예시다. **실행하거나 따라 해서 노트 머리글을 고치지 않는다.** 검색에는 이 칸들이 없어도 된다. 옛 판이 노트를 바꿔 놓았는지 찾고 되돌리는 법은 ThisCode 의 `docs/RECENT-CHANGES.md` «노트 확인 안내»에 있다.
 
 > 그래프 구축 완료(G6) 후 frontmatter 자동 갱신
 
@@ -123,25 +112,11 @@ def sync_graph_to_frontmatter(notes_list):
 ```python
 def get_top5_connections_with_context(entity_data) -> list:
     """
-    Named Graph 방식: 관계별 출처/신뢰도/추출일을 context로 포함
-    TBox 메타데이터(frontmatter) ↔ ABox 사실(wikilink+본문) 연결
+    "노트 이름 (관계 종류)" 꼴의 글자열 목록 — 검색 엔진이 읽는 꼴
     """
     connections = entity_data.get("connections", [])
     sorted_conns = sorted(connections, key=lambda x: x["weight"], reverse=True)
-    return [
-        {
-            "target": c["target_id"],
-            "relation": c["relation_type"],
-            "weight": round(c["weight"], 2),
-            "context": {
-                "source_note": c.get("source_note", ""),
-                "confidence": round(c.get("confidence", 0.0), 2),
-                "extracted_at": c.get("extracted_at", ""),
-                "extraction_method": c.get("extraction_method", "co-occurrence"),
-            }
-        }
-        for c in sorted_conns[:5]
-    ]
+    return [f"{c['target_name']} ({c['relation_type']})" for c in sorted_conns[:5]]
 
 def get_meta_edges(entity_data) -> list:
     """
@@ -175,7 +150,7 @@ def get_meta_edges(entity_data) -> list:
 
 ```
 1. 각 노트 frontmatter에 TBox 필드 기록:
-   - graph_entity, graph_community, graph_connections (Named Graph 컨텍스트 포함)
+   - graph_entity, graph_community, graph_connections ("노트 이름 (관계 종류)" 꼴)
    - graph_meta_edges (reified 관계, 2개 이상 공존 시)
 2. frontmatter_hash 즉시 계산 및 저장 (graph_* 필드만 포함)
 3. 배치 로그: .team-os/graphrag/sync_log.jsonl에 source="g6_sync" 기록
@@ -187,6 +162,8 @@ def get_meta_edges(entity_data) -> list:
 
 > G0 (delta detect) 단계에서 변경된 frontmatter를 Graph DB에 반영
 > ABox 사실(wikilink+본문) 변경도 감지하여 엣지 추출 갱신
+
+> **머리글에 직접 적은 연결의 한계**: `graph_connections` 는 `build` 나 `update` 로는 색인에 들어가지 않는다. 검색 엔진의 `cli.py … sync --direction to-db` 를 돌리거나, 켜 둔 검색 서버가 바뀐 노트를 새로 읽을 때 들어간다. KM 에는 이 명령이 없다. 그렇게 해도 빠지는 때가 있다(검색 엔진 1.6.1까지): 이름이 같은 노트가 둘이면 한쪽에 적은 것만 들어가고, 그 노트를 만들기 전에 다른 노트가 `[[링크]]` 로 먼저 적어 두었으면 들어가지 않을 수 있다. 머리글의 그 줄만 고치면 `update` 가 알아보지 못한다. 관계를 색인에 넣으려면 본문에 `[[노트 이름]]` 으로 적는다. `## 근거` · `## 참고` · `## 출처` · `## 관련` 아래에 적으면 그 종류의 관계로 들어간다. `[[노트 이름#제목]]` 꼴은 관계로 들어가지 않는다(검색 엔진 1.6.1까지).
 
 ### TBox/ABox 분리 Delta 감지
 
@@ -253,7 +230,7 @@ def should_sync_to_graph(log_entry):
 | 상황 | 판정 | 해결 방법 |
 |------|------|----------|
 | DB만 변경 (FM 변경 없음) | DB 우선 | DB 값을 frontmatter에 적용 (Named Graph 컨텍스트 포함) |
-| FM만 변경 (`user_edit` 감지) | FM 우선 | frontmatter 값을 Graph DB에 반영 |
+| FM만 변경 (`user_edit` 감지) | FM 우선 | frontmatter 값을 Graph DB에 반영 (늘 되지는 않는다 — 위 «머리글에 직접 적은 연결의 한계») |
 | 양쪽 모두 변경 | DB 우선 (부분 예외) | DB 적용, 단 user 수동 추가 항목 보존 |
 | ABox(본문) 변경 | ABox 우선 | 엣지 재추출 → TBox 자동 갱신 |
 

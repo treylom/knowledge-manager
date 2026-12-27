@@ -9,6 +9,7 @@ trap 'rm -rf "$T"' EXIT
 fail() { echo "FAIL: $*"; exit 1; }
 
 mkdir -p "$T/engine/scripts" "$T/vault" "$T/project" "$T/index"
+printf '# a\nalpha\n' > "$T/vault/a.md"   # build does not start on a vault without notes
 touch "$T/engine/scripts/cli.py"
 cat > "$T/engine/python" <<EOF
 #!/bin/sh
@@ -28,7 +29,7 @@ EOF
 printf '{"storage":{"obsidian":{"vaultPath":"%s"}}}\n' "$T/vault" > "$T/project/km-config.json"
 (cd "$T/project" && env -u GRAPHRAG_ROOT -u GRAPHRAG_EMBED_MODEL -u GRAPHRAG_RERANKER_MODEL \
   GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$TG" build >"$T/out1" 2>&1) || fail "build rc != 0: $(cat "$T/out1")"
-grep -q "ARGS=$T/engine/scripts/cli.py --db $T/index/vault_graph.db --vault $T/vault build" "$T/called" || fail "args: $(cat "$T/called")"
+grep -q "ARGS=$T/engine/scripts/cli.py --db $T/index/.km-building/vault_graph.db --vault $T/vault build" "$T/called" || fail "args: $(cat "$T/called")"
 grep -q "EMBED=unset" "$T/called" || fail "embed should stay unset: $(cat "$T/called")"
 grep -q "RERANK=unset" "$T/called" || fail "reranker should stay unset: $(cat "$T/called")"
 
@@ -47,9 +48,10 @@ printf '{"storage":{"obsidian":{"vaultPath":"%s"}},"graphrag":{"embedModel":"BAA
 grep -q "EMBED=BAAI/bge-m3" "$T/called" || fail "embed key not passed: $(cat "$T/called")"
 grep -q "RERANK=nlpai-lab/KURE-Reranker-nano" "$T/called" || fail "reranker key not passed: $(cat "$T/called")"
 
-# 4. env wins over the config key
+# 4. env wins over the config key · what the user adds to build reaches the engine
 (cd "$T/project" && env -u GRAPHRAG_ROOT GRAPHRAG_EMBED_MODEL=my/embed \
-  GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$TG" build >"$T/out4" 2>&1) || fail "build rc != 0"
+  GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$TG" build --skip-embeddings --apply >"$T/out4" 2>&1) || fail "build rc != 0"
+grep -q "vault build --skip-embeddings --apply$" "$T/called" || fail "options not passed: $(cat "$T/called")"
 grep -q "EMBED=my/embed" "$T/called" || fail "env should win: $(cat "$T/called")"
 
 # 5. search goes to the pointer's port when GRAPHRAG_API_URL is unset (curl shim records the URL)
@@ -148,10 +150,10 @@ auto7() {  # auto7 <verb> [GRAPHRAG_ROOT] → the screen
   (cd "$T/project" && env -u GRAPHRAG_API_URL GRAPHRAG_ROOT="${2:-}" HOME="$HOME7" CASE="${CASE7:-good}" PATH="$T/bin:$PATH" \
     GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$COPY" "$1" 2>&1)
 }
-printf '#!/bin/sh\ncase "$1" in -l) cat "%s" 2>/dev/null ;; *) cat > "%s.new"; mv "%s.new" "%s" ;; esac\n' "$T/cron" "$T/cron" "$T/cron" "$T/cron" > "$T/bin/crontab"
+printf '#!/bin/sh\ncase "$1" in -l) cat "%s" 2>/dev/null ;; *) echo "$*" >> "%s.wrote" ;; esac\n' "$T/cron" "$T/cron" > "$T/bin/crontab"
 chmod +x "$T/bin/crontab"
 PLIST="$HOME7/Library/LaunchAgents/com.km.tofugraph-monitor.plist"; mkdir -p "$(dirname "$PLIST")"
-registered() { [ -e "$PLIST" ] || grep -q tofugraph "$T/cron" 2>/dev/null; }
+registered() { [ -e "$PLIST" ] || [ -n "${TOLD:-}" ]; }
 OUT=$(auto7 install-daemon) && fail "install-daemon should fail without a .team-os folder: $OUT"
 [ "$OUT" = "이 설치 방식에서는 자동으로 되살리는 기능을 아직 쓸 수 없습니다. 꺼졌으면 tofugraph.sh serve" ] || fail "install-daemon said: $OUT"
 registered && fail "install-daemon registered a check that does nothing"
@@ -166,11 +168,91 @@ OUT=$(CASE7=http500 auto7 heal) && fail "heal should fail with nothing to restar
 echo "$OUT" | grep -q "Start it: tofugraph.sh serve" || fail "heal does not say serve: $OUT"
 echo "$OUT" | grep -q "install-daemon" && fail "heal recommends what does not work here: $OUT"
 echo "$OUT" | grep -q "manually" && fail "heal does not say how: $OUT"
+# 7c. heal and the hourly check never restart a service that is another server: it runs, and listens only on a port that was not asked.
+#     Everything that touches a service is a fake: launchctl · systemctl · lsof · ss · ps. Both kinds of computer are played on this one (OSTYPE).
+mkdir -p "$T/svc"
+printf '#!/bin/sh\ncase "$1" in list) printf "PID\\tStatus\\tLabel\\n%%s\\t0\\tcom.other.graphrag-server\\n" "$PID8" ;; kickstart) echo x >> "$KICKS" ;; esac\n' > "$T/svc/launchctl"
+printf '#!/bin/sh\ncase "$*" in *list-units*) echo "graphrag-server.service loaded" ;; *MainPID*) echo "MainPID=$(echo "$PID8" | tr - 0)" ;; *restart*) echo x >> "$KICKS" ;; esac\n' > "$T/svc/systemctl"
+printf '#!/bin/sh\nprintf "1 0\\n77 1\\n78 77\\n79 78\\n90 1\\n"\n' > "$T/svc/ps"
+printf '#!/bin/sh\ncase ",$4," in *,79,*) for p in $PORTS8; do printf "p79\\nf3\\nn127.0.0.1:%%s\\n" "$p"; done ;; esac\n' > "$T/svc/lsof"
+printf '#!/bin/sh\nexit 0\n' > "$T/svc/sleep"
+cp "$T/bin/curl" "$T/bin/crontab" "$T/svc/"
+chmod +x "$T/svc/"*
+heal8() {  # heal8 <verb> <OSTYPE> <pid or -> <ports it listens on> [GRAPHRAG_ROOT] [label] → the screen · $KICKS = one line per restart
+  for f in launchctl systemctl lsof ps; do [ "$(PATH="$T/svc:$PATH" command -v $f)" = "$T/svc/$f" ] || fail "$f is not the fake one"; done
+  : > "$T/kicks"
+  (cd "$T/project" && env GRAPHRAG_API_URL=http://127.0.0.1:8401 GRAPHRAG_ROOT="${5:-}" GRAPHRAG_SERVICE_LABEL="${6:-}" HOME="$HOME7" CASE=http500 OSTYPE="$2" PID8="$3" PORTS8="$4" KICKS="$T/kicks" \
+    PATH="$T/svc:$PATH" GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$COPY" "$1" 2>&1)
+}
+kicks() { wc -l < "$T/kicks" | tr -d ' '; }
+for os in darwin25 linux-gnu; do
+  for given in "" com.other.graphrag-server; do
+    [ "$os$given" != linux-gnucom.other.graphrag-server ] || given=graphrag-server.service
+    OUT=$(heal8 heal $os 77 "8400 9000" "" "$given") && fail "$os: heal should fail when the service is another server: $OUT"
+    [ "$(kicks)" = 0 ] || fail "$os: heal restarted another server: $OUT"
+    echo "$OUT" | grep -q "graphrag-server.* is running on port 8400,9000 and http://127.0.0.1:8401 is another server. Start that one: tofugraph.sh serve" || fail "$os: heal does not say why: $OUT"
+    if echo "$OUT" | grep -q "manually"; then fail "$os: heal says two things: $OUT"; fi
+    OUT=$(heal8 heal $os - "" "" "$given") || true; [ "$(kicks)" = 1 ] || fail "$os: a dead service was not started again: $OUT"
+    OUT=$(heal8 heal $os 77 "9000 8401" "" "$given") || true; [ "$(kicks)" = 1 ] || fail "$os: a stuck server on the asked port was not restarted: $OUT"
+    if echo "$OUT" | grep -q "cannot tell"; then fail "$os: says it cannot tell when it can: $OUT"; fi
+    OUT=$(heal8 heal $os 77 "" "" "$given") || true; [ "$(kicks)" = 1 ] || fail "$os: not restarted when the port is not known: $OUT"
+    echo "$OUT" | grep -q "restarting service .*graphrag-server.* (cannot tell which port it listens on)" || fail "$os: does not name what it restarts: $OUT"
+  done
+  ROOT8="$T/root8-$os"; mkdir -p "$ROOT8"
+  for i in 1 2 3; do heal8 monitor $os 77 8400 "$ROOT8" >/dev/null || true; [ "$(kicks)" = 0 ] || fail "$os: the hourly check restarted another server"; done
+  LOG8="$ROOT8/logs/auto-heal.log"
+  [ "$(grep -c . "$LOG8")" = 1 ] && grep -q "is another server" "$LOG8" || fail "$os: the hourly check should write one line, not one every hour: $(cat "$LOG8")"
+  heal8 monitor $os - "" "$ROOT8" >/dev/null || true
+  [ "$(kicks)" = 1 ] || fail "$os: the hourly check does not restart its own dead service: $(cat "$LOG8")"
+done
+rm "$T/svc/lsof"      # Linux without lsof: ss
+printf '#!/bin/sh\necho "State Recv-Q Send-Q Local Peer Process"\nfor p in $PORTS8; do echo "LISTEN 0 128 127.0.0.1:$p 0.0.0.0:* users:((\\"python\\",pid=79,fd=3))"; done\necho "LISTEN 0 128 127.0.0.1:8401 0.0.0.0:* users:((\\"other\\",pid=790,fd=3))"\n' > "$T/svc/ss"
+chmod +x "$T/svc/ss"
+mkdir -p "$T/bare"
+for f in bash sh env awk sed sort grep tr tail cat date id head seq python3 dirname basename mkdir wc rm stat; do ln -sf "$(command -v $f)" "$T/bare/$f"; done
+ss8() { : > "$T/kicks"; (cd "$T/project" && env -i GRAPHRAG_API_URL=http://127.0.0.1:8401 HOME="$HOME7" CASE=http500 OSTYPE=linux-gnu PID8=77 PORTS8="$1" KICKS="$T/kicks" PATH="$T/svc:$T/bare" GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$COPY" heal 2>&1); }
+OUT=$(ss8 8400) || true; [ "$(kicks)" = 0 ] && echo "$OUT" | grep -q "on port 8400 and" || fail "ss: heal restarted another server: $OUT"
+OUT=$(ss8 8401) || true; [ "$(kicks)" = 1 ] || fail "ss: a stuck server was not restarted: $OUT"
 rm "$T/bin/sleep"
 OUT=$(run7 doctor good)
 echo "$OUT" | grep -q "For auto-heal: tofugraph.sh install-daemon" || fail "the .team-os layout lost its hint: $OUT"
-auto7 install-daemon "$ROOT7" >/dev/null; registered || fail "install-daemon does not work in the .team-os layout any more"
-auto7 uninstall-daemon >/dev/null; registered && fail "uninstall-daemon should work with the public installer too"
+TOLD=$(auto7 install-daemon "$ROOT7" | grep "넣을 줄: "); registered || fail "install-daemon does not work in the .team-os layout any more"
+TOLD=""; auto7 uninstall-daemon >/dev/null; registered && fail "uninstall-daemon should work with the public installer too"
+
+# 7c. the crontab is never written: we show the line to add, our own old lines to delete, and lines that only look like ours
+cron7() { (OSTYPE=linux-gnu; export OSTYPE; auto7 "$@"); }
+cat > "$T/cron" <<'EOF'
+5 4 * * * /home/me/backup.sh
+30 3 * * 0 /bin/bash /home/me/tofugraph.sh build
+# 0 * * * * /bin/bash /home/me/tofugraph.sh monitor
+EOF
+cp "$T/cron" "$T/cron.mine"
+OUT=$(cron7 install-daemon "$ROOT7") && fail "install-daemon says it is on although nothing was added: $OUT"
+LINE=$(echo "$OUT" | sed -n 's/^  넣을 줄: //p')
+[ -n "$LINE" ] && ! echo "$OUT" | grep -q "지울 줄\|비슷한 줄\|installed" || fail "install-daemon, clean crontab: $OUT"
+[ "$(sh -c "$(echo "$LINE" | sed "s/^0 \* \* \* \* //; s#/bin/bash '[^']*'#printf '%s|'#")")" = "monitor|" ] || fail "the mark reaches the command: $LINE"
+echo "$LINE" >> "$T/cron"      # the user adds it
+OUT=$(cron7 install-daemon "$ROOT7") && echo "$OUT" | grep -q "^installed: hourly monitor" || fail "install-daemon does not see its line: $OUT"
+echo "$OUT" | grep -q "줄: " && fail "install-daemon asks for more although it is right: $OUT"
+MINE="0 * * * * GRAPHRAG_ROOT='/home/me/vault' GRAPHRAG_API_URL='http://127.0.0.1:8400' /bin/bash '$(cd "$(dirname "$COPY")" && pwd)/$(basename "$COPY")' monitor"
+OLD7="0 * * * * GRAPHRAG_ROOT='/home/me/other' GRAPHRAG_API_URL='http://127.0.0.1:8400' /bin/bash '/old/tofugraph.sh' monitor # km:tofugraph-monitor"
+cp "$T/cron" "$T/cron.right"; printf '%s\n' "$MINE" >> "$T/cron"      # a line typed by hand does not stop ours from counting as on
+OUT=$(cron7 install-daemon "$ROOT7") && echo "$OUT" | grep "비슷한 줄" | grep -qF "$MINE" && echo "$OUT" | grep -q "^installed: hourly monitor" || fail "install-daemon, ours and one typed by hand: $OUT"
+mv "$T/cron.right" "$T/cron"
+printf '%s\n%s\n' "$MINE" "$OLD7" >> "$T/cron"; cp "$T/cron" "$T/cron.mine"
+OUT=$(cron7 install-daemon "$ROOT7") && fail "install-daemon is content with an old line of ours: $OUT"
+echo "$OUT" | grep -qF "지울 줄: $OLD7" && echo "$OUT" | grep "비슷한 줄" | grep -qF "$MINE" && ! echo "$OUT" | grep -q "넣을 줄" || fail "install-daemon said: $OUT"
+OUT=$(cron7 uninstall-daemon) && fail "uninstall-daemon says it is off although the lines are there: $OUT"
+[ "$(echo "$OUT" | grep -c "지울 줄: ")" = 2 ] && echo "$OUT" | grep "비슷한 줄" | grep -qF "$MINE" || fail "uninstall-daemon said: $OUT"
+OUT=$(cron7 install-daemon "$ROOT7/100%") && fail "install-daemon says it is on with a path cron cannot read: $OUT"
+echo "$OUT" | grep -q "적을 수 없습니다" && ! echo "$OUT" | grep -q "넣을 줄" || fail "a path cron cannot read was shown: $OUT"
+cmp -s "$T/cron" "$T/cron.mine" && [ ! -e "$T/cron.wrote" ] || fail "KM wrote the crontab: $(cat "$T/cron" "$T/cron.wrote" 2>/dev/null)"
+cp "$T/bin/crontab" "$T/bin/crontab.good"
+printf '#!/bin/sh\ncase "$1" in -l) echo "crontab: permission denied" >&2; exit 1 ;; *) echo wrote >> "%s.wrote" ;; esac\n' "$T/cron" > "$T/bin/crontab"
+OUT=$(cron7 uninstall-daemon) && fail "uninstall-daemon is content with a crontab it could not read: $OUT"
+echo "$OUT" | grep -q "읽지 못했습니다" && [ ! -e "$T/cron.wrote" ] || fail "a crontab that cannot be read: $OUT"
+mv "$T/bin/crontab.good" "$T/bin/crontab"; rm -f "$T/cron" "$T/cron.mine"
+OUT=$(cron7 uninstall-daemon) && echo "$OUT" | grep -q "이 점검이 없습니다" || fail "uninstall-daemon, nothing there: $OUT"
 
 # 8. the file an older version left: a plain file is removed and said · a link and a folder of that name are left alone
 echo '{"results":[{"entity":"ZQ-NOTE"}]}' > "$OLD"

@@ -31,7 +31,9 @@ OFFICIAL_ID = "memory-bank@memory-bank-dev"
 # Same output shape as memory-bank 1.6.0 / 1.10.0. Behaviour is chosen by files next to the CLI, so each installed
 # version can differ: the compiled part missing = the import error of an unfinished install · `exchanges` = index size.
 # As 1.11.0 does: `no-index` = a search without an index file is an error · `one-line` = it names one line of the turn ·
-# `no-bindings` · `other-node` · `no-sharp` = what it says when a package is there and its compiled file is not, or does not fit.
+# `no-bindings` · `other-node` · `no-sharp` = what it says when a package is there and its compiled file is not, or does not fit ·
+# neither --vector nor --text = its default search: one list, best first, no longer than --limit · `no-model` = the model could not be fetched
+# (with a text in it: what it says then).
 # In its order too: a search looks for the index file first and loads the compiled files after that, `stats` loads them at once.
 FAKE = r"""#!/usr/bin/env node
 'use strict';
@@ -53,12 +55,13 @@ if (a[0] === 'stats' && has('stats-hang')) { require('child_process').spawnSync(
 if (a[0] === 'stats') { console.log('Episodic Memory Index Statistics\n\nTotal Conversations: ' + n + '\nTotal Exchanges: ' + n.toLocaleString('en-US') + '\n'); process.exit(0); }
 // the real CLI runs its search in a child process that inherits stdout — a time limit has to end both
 if (has('hang')) { require('child_process').spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 40000)'], { stdio: 'inherit' }); process.exit(0); }
-const mode = a.includes('--vector') ? 'vector' : 'text';
+const mode = a.includes('--vector') ? 'vector' : a.includes('--text') ? 'text' : 'both';
 if (has('slow-' + mode)) {
   require('child_process').spawnSync(process.execPath, ['-e', 'require("fs").writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 40000)', path.join(root, 'pid')], { stdio: 'inherit' });
   process.exit(0);
 }
-if (has('no-sharp') && mode === 'vector') broken('\nSomething went wrong installing the "sharp" module\n\nCannot find module \'../build/Release/sharp-darwin-arm64v8.node\'\nRequire stack:\n- ' + root + '/node_modules/sharp/lib/sharp.js');
+if (has('no-model') && mode !== 'text') broken(read('no-model') || 'fetch failed');
+if (has('no-sharp') && mode !== 'text') broken('\nSomething went wrong installing the "sharp" module\n\nCannot find module \'../build/Release/sharp-darwin-arm64v8.node\'\nRequire stack:\n- ' + root + '/node_modules/sharp/lib/sharp.js');
 if (has('locked')) { process.stderr.write('Error searching: SqliteError: database is locked\n'); process.exit(1); }
 const q = [];
 for (let i = 1; i < a.length; i++) {
@@ -70,11 +73,13 @@ for (let i = 1; i < a.length; i++) {
 console.log('Loading embedding model Xenova/multilingual-e5-small (first run may take time)...');
 const words = q.join(' ').split(/\s+/).filter(Boolean);
 const talks = n === 0 ? [] : JSON.parse(read('talks.json'));
-const hits = a.includes('--vector') ? talks.slice(0, 2) : talks.filter((t) => words.every((w) => t.text.includes(w))).slice(0, 1);
+const said = (t) => words.every((w) => t.text.includes(w)), limit = Number(a[a.indexOf('--limit') + 1]);
+const hits = { vector: talks.slice(0, 2), text: talks.filter(said).slice(0, 1), both: [...talks.filter(said), ...talks.filter((t) => !said(t))].slice(0, limit) }[mode];
 if (hits.length === 0) { console.log('No results found.'); process.exit(0); }
 console.log('Found ' + hits.length + ' relevant conversations:\n');
-const at = (t) => has('one-line') ? [mode === 'vector' ? '2-2' : '1-1', 'whole turn: 1-2'] : [t.lines || '1-2', '1.1KB, 2 lines'];
-hits.forEach((t, i) => console.log((i + 1) + '. [-proj, 2026-11-0' + (3 + i) + ']' + (a.includes('--vector') ? ' - ' + (90 - i) + '% match' : ' - keyword match')
+const at = (t) => has('one-line') ? [mode === 'text' ? '1-1' : '2-2', 'whole turn: 1-2'] : [t.lines || '1-2', '1.1KB, 2 lines'];
+const match = (t, i) => mode === 'text' || has('far-in-meaning') && said(t) ? ' - keyword match' : ' - ' + (90 - i) + '% match' + (mode === 'both' && said(t) ? ' (semantic + keyword)' : '');
+hits.forEach((t, i) => console.log((i + 1) + '. [-proj, 2026-11-0' + (3 + i) + ']' + match(t, i)
   + '\n   "' + t.text.slice(0, 40) + '"\n   Lines ' + at(t)[0] + ' in ' + t.file + ' (' + at(t)[1] + ')\n'));
 """
 # The memory-bank part of the Tier 0 block of km 2.0.2 (43aae9c), verbatim: what everybody saw before this script existed.
@@ -107,7 +112,7 @@ fi
 echo "MB_STATE=${MB_STATE} mb_hits=${MB_HITS}"'''
 BAIT = "보라고래 정산 배치는 결제사 점검과 겹치지 않게 03:12 로 옮기기로 정함"
 OTHER = "교토 여행 둘째 날은 아라시야마를 오전에 보는 순서가 덜 붐빔"
-WEAK = "질문 낱말이 없음"
+WEAK = "질문 낱말이 거의 없음"
 
 
 def read(path):
@@ -361,6 +366,55 @@ class Attach(Base):
         h = Home(self.tmp); h.install(); h.save()
         for q in ("-p 보라고래 옵션", "-보라고래"):   # one word alone would be taken for an option of the script itself
             self.expect(h, query=q, state="ok", bait=True)
+
+
+class OneSearch(Base):
+    """Since 1.11.0 the default search weighs words and meaning together and gives as many as it is asked for: that one is asked, once."""
+
+    def test_asked_once(self):
+        h = Home(self.tmp); h.install(version="1.11.0"); h.save()
+        got = self.expect(h, state="ok", hits=2, weak=1, bait=True, note="", calls=["search|보라고래 정산 배치|--limit|3"])
+        self.assertIn("[mb:의미] [-proj, 2026-11-03] - 90% match (semantic + keyword)", got["text"])   # the one with the words of the question is the first
+
+    def test_the_label_says_what_found_it(self):
+        h = Home(self.tmp); h.install(version="1.11.0", files=("far-in-meaning",)); h.save()
+        got = self.expect(h, state="ok", hits=2)
+        self.assertEqual(re.findall(r"^\[mb:(\S+)\] .*( - .*)$", got["text"], re.M), [("글자", " - keyword match"), ("의미", " - 89% match")])
+
+    def test_newer_and_older_versions(self):
+        for version, calls in (("1.9.0", 2), ("1.10.0", 2), ("1.10.12", 2), ("1.11.0", 1), ("1.12.3", 1), ("2.0.0", 1)):
+            h = Home(os.path.join(self.tmp, version)); h.install(version=version); h.save()
+            self.assertEqual(len(self.expect(h, shells=SHELLS[:1], state="ok", hits=2, bait=True)["calls"]), calls, version)
+
+    def test_the_version_that_runs_decides(self):
+        # right after an update the previous version is asked, and in the way it knows
+        h = Home(self.tmp); h.install(version="1.10.0"); h.registry.clear(); h.install(version="1.11.0", parts=False); h.save()
+        got = self.expect(h, shells=SHELLS[:1], state="ok", hits=2, bait=True, called=[OFFICIAL_ID + "#1.10.0"])
+        self.assertEqual(got["calls"], ["search|보라고래 정산 배치|--vector|--limit|2", "search|보라고래 정산 배치|--text|--limit|1"])
+
+    def test_the_words_alone_when_it_fails(self):
+        # the first search downloads the model of the meaning search; the words are found without it
+        both, text = "search|보라고래 정산 배치|--limit|3", "search|보라고래 정산 배치|--text|--limit|3"
+        for flag, state, why in (("no-model", "error", "글자로만 찾았습니다"), ("slow-both", "timeout", "뜻 찾기가 제한 시간")):
+            h = Home(os.path.join(self.tmp, flag)); h.install(version="1.11.0", files=(flag,)); h.save()
+            got = self.expect(h, note_has=why, shells=SHELLS[:1], extra={"KM_MB_TIMEOUT": "8"}, state=state, hits=1, weak=0, bait=True, calls=[both, text])
+            self.assertIn("[mb:글자] ", got["text"])
+
+    def test_a_model_that_cannot_be_fetched_is_named(self):
+        # an office network without huggingface.co, a train without a net: what is missing and what to do, not «fetch failed»
+        for n, (version, says) in enumerate((("1.10.0", ""), ("1.11.0", ""), ("1.11.0", 'Forbidden access to file: "https://huggingface.co/Xenova/multilingual-e5-small/resolve/main/tokenizer.json".'))):
+            h = Home(os.path.join(self.tmp, str(n))); root = h.install(version=version, files=("no-model",)); h.save()
+            with open(os.path.join(root, "no-model"), "w") as f:
+                f.write(says)
+            for query, hits in (("보라고래 정산 배치", 1), ("토성 고리 관측", 0)):
+                got = self.expect(h, note_has="huggingface.co", shells=SHELLS[:1], query=query, state="error", hits=hits, tail=f"+ 메모리뱅크(글자 찾기만·{hits}건)")
+                self.assertNotRegex(got["note"], "fetch failed|Forbidden|오류")
+        h = Home(os.path.join(self.tmp, "both")); h.install(version="1.11.0", files=("no-model", "locked")); h.save()   # the words were not looked for either
+        self.expect(h, note_has="database is locked", shells=SHELLS[:1], state="error", hits=0, tail="+ 메모리뱅크(오류·0건)")
+
+    def test_nothing_indexed_yet(self):
+        h = Home(self.tmp); h.install(version="1.11.0", exchanges=0); h.save()
+        self.expect(h, state="empty", hits=0, calls=["search|보라고래 정산 배치|--limit|3", "stats"])
 
 
 class Consent(Base):
@@ -826,17 +880,39 @@ class States(Base):
         # words that only occur as JSON keys of the transcript are not «said» there
         self.expect(h, query="message content type role", shells=SHELLS[:1], state="ok", weak=2)
 
+    def test_one_word_of_three_or_more_is_not_enough(self):
+        # a common word is in many conversations. Two are enough in a question of any length: most of its words may be the way it was asked
+        h = Home(self.tmp); h.install(); h.save()
+        for query, marks in (("정산 서버 이전 견적 업체", ["(1/5)", "(0/5)"]), ("정산 서버 이전", ["(1/3)", "(0/3)"]), ("정산 정산 정산 서버", ["(0/2)"]), ("정산 서버", ["(0/2)"]),
+                             ("정산 배치 서버 이전 견적", ["(0/5)"]), ("지난번에 정산 배치 얘기했던 거 있잖아 그거 다시 한번만 알려줄래?", ["(0/9)"])):
+            got = self.expect(h, query=query, shells=SHELLS[:1], state="ok", hits=2, weak=len(marks))
+            self.assertEqual(re.findall(WEAK + r"(\(\d+/\d+\))", got["text"]), marks, query)
+            self.assertEqual("맞는 지난 대화 없음" in got["note"], len(marks) == 2, query)
+
+    def test_a_question_without_a_word_of_two_letters(self):
+        h = Home(self.tmp); h.install(); h.save()   # one letter is looked for when there is nothing longer; no letters, nothing to count
+        for query, marks in (("왜?", ["(0/1) ", "(0/1) "]), ("둘", ["(0/1) "]), ("왜 둘", ["(0/2) "]), ("둘 정산", ["(0/1) "]), ("?!", [" ", " "])):
+            got = self.expect(h, query=query, shells=SHELLS[:1], state="ok", hits=2, weak=len(marks))
+            self.assertEqual(re.findall(WEAK + r"(\(\d+/\d+\) | )—", got["text"]), marks, query)
+
+    def test_a_conversation_that_cannot_be_read_here_is_not_flagged(self):
+        h = Home(self.tmp); h.install(); h.save()   # another program compressed them (memory-bank reads those too): what was said there is not known here
+        for i in (0, 1):
+            os.rename(os.path.join(h.dir, f"talk-{i}.jsonl"), os.path.join(h.dir, f"talk-{i}.jsonl.zst"))
+        self.expect(h, query="토성 고리 관측 망원경", shells=SHELLS[:1], state="ok", hits=2, weak=0, note="")
+
     def test_related_question_is_not_flagged(self):
         h = Home(self.tmp); h.install(); h.save()   # particles attached to the words on purpose
         got = self.expect(h, query="보라고래의 정산을 배치로 왜 옮겼지", state="ok", hits=2, weak=1, note="")
         self.assertNotIn(WEAK, got["text"].split("[mb:의미]")[1])
 
     def test_one_line_of_a_turn_stands_for_the_whole_turn(self):
-        # The words of the question are in line 1 and the best passage is in line 2 of the same turn; the other search points at line 1.
-        h = Home(self.tmp); h.install(version="1.11.0", files=("one-line",)); h.save()
-        got = self.expect(h, state="ok", hits=2, weak=1)
-        self.assertNotIn(WEAK, got["text"].split("[mb:의미]")[1])
-        self.assertIn("Lines 2-2 in ", got["text"])   # what is shown is still the line to read
+        # The words of the question are in line 1 and the best passage is in line 2 of the same turn. Asked by halves, the other one points at line 1.
+        for version in ("1.10.0", "1.11.0"):
+            h = Home(os.path.join(self.tmp, version)); h.install(version=version, files=("one-line",)); h.save()
+            got = self.expect(h, state="ok", hits=2, weak=1)
+            self.assertNotIn(WEAK, got["text"].split("[mb:의미]")[1])
+            self.assertIn("Lines 2-2 in ", got["text"])   # what is shown is still the line to read
 
     def test_the_lines_named_are_read_the_way_the_memory_bank_counts_them(self):
         # Node's readline also ends a line at U+2028, so «Lines 4-5» are the 2nd and 3rd line of this file. The 2nd is a message sent
@@ -914,7 +990,7 @@ class Tail(Base):
     def test_said(self):
         # the talk itself, from both sides, whatever shape the record has; None when it cannot be read
         sys.path.insert(0, os.path.dirname(SCRIPT)); self.addCleanup(sys.path.remove, os.path.dirname(SCRIPT))
-        from km_memory_bank import said, shares_a_word
+        from km_memory_bank import said, shared
         talk = os.path.join(self.tmp, "talk.jsonl")
         with open(talk, "w", encoding="utf-8") as f:
             for role, body in (("user", "KM Search 는 왜 느려?"), ("assistant", [{"type": "text", "text": "Vault 를 통째로 읽어서요"}])):
@@ -922,7 +998,17 @@ class Tail(Base):
         where = f"Lines 1-2 in {talk}"
         self.assertEqual(said(where), "KM Search 는 왜 느려? Vault 를 통째로 읽어서요")
         self.assertIsNone(said(f"Lines 1-2 in {talk}.gone"))
-        self.assertTrue(shares_a_word("vault", said(where)))
+        self.assertEqual(shared("vault", said(where)), (1, 1))
+        self.assertEqual(shared("Vault 저장소는 왜 느려?", said(where)), (2, 3))
+
+    def test_what_the_memory_bank_says_about_the_words_is_no_conversation(self):
+        # since 1.11.0 it says below the list that not every conversation has every word: our ⚠ says which, and in the language of the user
+        sys.path.insert(0, os.path.dirname(SCRIPT)); self.addCleanup(sys.path.remove, os.path.dirname(SCRIPT))
+        from km_memory_bank import blocks
+        found = 'Found 1 relevant conversation:\n\n1. [-proj, 2026-12-01] - keyword match\n   "_Note: Not every"\n   Lines 1-2 in /t/a.jsonl\n\n'
+        words = "_Note: Not every result has every word of the query: too few turns do, so turns with some of them follow._\n"
+        self.assertEqual(blocks(found + words, "글자"), [("Lines 1-2 in /t/a.jsonl", '[mb:글자] [-proj, 2026-12-01] - keyword match\n   "_Note: Not every"\n   Lines 1-2 in /t/a.jsonl')])
+        self.assertIn("incomplete", blocks(found + "_Note: Keyword results are incomplete: only the first 1000 could be examined._\n" + words, "글자")[0][1])
 
 
 class CodexCopy(Base):

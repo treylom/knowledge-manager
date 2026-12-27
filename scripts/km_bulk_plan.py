@@ -21,6 +21,9 @@ import re
 import sys
 import unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import km_first_fetch  # noqa: E402
+
 # 한 건 처리(/km:knowledge-manager)가 파일 그대로 받을 수 있는 종류만. docx·xlsx·이미지 등은
 # 외부 도구가 더 필요해 이번 판에서는 건너뛴다(까닭에 그대로 적힘).
 SUPPORTED = (".md", ".markdown", ".txt", ".pdf")
@@ -309,6 +312,7 @@ def render(source, include, skip):
         "넣을 파일: %d건 (%s)" % (len(include), ext_text),
         "건너뛸 것: %d건" % len(skip),
         *(["이름 때문에 뺀 것: %d건 — 파일이나 폴더 이름에 %s가 있어요. 이름을 바꾼 뒤 다시 해 주세요(아래 표에는 그 글자를 □ 로 적음)" % (named, ODD_WORDS)] if named else []),
+        *([km_first_fetch.SAY] if by_ext.get(".pdf") and km_first_fetch.first_time() else []),
         "지원 종류: %s" % " ".join(SUPPORTED),
         "",
         "| # | 처리 | 파일 | 크기 | 까닭 |",

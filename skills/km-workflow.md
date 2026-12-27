@@ -225,7 +225,7 @@ else:
 | **소셜 미디어 (Threads/Instagram)** | 브라우저 자동 탐색(Aside → ego lite) ⭐ — 둘 다 없으면 «실제 브라우저가 필요하다»고 알림 |
 | **일반 웹 페이지** | 브라우저 자동 탐색(Aside → ego lite) → 내장 computer-use(켜져 있을 때) → `WebFetch` |
 | **한글 (HWP/HWPX)** | `npx -y kordoc@latest "<KM_SAVE>/input.hwp" -d "<KM_SAVE>/doc"` → 변환 md 를 `Read` (자동 — 사용자에게 수동 변환을 요구하지 않는다 · 실패하면 km-content-extraction 에 적힌 확인된 판으로 한 번 더) |
-| PDF | `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않는다 · 실패하면 km-content-extraction 의 «실패했을 때» 순서) |
+| PDF | `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" --no-header-footer` → 변환 md 를 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않는다 · 실패하면 km-content-extraction 의 «실패했을 때» 순서) |
 | DOCX | `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.docx"` → 실패 시 `Read` · 표가 깨지면 kordoc |
 | TXT/MD | `Read` 도구 |
 | Excel (XLSX) | `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.xlsx"` (표와 계산값) → 수식 글자를 봐야 하면 openpyxl |

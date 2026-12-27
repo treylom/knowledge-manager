@@ -45,6 +45,10 @@ import sys
 import tempfile
 import unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import km_swap  # noqa: E402
+from km_where import locked  # noqa: E402
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ODD = re.compile("[$`\"\\\\\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]")  # km_bulk_plan.py 의 ODD 와 같은 글자
 HIDDEN = "\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069"  # 줄을 끊거나 화면을 바꾸는 글자
@@ -783,7 +787,7 @@ def cmd_receipt(args):
             "model": args.model or "unknown", "reason": args.reason or "",
             "at": datetime.datetime.now().isoformat(timespec="seconds")}
     path = os.path.join(args.run, "receipts", args.id + ".json")
-    tmp = path + ".tmp"
+    tmp = "%s.%d.tmp" % (path, os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         fh.write(json.dumps(line, ensure_ascii=False) + "\n")
     os.replace(tmp, path)
@@ -818,6 +822,11 @@ def cmd_shape(args):
 
 
 # ── moc ────────────────────────────────────────────────────────────
+def put_new(path, data):
+    """없을 때만 만든다 → 만들었나. 글까지 다 든 파일을 한 번에 놓는다(km_swap.place)."""
+    return km_swap.place(path, data) is not None
+
+
 def cmd_moc(args):
     """일꾼이 다 끝난 뒤 한 번: 발주 표의 목차 노트가 없으면 1.8.22 꼴(frontmatter type: MOC)로 만들고,
     ok 영수증이 있고 발주 표 자리에 실제로 생긴 노트를 번호 순으로 «- [[이름]]» 한 줄씩 붙인다(이미 있는 줄은 건너뜀)."""
@@ -839,21 +848,20 @@ def cmd_moc(args):
     names = scan_notes(vault)
     for t in sorted(rec["tasks"], key=lambda x: x["id"]):
         moc_full = os.path.join(vault, note_at(vault, t["moc_path"], names) or t["moc_path"])
-        if not os.path.isfile(moc_full):
-            os.makedirs(os.path.dirname(moc_full), exist_ok=True)
-            with open(moc_full, "w", encoding="utf-8", newline="\n") as fh:
-                fh.write("---\ntype: MOC\n---\n")
-            made.append(t["moc_path"])
-        if t["id"] not in ok_ids or not note_at(vault, t["note_path"], names):
-            continue
-        line = moc_body_line(t["note_name"])
-        with open(moc_full, encoding="utf-8", errors="replace") as fh:
-            body = fh.read()
-        if line in body.splitlines():
-            kept += 1
-            continue
-        with open(moc_full, "a", encoding="utf-8", newline="\n") as fh:
-            fh.write(("" if body.endswith("\n") or not body else "\n") + line + "\n")
+        os.makedirs(os.path.dirname(moc_full), exist_ok=True)
+        with locked(moc_full):   # 만들기도 줄 붙이기도 한 번에 한 창 — 잠금을 모르는 것(Obsidian)이 그 사이에 적은 줄도 안 지운다
+            if put_new(moc_full, b"---\ntype: MOC\n---\n"):
+                made.append(t["moc_path"])
+            if t["id"] not in ok_ids or not note_at(vault, t["note_path"], names):
+                continue
+            line = moc_body_line(t["note_name"])
+            with open(moc_full, encoding="utf-8", errors="replace") as fh:
+                body = fh.read()
+            if line in body.splitlines():
+                kept += 1
+                continue
+            with open(moc_full, "a", encoding="utf-8", newline="\n") as fh:
+                fh.write(("" if body.endswith("\n") or not body else "\n") + line + "\n")
         added += 1
     print("목차 노트: 새로 만듦 %d · 링크 줄 붙임 %d · 이미 있어 건너뜀 %d" % (len(made), added, kept))
     for m in made:

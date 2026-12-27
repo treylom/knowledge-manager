@@ -9,6 +9,7 @@ import contextlib
 import copy
 import importlib.util
 import io
+import itertools
 import json
 import os
 import re
@@ -70,10 +71,10 @@ class Case(unittest.TestCase):
         self.addCleanup(os.umask, os.umask(0o022))
 
     def files(self, folder=None):
-        return sorted(os.listdir(folder or self.work))
+        return sorted(f for f in os.listdir(folder or self.work) if f != ".km-kept")      # 바꾸고 나온 앞 파일의 자리(km_swap)
 
     def run_(self, args, **env):
-        return subprocess.run(args, cwd=self.work, env={"PATH": os.environ["PATH"], "HOME": self.home, **env}, capture_output=True, encoding="utf-8", timeout=120)
+        return subprocess.run(args, cwd=self.work, env={"PATH": os.environ["PATH"], "HOME": self.home, "KM_WINDOWS_USERS": os.path.join(self.tmp, "없는 폴더"), **env}, capture_output=True, encoding="utf-8", timeout=120)
 
 
 # ---------------------------------------------------------------- 쓰기
@@ -98,7 +99,7 @@ class Write(Case):
                 sync = os.fsync
                 with mock.patch.object(C.os, "fsync", lambda fd: (while_writing.append(os.fstat(fd).st_mode & 0o777), sync(fd))):
                     said = self.write(cfg)
-                self.assertEqual((mode(self.path), while_writing), (after, [0o600]))
+                self.assertEqual((mode(self.path), set(while_writing)), (after, {0o600}))
                 self.assertEqual("Notion 토큰" in said, told, said)
                 self.assertNotIn(TOKEN, said)
                 self.assertEqual(json.loads(read(self.path)), cfg)
@@ -118,12 +119,52 @@ class Write(Case):
             self.write({"a": 2})
         self.assertEqual(mode(self.path), 0o600)
 
+    def test_somebody_changes_it_between_reading_and_writing(self):
+        """읽은 뒤 적기 전에 다른 창이 고치거나 새로 만들면 그것을 읽어 다시 한다 — 둘 다 남는다. 끝없이 바뀌면 덮지 않고 까닭을 말한다."""
+        for before, command, often in itertools.product(({"a": 1}, None), ("setup", "endpoint"), (False, True)):
+            if before is None and command == "endpoint":
+                continue   # 설정이 없으면 만들지 않는다
+            with self.subTest(before=before, command=command, often=often):
+                if os.path.lexists(self.path):
+                    os.unlink(self.path)
+                if before is not None:
+                    save(self.path, {"storage": {"obsidian": {"vaultPath": self.vault}}})
+                sync, said, times = os.fsync, io.TextIOWrapper(io.BytesIO(), encoding="utf-8"), []
+
+                def late(fd):   # 임시 파일을 다 쓴 때 — 바꿔치기 바로 앞
+                    if often or not times:
+                        times.append(1)
+                        save(self.path, {"storage": {"obsidian": {"vaultPath": self.vault}}, "search": {"graphrag": False}, "다른 창": len(times)})
+                    sync(fd)
+                args = ["setup", "--config", self.path, "--vault", self.vault, "--obsidian", "off"] if command == "setup" else ["endpoint", "--config", self.path, "--vault", self.vault, "--api", "http://127.0.0.1:18401"]
+                with mock.patch.object(C.os, "fsync", late), mock.patch.dict(os.environ, {"HOME": self.home, "GRAPHRAG_API_URL": ""}), contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                    rc = C.main(args)
+                said.flush()
+                said = said.buffer.getvalue().decode("utf-8")
+                now = json.loads(read(self.path))
+                ours = "primary" in now["storage"] if command == "setup" else C.at(now, "linking", "semantic_adapter", "endpoint") == "http://127.0.0.1:18401"
+                self.assertEqual((now["search"]["graphrag"], now["다른 창"], ours, "다른 창에서 바뀌어" in said), (False, len(times), not often, often), said)
+                self.assertEqual(rc, 2 if command == "setup" and often else 0)
+                self.assertEqual([f for f in self.files() if f.endswith(".tmp")], [])
+
+    def test_search_written_twice_keeps_the_off(self):
+        """search 칸을 두 번 적은 파일 — 셋업이나 서버 주소 적기가 앞 칸의 끔을 지우지 않는다."""
+        text = '{"storage": {"obsidian": {"vaultPath": %s}}, "search": {"graphrag": false, "excludeDirs": ["비밀"]}, "search": {"memoryBank": false}}' % json.dumps(self.vault)
+        for args in (["setup", "--vault", self.vault, "--obsidian", "off"], ["endpoint", "--vault", self.vault, "--api", "http://127.0.0.1:18401"]):
+            save(self.path, text)
+            p = self.run_([sys.executable, "-I", "-B", SCRIPT, *args, "--config", self.path])
+            with self.subTest(args[0]):
+                self.assertEqual(json.loads(read(self.path))["search"], {"graphrag": False, "excludeDirs": ["비밀"], "memoryBank": False}, p.stdout + p.stderr)
+                self.assertNotEqual(read(self.path), text)
+
     def test_stopped_halfway(self):
         save(self.path, {"old": "그대로"}, 0o600)
         before = raw(self.path)
-        for name, error in (("fsync", OSError(28, "No space left on device")), ("replace", PermissionError(1, "x")), ("replace", KeyboardInterrupt())):
-            with self.subTest(name=name, error=type(error).__name__), mock.patch.object(C.os, name, side_effect=error):
-                with self.assertRaises(type(error)):
+        sw = C.km_swap
+        for where, name, error, disk in ((C.os, "fsync", OSError(28, "No space left on device"), True), (sw, "exchange", PermissionError(1, "x"), True), (sw, "exchange", KeyboardInterrupt(), True),
+                                         (C.os, "fsync", OSError(28, "No space left on device"), False), (sw, "place", PermissionError(1, "x"), False), (sw, "place", KeyboardInterrupt(), False)):
+            with self.subTest(name=name, error=type(error).__name__, disk=disk), contextlib.nullcontext() if disk else mock.patch.object(sw, "_call", lambda *a: None), mock.patch.object(where, name, side_effect=error):
+                with self.assertRaises(sw.NotPlaced if name == "place" and isinstance(error, OSError) else type(error)):
                     self.write({"new": 1})
             self.assertEqual((raw(self.path), self.files()), (before, ["km-config.json"]))
         # 정말로 죽여도 옛 파일은 그대로다(남는 임시 파일은 이 사용자만 읽는다)
@@ -264,8 +305,8 @@ class Show(Case):
             self.assertEqual(self.show(text), text)   # 가릴 것이 없으면 적힌 글자 그대로(문법이 틀린 파일도 — 어디가 틀렸는지 보이게)
 
     def test_the_same_name_twice(self):
-        out = self.show('{"storage": {"notion": {"token": "%s", "token": ""}}}' % TOKEN)   # 읽히는 것은 뒤의 빈 값이지만 앞의 글자가 파일에 있다
-        self.assertEqual(json.loads(out), {"storage": {"notion": {"token": ""}}})
+        for text in ('{"storage": {"notion": {"token": "%s", "token": ""}}}', '{"storage": {"notion": {"token": "", "token": "%s"}}}'):   # 빈 값은 앞에 적은 값을 못 지운다
+            self.assertEqual(json.loads(self.show(text % TOKEN)), {"storage": {"notion": {"token": "***"}}})
 
     def test_what_cannot_be_veiled(self):
         for text, why in (('{"storage": {\n "notion": {"token": "%s"}},}' % TOKEN, "2번째 줄에서 문법이 틀림"), ('{"token": "%s' % TOKEN, "문법이 틀림"), ('"%s"' % TOKEN, "객체"), ("[1]", "객체"),
@@ -298,6 +339,8 @@ class Show(Case):
             for folder in folders:
                 os.makedirs(folder)
                 shutil.copy(SCRIPT, folder)
+                for near in ("km_where.py", "km_swap.py"):   # 설정을 푸는 곳과 파일을 바꾸는 곳(늘 같이 깔린다)
+                    shutil.copy(os.path.join(REPO, "scripts", near), folder)
             if old:
                 os.makedirs(old)
                 save(os.path.join(old, "km_cli_stage.py"), "")
@@ -502,6 +545,45 @@ class Setup(Case):
         for i, name in enumerate(names):
             save(os.path.join(self.work, name), {"search": {"graphrag": bool(i % 2), "memoryBank": True}, "linking": {"scheme": "old-%d" % i}})
         return names
+
+    def test_a_changed_notes_folder_always_leaves_a_copy(self):
+        # 재설정 물음을 빠뜨려 --backup 없이 와도, 노트 폴더가 바뀌는 재설정은 옛 설정으로 돌아갈 수 있어야 한다
+        copies = lambda: [f for f in self.files() if f.startswith("km-config.backup.")]
+        other = os.path.join(self.tmp, "다른 볼트")
+        os.makedirs(other)
+        for guide in (SETUP, CODEX):
+            for f in self.files():
+                os.unlink(os.path.join(self.work, f))
+            p = self.setup_(guide=guide)
+            self.assertEqual((p.returncode, copies()), (0, []), "첫 셋업")
+            if guide == SETUP:
+                self.setup_(guide=guide)
+                self.assertEqual(copies(), [], "같은 폴더로 다시")
+            before, had = raw(self.path), copies()
+            p = self.setup_(guide=guide, vault=other)
+            new = [f for f in copies() if f not in had]
+            self.assertEqual(len(new), 1, "폴더가 바뀜")
+            self.assertEqual(raw(os.path.join(self.work, new[0])), before)
+            self.assertEqual(os.path.basename(p.lines["CONFIG_BACKUP"]), new[0])
+            self.assertEqual(self.new()["storage"]["obsidian"]["vaultPath"], other)
+
+    def test_from_the_folder_it_had_without_a_vault(self):
+        copies = lambda: [f for f in self.files() if f.startswith("km-config.backup.")]
+        for start in ({}, {"storage": {"obsidian": {"enabled": False, "vaultPath": ""}, "local": {"enabled": True, "outputPath": self.vault}}}):   # 노트 폴더를 안 정해 ./km-notes 에 쓰던 사람 · 볼트가 아닌 폴더에 쓰던 사람
+            for f in self.files():
+                os.unlink(os.path.join(self.work, f))
+            save(self.path, start) if start else self.setup_(vault="", obsidian="off")
+            before, new = raw(self.path), os.path.join(self.tmp, "새 볼트")
+            os.makedirs(new, exist_ok=True)
+            self.assertEqual(copies(), [])
+            self.setup_(vault=new)
+            self.assertEqual([raw(os.path.join(self.work, f)) for f in copies()], [before])
+
+    def test_setup_looks_for_old_settings_before_the_first_question(self):
+        text = read(os.path.join(REPO, SETUP))
+        first = text[:text.index("AskUserQuestion:")]
+        self.assertIn("km-config.json", first)
+        self.assertIn("«재설정»", first)
 
     def test_backups_are_not_read(self):
         names = self.three_backups()

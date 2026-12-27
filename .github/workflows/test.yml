@@ -147,6 +147,9 @@ jobs:
       - name: command suggestions (hook) — 252 cases, off switch, bad input · times are only printed on this shared machine
         if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_route.py
+      - name: search first (hook) — nothing until turned on, one note when on, quiet again when off
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_search_first.py
       - name: search-q · search-d · search-w fix the mode of /km:search
         if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_search_mode_commands.py
@@ -162,12 +165,36 @@ jobs:
       - name: every search · save · index · map · server path written in the command documents (Claude and Codex) — nothing from a left-out folder · no new line walks the vault unfiltered
         if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_exclude_everywhere.py
-      - name: reform's snapshot block, run as written — nothing uncommitted is lost, and one tag undoes it (bash · zsh)
+      - name: reform's snapshot block, run as written — nothing uncommitted is lost, and it can be undone (bash · zsh)
         if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_km_reform_snapshot.py
+      - name: undoing a reform — only what its own record says it changed comes back, nothing the user wrote is lost, and it can be cut off or saved into at any moment
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_reform_run.py
       - name: command documents find their scripts in a plugin install
         if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_command_plugin_root.py
+      - name: /km:reform find — why a note was missed, only the approved fix is written, the index follows, and every byte can be put back
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_note_find.py
+      - name: replacing a user's file — nothing is deleted or rewritten in place, and what is saved late is kept (every moment, two runs, disks that cannot swap)
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_swap.py
+      - name: saving a note — a name is suggested only when the folder clearly follows a form (or the config names one), and no file is renamed
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_note_name.py
+      - name: /km:km-update asks about auto-update only where it can help, and changes settings.json only on yes
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_autoupdate.py
+      - name: where km-config.json is — told from the places KM knows, never by searching the disk
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_where.py
+      - name: graph search server — off is off from every folder, only this vault's index is used
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_search_server.py
+      - name: the document converter — one line only on a computer that has never downloaded it, nothing changes elsewhere
+        if: ${{ !cancelled() }}
+        run: python3 -I -B scripts/tests/test_km_first_fetch.py
       - name: /km:setup structure block runs the same in bash and zsh
         if: ${{ !cancelled() }}
         run: python3 -I -B scripts/tests/test_setup_struct_block_shells.py

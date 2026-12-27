@@ -6,7 +6,7 @@
   km_vault_find.py link   --vault V --from word.txt    그 글이 든 [[링크]] 를 건 노트와 가장 많이 이어진 노트
   km_vault_find.py source --vault V --from url.txt     앞머리에 글자 그대로 같은 주소, 또는 같은 파일이 적힌 노트
   km_vault_find.py folder --vault V --from title.txt   그 폴더(이름이나 볼트 안 경로 · 볼트 전체는 .)에 든 노트 — 최근에 고친 순
-  km_vault_find.py graph  --vault V --from word.txt    그래프 DB(--db)의 개체 · 이웃 · 같은 커뮤니티
+  km_vault_find.py graph  --vault V --from word.txt    그래프 DB(--db)의 개체 · 이웃 · 같은 커뮤니티(이름 | 노트) — 이 볼트의 색인일 때만
 
 볼트의 _meta · 000-START-HERE · 기록 파일과 볼트 밖을 가리키는 링크는 보지 않는다. 읽기만 한다.
 이을 노트를 찾는 word · link · graph 는 `/km:index exclude` 로 뺀 폴더도 보지 않는다. title · source · folder 는 본다(같은 노트를 두 번 만들지 않게) —
@@ -28,9 +28,12 @@ _spec = importlib.util.spec_from_file_location("km_delegation_gate", os.path.joi
 gate = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gate)
 nfc, plain = gate.nfc, gate.plain
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import km_index_record  # noqa: E402
+import km_search_server  # noqa: E402
 LINK = re.compile(r"(?<!!)\[\[([^\[\]|#^\n]+)")
-GRAPH = (("개체", 20, "SELECT name, type, description, source_note FROM entities WHERE name LIKE ? OR name_ko LIKE ?"),
-         ("이웃", 30, "SELECT r.type, e2.name, e2.source_note FROM relationships r JOIN entities e2 ON r.target_id=e2.id "
+GRAPH = (("개체", 20, "SELECT name, source_note FROM entities WHERE name LIKE ? OR name_ko LIKE ?"),
+         ("이웃", 30, "SELECT DISTINCT e2.name, e2.source_note FROM relationships r JOIN entities e2 ON r.target_id=e2.id "
                     "WHERE r.source_id IN (SELECT id FROM entities WHERE name LIKE ?)"),
          ("같은 커뮤니티", 15, "WITH m AS (SELECT community_id, MIN(rowid) AS first, MIN(name) AS lo, MAX(name) AS hi FROM entities WHERE name LIKE ? GROUP BY community_id) "
                          "SELECT DISTINCT e.name, e.source_note FROM m JOIN entities e ON e.community_id=m.community_id WHERE e.name!=m.lo OR e.name!=m.hi ORDER BY m.first, e.rowid"))
@@ -141,16 +144,22 @@ def by_folder(vault, path, limit, hidden):
 
 
 def by_graph(vault, db, path, hidden):
+    """색인 파일을 바로 읽는다 — 이 볼트의 색인이라고 적혀 있을 때만, 이 볼트의 파일에서 확인된 이름만(km_search_server.py 의 규칙 2 · 3)."""
     words = asked(path)
     if not os.path.isfile(db):
         print("FIND=0 — 그래프 DB 가 없음")
+        return
+    mode, why = km_index_record.judge(km_index_record.full(db), vault)
+    if mode != "same":
+        print("FIND=0 — 그래프 DB 를 읽지 않음(%s). %s" % (why, km_index_record.AGAIN))
         return
     con = sqlite3.connect(pathlib.Path(db).absolute().as_uri() + "?mode=ro", uri=True)
     for q in words:
         for label, most, sql in GRAPH:
             try:
-                seen = (r for r in con.execute(sql, ("%" + q + "%",) * sql.count("?")) if not hidden(str(r[-1] or "")))  # 뺀 폴더를 거른 뒤에 자른다
-                rows = [" | ".join(str(x or "")[:200] for x in r) for r in itertools.islice(seen, most)]
+                got = con.execute(sql, ("%" + q + "%",) * sql.count("?"))
+                seen = ((name, rel) for name, rel in got if not hidden(str(rel or "")) and km_search_server.inside(vault, rel))  # 뺀 폴더와 이 볼트에 없는 노트를 거른 뒤에 자른다
+                rows = ["%s | %s" % (km_search_server.known_name(vault, rel, name)[:200], rel) for name, rel in itertools.islice(seen, most)]
                 report("그래프 %s «%s»" % (label, q), rows, 30)
             except sqlite3.Error as e:
                 print(plain("그래프 %s «%s»: 못 봄(%s)" % (label, q, e)))
@@ -168,7 +177,7 @@ def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    vault = os.path.abspath(os.path.expanduser(args.vault))
+    vault = km_index_record.full(args.vault)
     try:
         if args.how != "graph" and not os.path.isdir(vault):
             raise gate.Unmeasurable("볼트 폴더가 없음: %s" % vault)

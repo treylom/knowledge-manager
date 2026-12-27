@@ -1,5 +1,5 @@
 {
-  "description": "KM auto-routing: on each prompt, suggest at most one /km: command (suggestion only · never runs it · off with KM_AUTO_ROUTE=off or km-config.json routing.auto=false)",
+  "description": "KM auto-routing: on each prompt, suggest at most one /km: command (suggestion only · never runs it · off with KM_AUTO_ROUTE=off or km-config.json routing.auto=false). Search first (off by default · on with /km:setup search-first on): when no command is suggested, a note to look in the user's notes before answering.",
   "hooks": {
     "UserPromptSubmit": [
       {

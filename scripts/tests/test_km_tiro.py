@@ -8,8 +8,10 @@
 가리기 켜고 끄기 · 골라 가져오기는 since 를 안 건드림 · 미리 보기 · 쪽 넘기기 · 429 재시도 · 주소 고정.
 표준 라이브러리만.
 """
+import contextlib
 import http.server
 import importlib.util
+import io
 import json
 import os
 import re
@@ -232,6 +234,9 @@ try:
     check("setup-ok", rc == 0, out.strip().splitlines()[0] if out.strip() else "")
     check("setup-folder-made", os.path.isdir(OUT))
     check("setup-bin-copy", os.path.isfile(os.path.join(HOME, "bin", "km_tiro.py")))
+    bin_env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": TMP, "KM_TIRO_HOME": HOME}
+    p = subprocess.run([sys.executable, "-I", "-B", os.path.join(HOME, "bin", "km_tiro.py"), "status"], capture_output=True, encoding="utf-8", env=bin_env)
+    check("setup-bin-copy-runs-alone", p.returncode == 0 and "Traceback" not in p.stderr, (p.stdout + p.stderr).strip()[-200:])
     cfg = json.load(open(os.path.join(HOME, "config.json"), encoding="utf-8"))
     check("setup-config-no-key", "FAKE" not in json.dumps(cfg) and cfg["key_source"] == "env" and cfg["redact"] is True)
     rc, out = run("setup", "--vault", VAULT, "--folder", "../outside")
@@ -448,15 +453,12 @@ try:
     H1, H2 = _P("/opt/h1"), _P("/opt/h2")
     m1 = km.cron_mark("t1", H1)
     cur = "0 1 * * * echo other\n*/5 * * * * old " + m1 + "\n"
-    new = km.cron_edit(cur, "t1", H1, "*/30 * * * * new " + m1)
-    check("cron-edit-replace-keeps-others", "echo other" in new and ("new " + m1) in new and "old" not in new)
-    check("cron-edit-remove", km.cron_edit(new, "t1", H1, None) == "0 1 * * * echo other\n")
-    check("cron-edit-other-label-untouched", ("old " + m1) in km.cron_edit(cur, "t2", H1, None))
+    check("cron-ours", km.cron_ours(cur, "t1", H1) == ["*/5 * * * * old " + m1] and km.cron_ours(cur, "t2", H1) == [])
     # 보안 판정 3: 다른 설치 자리의 같은 이름 줄 · 해시 없는 옛 꼴 줄은 손대지 않음
     check("cron-mark-per-home", km.cron_mark("t1", H1) != km.cron_mark("t1", H2) and km.cron_mark("t1", H1).startswith("# km-tiro:t1:"))
-    check("cron-edit-other-home-untouched", ("old " + m1) in km.cron_edit(cur, "t1", H2, None) and not km.cron_has(cur, "t1", H2))
+    check("cron-other-home-not-ours", not km.cron_ours(cur, "t1", H2))
     oldform = "*/5 * * * * /x/km_tiro.py sync # km-tiro:t1\n"
-    check("cron-old-form-not-ours", not km.cron_has(oldform, "t1", H1) and km.cron_edit(oldform, "t1", H1, None) == oldform)
+    check("cron-old-form-not-ours", not km.cron_ours(oldform, "t1", H1))
     sp = _P(TMP) / "with space" / ".km-tiro"
     check("cron-line-quotes", ("'%s'" % sp) in km.cron_line("t1", "/usr/bin/python3", sp, 30))
     import plistlib as _pl
@@ -477,9 +479,9 @@ try:
         check("schtasks-rejects-custom-home", True)
     svc2, _ = km.systemd_units("km-tiro-t", "/usr/bin/python3", _P("/opt/a%u b/$HOME/.km-tiro"), 30)
     check("systemd-escapes-percent-dollar", "a%%u b/$$HOME" in svc2.split("ExecStart=")[1] and "KM_TIRO_HOME=/opt/a%%u b/$HOME" in svc2)
-    check("cron-edit-keeps-formfeed-line", km.cron_edit("0 1 * * * echo a\x0cb\n", "t1", H1, None) == "0 1 * * * echo a\x0cb\n")
-    check("cron-has-exact-label", not km.cron_has("*/5 * * * * x %s\n" % km.cron_mark("km-tiro-sync2", H1), "km-tiro-sync", H1)
-          and km.cron_has("*/5 * * * * x %s\n" % km.cron_mark("km-tiro-sync", H1), "km-tiro-sync", H1))
+    check("cron-lines-keep-formfeed", km._cron_lines("0 1 * * * echo a\x0cb\n") == ["0 1 * * * echo a\x0cb"])
+    check("cron-ours-exact-label", not km.cron_ours("*/5 * * * * x %s\n" % km.cron_mark("km-tiro-sync2", H1), "km-tiro-sync", H1)
+          and km.cron_ours("*/5 * * * * x %s\n" % km.cron_mark("km-tiro-sync", H1), "km-tiro-sync", H1))
     # 보안 판정 1-①: 윈도 덮어쓰기(/F)는 우리 작업이라고 확인했을 때만
     check("schtasks-no-force-by-default", "/F" not in a30 and "/F" in km.schtasks_create_args("km-tiro-t", "pythonw.exe", dh, 30, replace=True))
     for plat, bad in (("mac", "com.apple.evil"), ("linux-systemd", "foo-sync"), ("windows", "Microsoft-x"), ("linux-cron", "km-tiro-")):
@@ -530,7 +532,6 @@ try:
                          ' list) [ -f "$KM_FAKE_DIR/mac-$2" ] && { echo \'{ "LastExitStatus" = 0; }\'; cat "$KM_FAKE_DIR/mac-$2"; exit 0; }; exit 113;;\n'
                          'esac\n',
             "crontab": '[ "$1" = "-l" ] && [ -f "$KM_FAKE_DIR/cron-fail" ] && { echo "crontab: Permission denied" >&2; exit 2; }\n'
-                       'if [ "$1" = "-l" ] && [ -f "$KM_FAKE_DIR/cron-race" ]; then rm -f "$KM_FAKE_DIR/cron-race"; cat "$KM_FAKE_DIR/cron"; echo "0 2 * * * added-by-other" >> "$KM_FAKE_DIR/cron"; exit 0; fi\n'
                        'if [ "$1" = "-l" ]; then [ -f "$KM_FAKE_DIR/cron" ] && { cat "$KM_FAKE_DIR/cron"; exit 0; }; echo "no crontab" >&2; exit 1; fi\n'
                        'if [ "$1" = "-" ]; then cat > "$KM_FAKE_DIR/cron"; fi\n',
             "systemctl": 'u="$3"; case "$2" in\n is-active) [ -f "$KM_FAKE_DIR/sd-$u" ] && { echo active; exit 0; }; echo inactive; exit 3;;\n'
@@ -569,15 +570,39 @@ try:
         rc, out = run("auto", "status", "--platform", "mac", env_extra=FENV, key=None)
         check("auto-status-mac-off", "꺼짐" in out)
 
+        # crontab 은 읽기만 한다: 넣을 줄 · 지울 줄을 보여 주고, 사용자가 고친 뒤에야 켜짐 · 꺼짐이라고 말한다
+        cron_at = os.path.join(FD, "cron")
+        cron = lambda: open(cron_at).read()
+        told = lambda out, word: re.findall(r"(?m)^  %s: (.*)$" % word, out)
         rc, out = run("auto", "on", "--platform", "linux-cron", "--every", "60", env_extra=FENV, key=None)
-        cron = open(os.path.join(FD, "cron")).read()
-        check("auto-on-cron", rc == 0 and "echo other" in cron and "# km-tiro:km-tiro-sync" in cron and cron.count("km-tiro:") == 1, out.strip()[:120])
+        put = told(out, "넣을 줄")
+        check("auto-on-cron-shows-the-line", rc == 1 and len(put) == 1 and "# km-tiro:km-tiro-sync" in put[0] and "아직 켜진 것이 아닙니다" in out and "켰습니다" not in out
+              and not told(out, "지울 줄") and cron() == "0 1 * * * echo other\n", out.strip()[:200])
+        rc, out = run("auto", "status", env_extra=FENV, key=None)
+        check("auto-status-cron-not-yet", "꺼짐" in out and "켠 시각" not in out, out.strip()[:120])
+        open(cron_at, "a").write(put[0] + "\n")
+        rc, out = run("auto", "on", "--platform", "linux-cron", "--every", "60", env_extra=FENV, key=None)
+        rc2, out2 = run("auto", "status", env_extra=FENV, key=None)
+        check("auto-on-cron-sees-the-line", rc == 0 and "켰습니다" in out and not told(out, "넣을 줄") and "켜짐" in out2 and "60분" in out2, (out + out2).strip()[:200])
         rc, out = run("auto", "on", "--platform", "linux-cron", "--every", "30", env_extra=FENV, key=None)
-        cron = open(os.path.join(FD, "cron")).read()
-        check("auto-on-cron-again-replaces", cron.count("km-tiro:") == 1 and "*/30 " in cron)
+        check("auto-on-cron-new-interval", rc == 1 and told(out, "지울 줄") == put and len(told(out, "넣을 줄")) == 1 and "*/30 " in told(out, "넣을 줄")[0], out.strip()[:200])
+        # 다른 설치 자리의 같은 이름 줄 · 표시 없는 비슷한 줄은 우리 것이라고 하지 않는다
+        others = ("*/5 * * * * KM_TIRO_HOME=/opt/other /usr/bin/python3 /opt/other/bin/km_tiro.py sync %s\n" % km.cron_mark("km-tiro-sync", _P("/opt/other"))
+                  + "*/7 * * * * /usr/bin/python3 %s/bin/km_tiro.py sync\n" % HOME)
+        open(cron_at, "a").write(others)
+        was = cron()
         rc, out = run("auto", "off", env_extra=FENV, key=None)
-        cron = open(os.path.join(FD, "cron")).read()
-        check("auto-off-cron-keeps-others", rc == 0 and cron == "0 1 * * * echo other\n", repr(cron))
+        check("auto-off-cron-shows-the-line", rc == 1 and told(out, "지울 줄") == put and "아직 켜져 있습니다" in out and "껐습니다" not in out
+              and os.path.exists(os.path.join(HOME, "auto.json")) and cron() == was, out.strip()[:200])
+        open(cron_at, "w").write(was.replace(put[0] + "\n", ""))
+        rc, out = run("auto", "off", env_extra=FENV, key=None)
+        check("auto-off-cron-after-the-user", rc == 0 and not os.path.exists(os.path.join(HOME, "auto.json")) and not told(out, "지울 줄"), out.strip()[:200])
+        open(cron_at, "w").write("0 1 * * * echo other\n" + put[0] + "\n")      # cron 에서 다른 예약으로 바꿈
+        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
+        rc, out = run("auto", "on", "--platform", "mac", env_extra=FENV, key=None)
+        check("auto-from-cron-to-mac", rc == 0 and told(out, "지울 줄") == put and "켰습니다" in out, out.strip()[:200])
+        run("auto", "off", env_extra=FENV, key=None)
+        open(cron_at, "w").write("0 1 * * * echo other\n")
 
         unit_dir = os.path.join(TMP, ".config", "systemd", "user")
         rc, out = run("auto", "on", "--platform", "linux-systemd", "--every", "120", env_extra=FENV, key=None)
@@ -632,13 +657,6 @@ try:
             check("foreign-odd-plist-refused %d" % len(fb), rc == 2 and "km-tiro 가 만든 것이 아니라" in out
                   and "Traceback" not in out and open(fp, "rb").read() == fb, out.strip()[:100])
         os.remove(fp)
-        cron_path = os.path.join(FD, "cron")
-        foreign_cron = "0 1 * * * echo other\n*/5 * * * * evil %s\n" % km.cron_mark("km-tiro-sync", _P(HOME))
-        open(cron_path, "w").write(foreign_cron)
-        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
-        rc2, out2 = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
-        check("foreign-cron-line-untouched", rc == 2 and rc2 == 2 and open(cron_path).read() == foreign_cron, (out + out2).strip()[:100])
-        open(cron_path, "w").write("0 1 * * * echo other\n")
         ftimer = os.path.join(unit_dir, "km-tiro-sync.timer")
         open(ftimer, "w").write("[Timer]\nOnCalendar=daily\n")
         rc, out = run("auto", "on", "--platform", "linux-systemd", env_extra=FENV, key=None)
@@ -708,31 +726,7 @@ try:
         check("systemd-fail-keeps-old-units", rc == 2 and open(ftimer, "rb").read() == keep_t and open(svc_p, "rb").read() == keep_s, out.strip()[:100])
         rc, out = run("auto", "off", "--platform", "linux-systemd", env_extra=FENV, key=None)
 
-        # ── 보안 판정 2: 읽은 뒤 crontab 이 바뀌면 쓰지 않음(켜기·끄기) ──
-        open(cron_path, "w").write("0 1 * * * echo other\n")
-        open(os.path.join(FD, "cron-race"), "w").close()
-        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
-        cron = open(cron_path).read()
-        check("cron-race-on-refused", rc == 2 and "다른 곳에서 crontab" in out and cron == "0 1 * * * echo other\n0 2 * * * added-by-other\n", repr(cron)[:120])
-        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
-        open(os.path.join(FD, "cron-race"), "w").close()
-        rc2, out2 = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
-        cron = open(cron_path).read()
-        check("cron-race-off-refused", rc == 0 and rc2 == 2 and "km_tiro.py" in cron and cron.count("added-by-other") == 2, out2.strip()[:80] + " | " + repr(cron)[-80:])
-        rc, out = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
-        check("cron-off-after-race", rc == 0 and "km_tiro.py" not in open(cron_path).read())
-
-        # ── 보안 판정 3: 다른 설치 자리의 같은 이름 줄 · 옛 꼴 줄은 켜고 꺼도 그대로 ──
-        other = "*/5 * * * * KM_TIRO_HOME=/opt/other /usr/bin/python3 /opt/other/bin/km_tiro.py sync %s\n" % km.cron_mark("km-tiro-sync", _P("/opt/other"))
-        oldf = "*/7 * * * * /usr/bin/python3 /opt/old/km_tiro.py sync # km-tiro:km-tiro-sync\n"
-        open(cron_path, "w").write("0 1 * * * echo other\n" + other + oldf)
-        rc, out = run("auto", "on", "--platform", "linux-cron", env_extra=FENV, key=None)
-        mid = open(cron_path).read()
-        rc2, out2 = run("auto", "off", "--platform", "linux-cron", env_extra=FENV, key=None)
-        after = open(cron_path).read()
-        check("cron-other-home-line-untouched", rc == 0 and rc2 == 0 and other in mid and oldf in mid and mid.count("km_tiro.py") == 3
-              and after == "0 1 * * * echo other\n" + other + oldf, repr(after)[:160])
-        open(cron_path, "w").write("0 1 * * * echo other\n")
+        check("crontab-never-written", not [l for l in calls().splitlines() if l.startswith("crontab") and l != "crontab -l"], calls()[-200:])
 
     # ── 겹침 막기 ──
     lockp = os.path.join(HOME, "sync.lock")
@@ -750,6 +744,281 @@ try:
             f.write("999999")          # 없는 프로세스가 남긴 잠금(방금 만든 것)
         rc, out = run("sync", key=None)
         check("lock-dead-pid-taken", "[km-tiro sync]" in out and not os.path.exists(lockp), out.strip()[:80])
+
+    # ── 두 창이 동시에: 남의 잠금 · 임시 파일을 안 치우고, 그 사이에 바뀐 설정과 노트를 안 덮음 ──
+    spec = importlib.util.spec_from_file_location("km_tiro_here", SCRIPT)
+    tiro = importlib.util.module_from_spec(spec)
+    sys.modules["km_tiro_here"] = tiro
+    spec.loader.exec_module(tiro)
+    was_home = os.environ.get("KM_TIRO_HOME")
+    os.environ["KM_TIRO_HOME"] = HOME
+    try:
+        with tiro.RunLock():
+            with open(lockp, "w") as f:
+                f.write("999999")          # 2시간이 넘어 다른 실행이 넘겨받음
+        check("lock-taken-over-is-left", os.path.exists(lockp) and open(lockp).read() == "999999")
+        os.unlink(lockp)
+        theirs = tiro.p_config().with_name("config.json.tmp")
+        theirs.write_text("다른 창이 쓰는 중", encoding="utf-8")
+        seen = tiro.read_json(tiro.p_config(), None)
+        tiro.write_config({**seen, "default_days": 9}, seen)
+        check("tmp-of-another-window-is-left", theirs.exists() and tiro.read_json(tiro.p_config(), None)["default_days"] == 9)
+        theirs.unlink()
+        try:
+            tiro.write_config({**seen, "default_days": 3}, seen)
+            check("config-changed-meanwhile-is-kept", False)
+        except tiro.ConfigError as e:
+            check("config-changed-meanwhile-is-kept", "다른 창이" in str(e) and tiro.read_json(tiro.p_config(), None)["default_days"] == 9)
+        tiro.write_json(tiro.p_config(), seen)
+        # 다른 창이 쥐고 있으면 예비 잠금으로 넘어가지 않고 멈춘다 · 폴더에 걸 수 없는 디스크면 예비 잠금, 그것도 안 되면 멈춘다
+        if os.name != "nt":
+            import errno
+            import fcntl
+            tiro.TURN_WAIT_S, was_wait, real_flock = 0.2, tiro.TURN_WAIT_S, fcntl.flock
+
+            def try_turn():
+                try:
+                    with tiro.turn():
+                        return "들어감"
+                except tiro.ConfigError as e:
+                    return str(e)
+
+            def no_flock(kinds):
+                def flock(fd, how):
+                    if stat.S_IFMT(os.fstat(fd).st_mode) in kinds:
+                        raise OSError(errno.ENOTSUP, "이 디스크에는 잠금이 없음")
+                    return real_flock(fd, how)
+                return flock
+
+            fd = os.open(HOME, os.O_RDONLY)
+            real_flock(fd, fcntl.LOCK_EX)
+            said = try_turn()
+            check("turn-held-elsewhere-stops", "다른 창이" in said and not os.path.exists(os.path.join(HOME, ".turn")), said)
+            os.close(fd)
+            try:
+                fcntl.flock = no_flock((stat.S_IFDIR,))
+                check("turn-no-folder-lock-uses-file", try_turn() == "들어감" and os.path.exists(os.path.join(HOME, ".turn")))
+                fcntl.flock = no_flock((stat.S_IFDIR, stat.S_IFREG))
+                said = try_turn()
+                check("turn-no-lock-at-all-stops", "걸 수 없어" in said, said)
+            finally:
+                fcntl.flock, tiro.TURN_WAIT_S = real_flock, was_wait
+                os.unlink(os.path.join(HOME, ".turn"))
+        # 다시 받은 노트를 놓는 사이에 사용자가 저장함 — 몇 번째로 견준 뒤든 그 글이 남는다
+        class Fake:
+            calls = 0
+            paragraphs = staticmethod(lambda g: [{"transcript": {"content": "말"}}])
+            summary = staticmethod(lambda g, loc: "요약")
+        def every_text(top):
+            """그 폴더의 글 모두(남긴 것까지)"""
+            return [open(os.path.join(d, x), encoding="utf-8").read() for d, _, xs in os.walk(top) for x in xs]
+        spot = tempfile.mkdtemp(dir=TMP)
+        n_old = {"guid": "save0001", "title": "회의", "createdAt": OLD, "updatedAt": OLD, "recordingStartAt": OLD, "recordingEndAt": OLD_END, "sourceType": "live-voice"}
+        keep_led, real_sha = tiro.p_ledger().read_bytes(), tiro.sha_bytes
+        cfg_here = {**tiro.DEFAULT_CONFIG, "vault_path": spot, "folder": "."}
+        lost, k, more = [], 0, True
+        while more and k < 40:
+            shutil.rmtree(spot)
+            os.mkdir(spot)
+            r = tiro.Run(cfg_here, Fake())
+            r.ledger = {}
+            r.process(dict(n_old), tiro.now_utc())
+            path = os.path.join(spot, r.ledger["save0001"]["path"])
+            count = [0]
+
+            def sha_then_save(data):
+                got = real_sha(data)
+                if count[0] == k:
+                    with open(path, "w", encoding="utf-8") as f:
+                        f.write("내가 방금 저장함")
+                count[0] += 1
+                return got
+            tiro.sha_bytes = sha_then_save
+            try:
+                r.process({**n_old, "updatedAt": OLD_END}, tiro.now_utc())
+            finally:
+                tiro.sha_bytes = real_sha
+            more = count[0] > k
+            here = every_text(spot)
+            if more and "내가 방금 저장함" not in here or not os.path.exists(path) or more and open(path, encoding="utf-8").read() != "내가 방금 저장함":
+                lost.append((k, r.res["conflict"], os.listdir(spot)))
+            k += 1
+        check("save-in-the-middle-is-kept", not lost and k > 3, str(lost)[:300])
+        # 편집기가 연 채로 있다가 다시 받은 한참 뒤에 저장함 — 그 글이 남고, 다음 가져오기가 자리를 말한다
+        def start():
+            shutil.rmtree(spot)
+            os.mkdir(spot)
+            r = tiro.Run(cfg_here, Fake())
+            r.ledger = {}
+            r.process(dict(n_old), tiro.now_utc())
+            return r, os.path.join(spot, r.ledger["save0001"]["path"])
+
+        def say(r):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                tiro.print_result("sync", r)
+            return out.getvalue()
+        late = "연 채로 있다가 나중에 저장함"
+        r, path = start()
+        inode = os.stat(path).st_ino
+        with open(path, "r+", encoding="utf-8") as held:
+            r.process({**n_old, "updatedAt": OLD_END}, tiro.now_utc())
+            say(r)
+            again = tiro.Run(cfg_here, Fake())      # 다른 실행이 하나 더 돌아도
+            again.ledger = r.ledger
+            getattr(again, "earlier", getattr(again, "recover", None))()
+            again.process({**n_old, "updatedAt": "2026-01-01T00:00:00Z", "title": "회의 둘"}, tiro.now_utc())
+            say(again)
+            held.write(late)
+            held.truncate()
+        check("late-save-of-an-open-note-is-kept", late in every_text(spot) and r.res["updated"] == 1, str(os.listdir(spot)))
+        if hasattr(tiro, "km_swap"):
+            sw = tiro.km_swap
+            where = [os.path.join(d, x) for d, _, xs in os.walk(spot) for x in xs if x.endswith(".kept") and os.stat(os.path.join(d, x)).st_ino == inode]
+            r = tiro.Run(cfg_here, Fake())
+            r.earlier()
+            said = say(r)
+            r2 = tiro.Run(cfg_here, Fake())
+            r2.earlier()
+            check("late-save-is-told-once", len(where) == 1 and where[0] in said and late not in said and not r2.messages and late in every_text(spot), said)
+            # 서로 바꾸는 기능이 없는 디스크 · 윈도우: 노트는 그대로 두고 바뀐 글을 따로 놓는다 · 같은 판은 한 번만
+            r, path = start()
+            inode, was_text = os.stat(path).st_ino, open(path, "rb").read()
+            real_call, sw._call = sw._call, lambda *a: None
+            try:
+                for _ in range(3):
+                    r.process({**n_old, "title": "바뀐 회의", "updatedAt": OLD_END}, tiro.now_utc())
+                names = [x for x in os.listdir(spot) if x.endswith(".md")]
+                check("no-swap-puts-it-beside", len(names) == 2 and (os.stat(path).st_ino, open(path, "rb").read()) == (inode, was_text) and "티로에서 바뀜" in max(names, key=len)
+                      and "바뀐 회의" in open(os.path.join(spot, max(names, key=len)), encoding="utf-8").read() and r.res["updated"] == 1 and "따로 놓음" in say(r), str((names, r.res)))
+                r.process({**n_old, "title": "또 바뀐 회의", "updatedAt": "2026-01-01T00:00:00Z"}, tiro.now_utc())
+                check("no-swap-next-version", len([x for x in os.listdir(spot) if x.endswith(".md")]) == 3 and open(path, "rb").read() == was_text, str(os.listdir(spot)))
+            finally:
+                sw._call = real_call
+            # 놓고 장부에 적기 앞에 멈춤 — «손댄 파일»로 세지 않고 이어서 받는다
+            r, path = start()
+            r.ledger["save0001"].update(sha256="그 앞 판", tiro_updated_at="그 앞")
+            r.process(dict(n_old), tiro.now_utc())
+            check("cut-off-before-the-ledger", r.res["conflict"] == 0 and r.ledger["save0001"]["tiro_updated_at"] == OLD and not os.path.exists(os.path.join(spot, ".km-kept")), str((r.res, r.messages)))
+            # 디스크가 차 못 쓰면 노트는 그대로, 다음에 다시 본다
+            r, path = start()
+            real_new, was_text = sw._write, open(path, "rb").read()
+            sw._write = lambda *a: (_ for _ in ()).throw(OSError(28, "No space left on device"))
+            r.process({**n_old, "updatedAt": "2026-01-01T00:00:00Z", "title": "회의 셋"}, tiro.now_utc())
+            sw._write = real_new
+            check("no-space-keeps-note-and-retries", [x for x in os.listdir(spot) if x[0] != "."] == [os.path.basename(path)] and open(path, "rb").read() == was_text and "save0001" in r.pending, str(r.messages[-1:]))
+        tiro.p_ledger().write_bytes(keep_led)
+        # 번호를 못 적은 빈 잠금: 잠깐은 두고(지금 적는 중일 수 있다) 곧 푼다 · 번호를 못 적었으면 잠금을 남기지 않는다
+        open(lockp, "w").close()
+        try:
+            with tiro.RunLock():
+                check("lock-empty-just-now-is-respected", False)
+        except tiro.Busy:
+            check("lock-empty-just-now-is-respected", True)
+        os.utime(lockp, (os.stat(lockp).st_mtime - 120,) * 2)
+        try:
+            with tiro.RunLock():
+                check("lock-empty-is-taken", True)
+        except tiro.Busy:
+            check("lock-empty-is-taken", False)
+            os.unlink(lockp)
+        real_write = os.write
+        os.write = lambda *a: (_ for _ in ()).throw(OSError(28, "No space left on device"))
+        try:
+            with tiro.RunLock():
+                pass
+        except tiro.ConfigError:
+            pass
+        finally:
+            os.write = real_write
+        check("lock-without-number-is-not-left", not os.path.exists(lockp))
+        if os.path.exists(lockp):
+            os.unlink(lockp)
+        # 설정을 못 적으면 키도 앞의 것 그대로
+        seen_cfg, seen_key = tiro.p_config().read_bytes(), tiro.p_key().read_bytes() if tiro.p_key().exists() else None
+        tiro.write_json(tiro.p_config(), {**tiro.read_json(tiro.p_config(), None), "key_source": "env"})
+        tiro.p_key().write_text("OLD.KEY\n", encoding="utf-8")
+        for why in ("설정을 못 적음", "그 사이에 바뀜"):
+            real_json, real_in, real_err = tiro.write_json, sys.stdin, sys.stdout
+
+            def no_config(p, data):
+                raise OSError(28, "No space left on device")
+
+            class Typed:
+                isatty = staticmethod(lambda: False)
+
+                @staticmethod
+                def readline():
+                    if why == "그 사이에 바뀜":
+                        real_json(tiro.p_config(), {**tiro.read_json(tiro.p_config(), None), "default_days": 5})
+                    return "NEW.KEY\n"
+            sys.stdin = Typed()
+            if why == "설정을 못 적음":
+                tiro.write_json = no_config
+            try:
+                tiro.cmd_set_key(None)
+                said = "저장함"
+            except (tiro.ConfigError, OSError) as e:
+                said = str(e)
+            finally:
+                tiro.write_json, sys.stdin = real_json, real_in
+            check("set-key-%s-keeps-old-key" % why, said != "저장함" and tiro.p_key().read_text(encoding="utf-8") == "OLD.KEY\n", said)
+        tiro.p_config().write_bytes(seen_cfg)
+        if seen_key is None:
+            tiro.p_key().unlink()
+        else:
+            tiro.p_key().write_bytes(seen_key)
+        check("no-tmp-left", not [x for x in os.listdir(HOME) if x.endswith(".tmp")], str(os.listdir(HOME)))
+    finally:
+        os.environ.pop("KM_TIRO_HOME")
+        if was_home is not None:
+            os.environ["KM_TIRO_HOME"] = was_home
+
+    # ── 있는데 못 읽는 파일은 «없음»이 아니다: 기본값이나 빈 장부로 덮지 않고, 어디가 틀렸는지 말하고 멈춘다 ──
+    fakes = os.path.join(TMP, "broken-bin")
+    os.mkdir(fakes)
+    for name in ("launchctl", "crontab", "systemctl", "schtasks"):   # 진짜 예약 명령을 부르지 않게
+        with open(os.path.join(fakes, name), "w") as f:
+            f.write("#!/bin/sh\nexit 1\n")
+        os.chmod(os.path.join(fakes, name), 0o755)
+
+    def snap():
+        got = {}
+        for top in (HOME, VAULT):
+            for d, _, names in os.walk(top):
+                for n in names:
+                    if "logs" not in d:
+                        with open(os.path.join(d, n), "rb") as f:
+                            got[os.path.join(d, n)] = f.read()
+        return got
+
+    say_key = lambda: run("set-key", stdin="NEW." + FAKE_KEY + "\n", key=None, env_extra=quiet)
+    quiet = {"PATH": fakes + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin")}
+    plain = lambda *a: lambda: run(*a, key=None, env_extra=quiet)
+    asks = {"config.json": [plain("setup", "--vault", VAULT), plain("setup"), say_key, plain("sync"), plain("sync", "--scheduled"), plain("pull", "--days", "3"), plain("list"), plain("status"), plain(), plain("auto", "status"), plain("auto", "on")],
+            "ledger.json": [plain("sync"), plain("pull", "--days", "3"), plain("list"), plain("status")],
+            "state.json": [plain("sync"), plain("pull", "--days", "3"), plain("status"), plain("auto", "status")],
+            "auto.json": [plain("auto", "on"), plain("auto", "off"), plain("auto", "status")]}
+    for name, todo in asks.items():
+        path = os.path.join(HOME, name)
+        good = open(path, encoding="utf-8").read() if os.path.exists(path) else None
+        body = good or '{\n  "platform": "mac"\n}'
+        for kind, bad, word in (("쉼표", body.rstrip()[:-1].rstrip() + ",\n}", "번째 줄"), ("빈 파일", "", "번째 줄"), ("목록", "[]", "묶은 꼴")):
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(bad)
+            was = snap()
+            got = [ask() for ask in todo]
+            check("broken-%s-%s-kept" % (name, kind), snap() == was and all(rc == 2 and path in out and word in out and "Traceback" not in out for rc, out in got),
+                  str([(i, rc, out[-120:]) for i, (rc, out) in enumerate(got) if rc != 2 or word not in out]))
+        if good is None:
+            os.unlink(path)
+        else:
+            with open(path, "w", encoding="utf-8-sig") as f:   # 메모장이 앞에 붙이는 표시(BOM)는 틀린 것이 아니다
+                f.write(good)
+            rc, out = run("status", key=None)
+            check("bom-%s-read" % name, rc == 0, out.strip()[-120:])
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(good)
 
     # ── 보안 검토 L2: 링크(끊긴 것)를 따라 볼트 밖에 쓰지 않음 ──
     g = "note-llll0000"

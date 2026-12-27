@@ -19,7 +19,7 @@ v2 (2026-10-26):
   ① --auto = 「돌릴지」를 모델이 아니라 이 대본이 정한다. 설정의 vaultPath·endpoint 를 직접 읽고, GraphRAG 끔 스위치를
      보고, 서버에 같은 질의를 1회 물어 결과 source_note 가 이 vault 에 실재하는지(존재만) 본다. 건너뛰는 경우 =
      경로 가진 결과가 있는데 하나도 이 vault 에 없을 때(= other 확정) «뿐». 서버 꺼짐·시한·끔 스위치·경로 없는
-     결과 = other 가 확정 안 됐으니 돈다. (실측: v1 은 모델이 블록 자체를 안 돌린 회차가 15 중 11)
+     결과 = other 가 확정 안 됐으니 돈다(이 vault 에 실재하는 경로가 있어도 찍는 값은 unknown(names-match) — «같은 볼트»라는 뜻이 아니다). (실측: v1 은 모델이 블록 자체를 안 돌린 회차가 15 중 11)
   ② rg 축 = 길이 정규화(BM25 꼴) — 긴 스킬 파일이 낱말을 많이 품어 질문과 무관하게 위로 오던 쏠림을 줄인다.
   ③ 조사 떼기 = 가장 긴 조사 하나만 · 남는 줄기가 2자 미만이면 안 뗌(「끝까지」가 「끝까」로 잘리던 문제).
   ④ 루트 에이전트 지시 파일(AGENTS.md · CLAUDE.md)은 있으면 코퍼스에 늘 넣는다(저장소 관례 · 설정 globs 와 별개).
@@ -579,6 +579,36 @@ def excludes_unknown(vault):
         sys.path.remove(here)
 
 
+def of_vault(vault, files):
+    """다른 볼트의 설정 파일을 뺀 나머지 · 가릴 부품이 없으면 볼트 이름이 필요 없던 때처럼 그대로."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, here)
+    try:
+        import km_where
+        return km_where.of(vault, files)
+    except ImportError:
+        return [f for f in files if f]
+    finally:
+        sys.path.remove(here)
+
+
+def for_this_vault(full_cfg, vault, files=()):
+    """이 볼트의 설정(끔 · 주소를 읽는 곳 = km_search_server.choices)을 얹은 설정 · 읽지 못하면 None(묻지 않는다)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    sys.path.insert(0, here)
+    try:
+        import km_search_server
+        got = km_search_server.choices(vault, [f for f in files if f])
+    except Exception:
+        return None
+    finally:
+        sys.path.remove(here)
+    if got['ask'] == 'unknown':
+        return None
+    return dict(full_cfg, storage={'obsidian': {'vaultPath': vault}}, search={'graphrag': got['ask'] == 'on'},
+                linking={'semantic_adapter': {'endpoint': got['address']}})
+
+
 def decide(full_cfg, query, timeout=None, switch=SWITCH, warn=None):
     """--auto gate, decided here (not by the model) → (run?, vault_mode, graphrag_state, rejected_notes).
     Skip only when vault_mode == 'other' is confirmed: vault-relative results exist, none is in this vault, and no
@@ -634,8 +664,8 @@ def decide(full_cfg, query, timeout=None, switch=SWITCH, warn=None):
         return True, 'unknown', 'ok', 0
     kinds = [classify_note(vault, n) for n in notes]
     rejected = sum(1 for k in kinds if k.startswith('rejected:'))
-    if 'in' in kinds:
-        return True, 'same', 'ok', rejected
+    if 'in' in kinds:  # 돌린다. 다만 이름이 겹친 것일 수 있어 «같은 볼트»라고 하지 않는다(2.0.6 · 같은 볼트인지는 km_search_server.py 가 정한다)
+        return True, 'unknown(names-match)', 'ok', rejected
     if rejected:
         return True, 'unknown', 'ok', rejected
     return False, 'other', 'ok', 0
@@ -644,6 +674,7 @@ def decide(full_cfg, query, timeout=None, switch=SWITCH, warn=None):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--config', action='append', default=[], help='km-config.json 후보(여러 번 · 실재하는 첫 파일)')
+    ap.add_argument('--vault', default='', help='찾는 볼트 — 다른 볼트의 설정 파일은 보지 않는다')
     ap.add_argument('--query', required=True)
     ap.add_argument('--keywords', default='')
     ap.add_argument('--auto', action='store_true', help='돌릴지 판정(볼트 같음/다름 · 서버 상태)을 대본이 함')
@@ -651,11 +682,14 @@ def main():
     a = ap.parse_args()
     warn = config_warner()
     full = {}
-    for c in a.config:
-        if c and os.path.isfile(c):
+    for c in of_vault(a.vault, a.config):
+        here = os.path.dirname(os.path.abspath(__file__))
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        from km_where import both, present, raw   # 같은 칸을 두 번 적은 파일 · 다른 창이 바꾸는 중인 파일도 다른 대본과 같게 읽는다
+        if present(c, True):
             try:
-                with open(c, encoding='utf-8-sig') as fh:
-                    full = json.load(fh)
+                full = json.loads((raw(c) or b'{}').decode('utf-8-sig'), object_pairs_hook=both)
             except (OSError, ValueError, RecursionError):
                 full = {}
             break
@@ -679,12 +713,16 @@ def main():
         return 0
     gate = ''
     if a.auto:
-        run, vm, gs, rej = decide(full, a.query, warn=warn)
+        vault = cfg_str(cfg_node(full, ('storage', 'obsidian'), warn), 'vaultPath', 'storage.obsidian.vaultPath', warn)
+        vault = a.vault or vault
+        cfg_node(full, ('linking', 'semantic_adapter'), warn)   # 꼴이 다르면 한 줄로 알린다
+        asked = for_this_vault(full, vault, a.config)
+        run, vm, gs, rej = decide(asked, a.query, warn=warn) if asked is not None else (True, 'unknown', 'disabled(exclude)', 0)
         gate = ' vault_mode=%s graphrag=%s%s' % (vm, gs, (' notes_rejected=%d' % rej) if rej else '')
         if not run:
             print('RULES: %s skip(vault_mode=other — 서버 색인이 다른 vault · 로컬 규칙 읽기 0)%s' % (VERSION, gate))
             return 0
-    vault = cfg_str(cfg_node(full, ('storage', 'obsidian'), warn), 'vaultPath', 'storage.obsidian.vaultPath', warn)
+    vault = a.vault or cfg_str(cfg_node(full, ('storage', 'obsidian'), warn), 'vaultPath', 'storage.obsidian.vaultPath', warn)
     r = route(a.query, a.keywords, root, index, globs, top, vault=vault)
     if a.json:
         print(json.dumps(r, ensure_ascii=False))

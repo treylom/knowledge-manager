@@ -12,6 +12,7 @@ OpenCodex 설치 끝 별 질문과 같은 방식이다. 별은 사용자 자신�
 - Mode R 대량 재편 끝(`km-archive-reorganization.md` R5-4 · 보고서 뒤)
 - `/km:reform apply` 끝(⑤ 리포트 뒤)
 - GraphRAG `build` 가 끝 코드 0 으로 끝난 뒤(`km-graphrag-ops.md`)
+- `/km:km-update` 끝(`commands/km-update.md` · 자동 업데이트를 묻게 되면 한 창에 함께)
 
 어느 자리든 이미 한 번 답했으면(`answered`) 다시 묻지 않는다 — 셋업에서 답했으면 대량 처리 끝에서도 안 묻는다.
 

@@ -171,7 +171,7 @@ mkdir -p "${STAGE_ROOT}/scripts"
 if [ -d "${CLAUDE_DIR}/scripts" ]; then
   cp -R "${CLAUDE_DIR}/scripts/." "${STAGE_ROOT}/scripts/"
 fi
-INSTALL_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_wikilink_resolver.py km_tag_map.py km_tiro.py km_bulk_plan.py km_delegation_gate.py km_delegation.yaml km_index.py km_deep.py km_s2.py km_fusion.py km_pack.py km_llm_transport.py km_tofugraph_wizard.py km_vault_find.py km_get_images.py km_link_gate.py km_ofm_lint.py km_memory_bank.py km_config.py km_browser_detect.py km_reform_notes.py)
+INSTALL_SCRIPTS=(send_kakao.py km_cli_stage.py km_fts5_ws.py km_cli_query.py km_search_guard.py km_wikilink_resolver.py km_tag_map.py km_tiro.py km_bulk_plan.py km_delegation_gate.py km_delegation.yaml km_index.py km_deep.py km_s2.py km_fusion.py km_pack.py km_llm_transport.py km_tofugraph_wizard.py km_vault_find.py km_get_images.py km_link_gate.py km_ofm_lint.py km_memory_bank.py km_config.py km_where.py km_swap.py km_search_server.py km_index_record.py km_first_fetch.py km_note_name.py km_note_find.py km_browser_detect.py km_reform_notes.py km_reform_run.py)
 SCRIPTS_EXPECTED=${#INSTALL_SCRIPTS[@]}
 SCRIPTS_PRESENT=0
 for SCR_NAME in "${INSTALL_SCRIPTS[@]}"; do

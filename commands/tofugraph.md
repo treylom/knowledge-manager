@@ -14,11 +14,12 @@ knowledge-manager로 그린 그래프(frontmatter + 위키링크) 위에 GraphRA
 ```
 /km:tofugraph              → 첫 실행이면 5단계 마법사 · 이미 구축했으면 doctor (진단 + 처방)
 /km:tofugraph doctor       → 진단 + 처방만
-/km:tofugraph build        → 인덱스 구축 (엔진 미설치면 설치 안내)
-/km:tofugraph serve        → 검색 서버 (다시) 켜기 · 첫 줄 `serve: port=<포트> api=<주소>` 의 주소로 확인한다(8400 이라고 가정하지 않음 · 8400 이 아니면 `/km:search` 쪽은 km-config.json `linking.semantic_adapter.endpoint` 를 그 주소로)
+/km:tofugraph build        → 인덱스 구축 (엔진 미설치면 설치 안내) · 끝나면 어느 볼트의 색인인지 색인 안에 적는다. 다른 볼트의 색인이거나 섞였을 수 있으면 앞 색인을 `.before` 로 옮기고 이 볼트의 것을 짓는다(전에 옮겨 둔 이 볼트의 색인이 있으면 거기에 이어서) — `build:` 로 시작하는 줄이 나오면 그대로 전한다(앞 색인을 대신 지우지 않는다). 노트가 3,000장을 넘으면 백그라운드로 돌리고 첫 출력을 바로 본다: «검색 엔진은 1.6.0 입니다 … 먼저 엔진을 올리면»이 나오면 엔진을 먼저 올릴지 사용자에게 묻는다
+/km:tofugraph record       → 짓지 않고 그 기록만 적기(2.0.4까지 만든 색인 · 몇 초) — 색인의 노트가 모두 이 볼트에 있고 글이 같은 노트가 반을 넘을 때만 적고, 아니면 까닭과 함께 build 를 하라고 나온다
+/km:tofugraph serve        → 검색 서버 (다시) 켜기 · 기록이 없는 색인이면 켜기 전에 record 를 한 번 한다 · 마지막 `serve: port=<포트> api=<주소>` 줄의 주소로 확인한다(8400 이라고 가정하지 않음 · 그 번호를 다른 프로그램이 쓰고 있으면 다음 빈 번호로 켜고, `/km:search` 가 볼 주소를 km-config.json 에 스스로 적는다 — 되묻지 않는다. 다른 프로그램을 끄지 않는다. 사용자가 정해 둔 주소는 그대로 두고 한 줄로 알린다)
 /km:tofugraph search <질문> → 검색 1회 (동작 확인)
 /km:tofugraph status       → 상태 + 최근 24h 성능 요약
-/km:tofugraph heal         → 1회성 수리 (이중 확인 후에만 재시작)
+/km:tofugraph heal         → 1회성 수리 (이중 확인 후에만 재시작 · 그 서비스가 다른 번호에서 돌고 있으면 다시 켜지 않고 까닭을 말한다)
 /km:tofugraph auto         → 자동 관리 켜기 (1시간마다 감시·자가치유 데몬, 해제: uninstall-daemon · `.team-os` 배치에서만 됨 — 설치 대본으로 깐 경우에는 아직 쓸 수 없으니 권하지 않는다. 서버가 꺼졌으면 serve)
 /km:tofugraph guard-set    → 의미 라벨 가드 기준선 재설정 (노트 삭제 등 의도적 감소 후에만)
 ```
@@ -46,7 +47,7 @@ knowledge-manager로 그린 그래프(frontmatter + 위키링크) 위에 GraphRA
 # 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴은 안 바뀜)
 KM_WIZ="${CLAUDE_PLUGIN_ROOT}/scripts/km_tofugraph_wizard.py"
 [ -f "$KM_WIZ" ] || KM_WIZ=".claude/scripts/km_tofugraph_wizard.py"   # install-to-project.sh 로 설치한 프로젝트
-[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -name km_tofugraph_wizard.py 2>/dev/null | sort | tail -1)"
+[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache" -path '*/km/*/scripts/km_tofugraph_wizard.py' 2>/dev/null | sed -E 's#^.*/km/([^/]+)/scripts/#\1 &#' | sort -V | tail -1 | sed 's/^[^ ]* //')"
 python3 -I -B "$KM_WIZ" diagnose --vault "<볼트 경로>" --config ./km-config.json
 ```
 
@@ -69,7 +70,7 @@ python3 -I -B "$KM_WIZ" diagnose --vault "<볼트 경로>" --config ./km-config.
 # 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴은 안 바뀜)
 KM_WIZ="${CLAUDE_PLUGIN_ROOT}/scripts/km_tofugraph_wizard.py"
 [ -f "$KM_WIZ" ] || KM_WIZ=".claude/scripts/km_tofugraph_wizard.py"   # install-to-project.sh 로 설치한 프로젝트
-[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -name km_tofugraph_wizard.py 2>/dev/null | sort | tail -1)"
+[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache" -path '*/km/*/scripts/km_tofugraph_wizard.py' 2>/dev/null | sed -E 's#^.*/km/([^/]+)/scripts/#\1 &#' | sort -V | tail -1 | sed 's/^[^ ]* //')"
 python3 -I -B "$KM_WIZ" backend --config ./km-config.json --set <subscription-cli|api-sdk>
 ```
 
@@ -85,7 +86,7 @@ python3 -I -B "$KM_WIZ" backend --config ./km-config.json --set <subscription-cl
 # 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴은 안 바뀜)
 KM_WIZ="${CLAUDE_PLUGIN_ROOT}/scripts/km_tofugraph_wizard.py"
 [ -f "$KM_WIZ" ] || KM_WIZ=".claude/scripts/km_tofugraph_wizard.py"   # install-to-project.sh 로 설치한 프로젝트
-[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -name km_tofugraph_wizard.py 2>/dev/null | sort | tail -1)"
+[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache" -path '*/km/*/scripts/km_tofugraph_wizard.py' 2>/dev/null | sed -E 's#^.*/km/([^/]+)/scripts/#\1 &#' | sort -V | tail -1 | sed 's/^[^ ]* //')"
 python3 -I -B "$KM_WIZ" notice --mode <고른 길>
 ```
 
@@ -95,7 +96,7 @@ python3 -I -B "$KM_WIZ" notice --mode <고른 길>
 # 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴은 안 바뀜)
 KM_WIZ="${CLAUDE_PLUGIN_ROOT}/scripts/km_tofugraph_wizard.py"
 [ -f "$KM_WIZ" ] || KM_WIZ=".claude/scripts/km_tofugraph_wizard.py"   # install-to-project.sh 로 설치한 프로젝트
-[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -name km_tofugraph_wizard.py 2>/dev/null | sort | tail -1)"
+[ -f "$KM_WIZ" ] || KM_WIZ="$(find "$HOME/.claude/plugins/cache" -path '*/km/*/scripts/km_tofugraph_wizard.py' 2>/dev/null | sed -E 's#^.*/km/([^/]+)/scripts/#\1 &#' | sort -V | tail -1 | sed 's/^[^ ]* //')"
 # «예»라고 답했을 때만 — 방금 보여 준 고지문의 지문을 그대로 넘긴다
 python3 -I -B "$KM_WIZ" consent --config ./km-config.json --agree <고지문 지문>
 # «아니오»라고 답했을 때
@@ -113,7 +114,7 @@ python3 -I -B "$KM_WIZ" consent --config ./km-config.json --decline
 # 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴은 안 바뀜)
 KM_TG="${CLAUDE_PLUGIN_ROOT}/scripts/graphrag-ops/tofugraph.sh"
 [ -f "$KM_TG" ] || KM_TG="./scripts/graphrag-ops/tofugraph.sh"
-[ -f "$KM_TG" ] || KM_TG="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -path '*graphrag-ops/tofugraph.sh' 2>/dev/null | sort | tail -1)"
+[ -f "$KM_TG" ] || KM_TG="$(find "$HOME/.claude/plugins/cache" -path '*/km/*/scripts/graphrag-ops/tofugraph.sh' 2>/dev/null | sed -E 's#^.*/km/([^/]+)/scripts/#\1 &#' | sort -V | tail -1 | sed 's/^[^ ]* //')"
 bash "$KM_TG" build
 bash "$KM_TG" status
 ```
@@ -131,9 +132,9 @@ bash "$KM_TG" status
    # 경로 = 아래 첫 줄 그대로(Claude Code 가 ${CLAUDE_PLUGIN_ROOT} 를 이 플러그인 절대 경로로 바꿔 넣는다 · `:-` 꼴은 안 바뀜)
    KM_TG="${CLAUDE_PLUGIN_ROOT}/scripts/graphrag-ops/tofugraph.sh"
    [ -f "$KM_TG" ] || KM_TG="./scripts/graphrag-ops/tofugraph.sh"
-   [ -f "$KM_TG" ] || KM_TG="$(find "$HOME/.claude/plugins/cache/knowledge-manager" -path '*graphrag-ops/tofugraph.sh' 2>/dev/null | sort | tail -1)"
+   [ -f "$KM_TG" ] || KM_TG="$(find "$HOME/.claude/plugins/cache" -path '*/km/*/scripts/graphrag-ops/tofugraph.sh' 2>/dev/null | sed -E 's#^.*/km/([^/]+)/scripts/#\1 &#' | sort -V | tail -1 | sed 's/^[^ ]* //')"
    bash "$KM_TG" <verb> [args]
    ```
-3. 출력을 **사용자 눈높이로 요약**한다 — doctor의 [FAIL]/[WARN] 항목은 처방(fix: 줄)을 그대로 전달하고, 전부 [OK]면 "검색 시스템 정상" 한 줄이면 충분.
+3. 출력을 **사용자 눈높이로 요약**한다 — doctor의 [FAIL]/[WARN] 항목은 처방(fix: 줄)을 그대로 전달하고, 전부 [OK]면 "검색 시스템 정상" 한 줄이면 충분. 리눅스 · WSL 의 `auto` 와 `uninstall-daemon` 이 보여 주는 crontab 줄(«넣을 줄» · «지울 줄» · «비슷한 줄»)은 글자 그대로 전하고, 사용자가 `crontab -e` 로 직접 고치게 한다(대신 고치지 않는다).
 4. `build`가 엔진 미설치를 보고하면 설치 명령을 사용자에게 보여주고 **실행 여부를 물어본다** (외부 레포 clone은 사용자 결정).
 5. ⚠️ 경계: 디스크 부족·OS 업데이트류 [WARN]은 이 도구가 고치지 않는다 — 사용자에게 보고만 한다(자동 삭제·정리 금지).

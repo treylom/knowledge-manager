@@ -6,7 +6,7 @@
 
   ⓐ 색인 뒤 고친 노트 = [fresh:local] · 색인 앞 노트 = 안 잡힘 · since=index · 색인 시각 = db_meta.built_at(짓기 시작 시각)
   ⓑ 색인 없음 = 최근 24시간 창(since=24h · 이틀 전 노트는 recent 에 안 셈)
-  ⓒ VAULT_MODE=other = FRESH_STATE=skip(other) · [fresh:local] 0
+  ⓒ VAULT_MODE=other(서버가 다른 볼트의 것이거나 모름) 여도 이 볼트의 최근 노트는 그대로 나온다
   ⓓ 이미 보인 경로(Tier 1 경로)는 빼고 · 볼트 밖을 가리키는 심볼릭 링크 노트는 안 따라감
   ⓔ 상한(읽기 건수)을 넘으면 partial(max-read) 표지
   ⓕ 옛 색인(built_at 없음) = 파일 수정 시각으로(since=index-mtime) · /km:index status 의 «마지막으로 만든 시각»도 같은 함수
@@ -127,12 +127,15 @@ class FreshLocal(unittest.TestCase):
         for ln in self.fresh(out):
             self.assertNotIn(ln.split(" (수정 ")[0][len("[fresh:local] "):], cli)
 
-    def test_c_other_vault_skips(self):
-        self.build()
-        write(os.path.join(self.vault, "30-새", "새노트.md"), "# 새\n망고스틴 주스.\n")
-        out = self.stage("--tier1-paths", "없는/경로.md", mode="other")
-        self.assertRegex(self.mark_of(out), r"^FRESH_STATE=skip\(other\) fresh_hits=0 run=")
-        self.assertEqual(self.fresh(out), [])
+    def test_c_other_server_does_not_hide_this_vaults_new_notes(self):
+        t = os.path.getmtime(self.build()) + 5
+        new = os.path.join(self.vault, "30-새", "새노트.md")
+        write(new, "# 새\n망고스틴 주스.\n")
+        os.utime(new, (t, t))
+        for path in ("없는/경로.md", "30-새/새노트.md"):   # 서버가 준 다른 볼트의 경로가 이름만 같아도 이미 보인 것으로 치지 않는다
+            out = self.stage("--tier1-paths", path, mode="other")
+            self.assertRegex(self.mark_of(out), r"^FRESH_STATE=ok fresh_hits=1 ", out)
+            self.assertTrue(self.fresh(out)[0].startswith("[fresh:local] 30-새/새노트.md (수정 "), out)
 
     def test_d_seen_paths_and_symlinks(self):
         db = self.build()

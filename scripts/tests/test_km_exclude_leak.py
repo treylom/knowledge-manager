@@ -261,8 +261,10 @@ class ExcludeLeak(unittest.TestCase):
         write(saved, answer)
         write(curl, "#!/bin/sh\ncat '%s'\ncase \" $* \" in *\" -w \"*) printf '\\n200';; esac\n" % saved)
         os.chmod(curl, 0o755)
-        write(os.path.join(self.base, "km-config.json"), json.dumps({"storage": {"obsidian": {"vaultPath": self.v}}}))
-        env = {"PATH": os.path.dirname(curl) + os.pathsep + self.env["PATH"], "VAULT_PATH": self.v, "KM_CONFIG": os.path.join(self.base, "km-config.json"), "GRAPHRAG_ENGINE_ENV": os.path.join(self.base, "none")}
+        write(os.path.join(self.base, "km-config.json"), json.dumps({"storage": {"obsidian": {"vaultPath": self.v}}, "search": {"sameVaultServer": "http://127.0.0.1:1"},
+                                                                       "linking": {"semantic_adapter": {"endpoint": "http://127.0.0.1:1"}}}))
+        here = [{"entity": e if e != "개인" else os.path.basename(p)[:-3], "source_note": p} for e, p in rows if p and os.path.isfile(os.path.join(self.v, p))]  # 이 볼트에 없는 줄과 경로 없는 줄은 어느 볼트의 것인지 몰라 늘 빠진다(글자 크기를 가리는 디스크에서는 PRIVATE 도) · 그 노트에 없는 이름은 파일 이름으로
+        env = {"PATH": os.path.dirname(curl) + os.pathsep + self.env["PATH"], "VAULT_PATH": self.v, "KM_CONFIG": os.path.join(self.base, "km-config.json"), "GRAPHRAG_ENGINE_ENV": os.path.join(self.base, "none"), "GRAPHRAG_API_URL": "http://127.0.0.1:1"}
         for name in ("commands/search.md", ".agent/skills/km-search/SKILL.md"):
             with open(os.path.join(ROOT, *name.split("/")), encoding="utf-8") as f:
                 got = re.findall(r"```bash\n(.*?)```", f.read(), re.S)
@@ -271,19 +273,21 @@ class ExcludeLeak(unittest.TestCase):
             script = 'QUERY="사과"; TOP_K=5; TARGET_STATUS=unspecified; SEARCH_ENDPOINT=http://127.0.0.1:1\n' + "".join(blk) + "\nprintf 'T1=%s\\n' \"$TIER1_JSON\"\n"
             self.build([])
             out = self.run_sh(script, env)
-            self.assertIn("T1=" + answer + "\n", out, name)  # 뺀 폴더가 없으면 받은 글 그대로
-            self.assertIn("KM_HITS=4\n", out, name)
+            left = json.loads(re.search(r"(?m)^T1=(.*)$", out).group(1))
+            self.assertEqual(left, {"results": here, "total": len(here)}, name)  # 뺀 폴더가 없으면 이 볼트의 줄은 모두
+            self.assertIn(BAIT, out, name)
+            self.assertIn("KM_HITS=%d\n" % len(here), out, name)
             self.build(EXCLUDES)
             out = self.run_sh(script, env)
             self.assertNotIn(BAIT, out, name)
             self.assertIn("KM_HITS=1\n", out, name)
             left = json.loads(re.search(r"(?m)^T1=(.*)$", out).group(1))
-            self.assertEqual(([r["entity"] for r in left["results"]], left["total"], list(left)), (["사과"], 1, ["query", "results", "total", "snapshot_id"]))
+            self.assertEqual(([r["entity"] for r in left["results"]], left["total"], list(left)), (["사과"], 1, ["results", "total"]))
         tg = 'bash "%s" search 사과' % os.path.join(ROOT, "scripts", "graphrag-ops", "tofugraph.sh")
         self.assertNotIn(BAIT, self.run_sh(tg, env))
         self.assertIn("10-노트/사과.md", json.loads(self.run_sh(tg, env))["results"][0]["source_note"])
         self.build([])
-        self.assertEqual(self.run_sh(tg, env).count(BAIT), 2)
+        self.assertEqual(self.run_sh(tg, env).count(BAIT), json.dumps(here).count(BAIT))
 
 
 if __name__ == "__main__":

@@ -49,16 +49,20 @@ class Tier1Endpoint(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.base, ignore_errors=True)
 
-    def run_blocks(self, doc, *, env_url=None, config_url=None, fail=True):
+    def run_blocks(self, doc, *, env_url=None, config_url=None, fail=True, vault=True):
         ep, t1 = blocks(doc)
         self.assertEqual((len(ep), len(t1)), (1, 1), doc)
         self.assertNotIn("gr_fetch http", t1[0], "기본 주소로 다시 보내는 줄이 남음")
         self.assertNotIn("KM_CFG_ENDPOINT_SET", t1[0])
         pre = 'QUERY="시험 질의"; TOP_K=5; TARGET_STATUS=unspecified\n'
-        if config_url:
-            pre += 'CONFIG_ENDPOINT="%s"\n' % config_url
+        if vault:   # 어느 볼트인지 모르면 묻지 않는다(2.0.6)
+            pre += 'VAULT_PATH="%s"\n' % self.base
+        if config_url:   # 주소는 대본이 설정 파일에서 읽는다 — 앞에서 모델이 읽은 값(CONFIG_ENDPOINT)은 다른 볼트의 것일 수 있어 쓰지 않는다
+            with open(os.path.join(self.base, "km-config.json"), "w") as f:
+                f.write('{"linking": {"semantic_adapter": {"endpoint": "%s"}}}' % config_url)
+            pre += 'CONFIG_ENDPOINT="http://another-vault.invalid:1"\n'
         env = {"PATH": self.bin + os.pathsep + os.environ.get("PATH", "/usr/bin:/bin"),
-               "HOME": os.path.join(self.base, "home"), "LANG": "en_US.UTF-8", "FAKE_CURL": "fail" if fail else "ok"}
+               "HOME": os.path.join(self.base, "home"), "LANG": "en_US.UTF-8", "CLAUDE_PLUGIN_ROOT": ROOT, "FAKE_CURL": "fail" if fail else "ok"}
         if env_url:
             env["GRAPHRAG_API_URL"] = env_url
         if os.path.exists(self.log):
@@ -88,6 +92,12 @@ class Tier1Endpoint(unittest.TestCase):
         for doc in DOCS:
             out, urls = self.run_blocks(doc)
             self.assertEqual([u.split("/api/")[0] for u in urls], [DEFAULT], doc)
+
+    def test_no_vault_no_request(self):
+        for doc in DOCS:
+            out, urls = self.run_blocks(doc, env_url="http://remote.invalid:9", vault=False)
+            self.assertEqual(urls, [], doc)
+            self.assertIn("검색 서버에 묻지 않음 — 어느 볼트인지 모름", out)
 
     def test_success_once(self):
         for doc in DOCS:

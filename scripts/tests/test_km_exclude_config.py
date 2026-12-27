@@ -61,6 +61,11 @@ def rb(path):
         return f.read()
 
 
+def twice(vault):
+    """search 칸을 두 번 적은 볼트 설정 — 앞 칸에 끔과 뺀 폴더가 있다."""
+    write(os.path.join(vault, "km-config.json"), '{"search": {"graphrag": false, "excludeDirs": ["비밀"]}, "search": {"memoryBank": false}}')
+
+
 def load(name, path):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
@@ -249,6 +254,14 @@ class ExcludeConfig(unittest.TestCase):
         self.assertEqual(lst["index_exclude_dirs"], [])
 
     # ── ⑧ 옛 색인에만 목록 → rebuild 때 설정으로 옮겨 적음 ──
+    def test_search_written_twice(self):
+        """search 칸을 두 번 적은 볼트 설정 — 앞 칸의 뺀 폴더도 빠지고, 폴더를 더 빼도 앞 칸의 끔이 남는다."""
+        twice(self.v)
+        r = self.index("exclude", "add", "90-정답")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        got = rj(self.cfg)["search"]
+        self.assertEqual((got["graphrag"], got["memoryBank"], sorted(got["excludeDirs"])), (False, False, ["90-정답", "비밀"]))
+
     def test_old_index_only_list_moves_to_config(self):
         args = [FTS, "build", "--vault", self.v]
         for d in EXCLUDES:

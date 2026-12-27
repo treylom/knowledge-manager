@@ -13,6 +13,12 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion, Agent, Task
 
 ---
 
+## 인자가 `search-first` 로 시작하면 (한 줄로 켜고 끄기)
+
+`/km:setup search-first on` · `off` · `status` 면 셋업을 시작하지 않는다. Phase 5.85 의 블록만 그 값으로 한 번 치고, 찍힌 줄의 뜻을 한 줄로 전한 뒤 끝낸다.
+
+---
+
 ## 실행 시작
 
 다음 메시지를 출력하고 셋업을 시작합니다:
@@ -42,6 +48,8 @@ allowed-tools: Read, Write, Bash, Glob, AskUserQuestion, Agent, Task
 > **질문 창 규칙(판마다 같게)**: 이 문서의 `AskUserQuestion` 은 질문 글 · 선택지 글자 · 선택지 순서 · «(권장)» 표시를 적힌 그대로 쓴다. 환경 점검 일꾼 값(`mcp=` · `obsidian_cli=` 등) · 볼트 상태 · 앞 답을 보고 «(권장)» 을 옮기거나 선택지를 더하거나 빼지 않는다 — 다르게 띄우는 것은 이 문서가 조건을 적어 둔 갈래(예: vault 가 있을 때만 Obsidian 연결을 물음)뿐이다.
 > **진행 글 규칙**: 진행 글과 답에 Phase · § 번호 · 훅 · 대본 · 발주 · 영수증 · 일꾼 같은 안쪽 말을 쓰지 않는다 — 사용자에게는 지금 무엇을 하는지만 평문 한 줄로 적는다(예: «노트 폴더와 이 컴퓨터 환경을 살펴보고 있어요»). 선택지 설명에도 절 번호를 넣지 않는다.
 > **`/km:setup` 으로 읽혀 들어왔으면** 이 문서의 `${CLAUDE_PLUGIN_ROOT}` 글자는 바뀌어 있지 않다 — `/km:setup` 명령 글이 알려 준 플러그인 폴더 경로로 바꿔 넣고 친다.
+
+**이미 셋업한 폴더인지 먼저 본다**: 첫 질문을 띄우기 전에 현재 폴더에 `km-config.json` 이 있는지 본다(Glob). 있으면 맨 아래 «재설정»의 물음을 첫 질문보다 먼저 띄우고, «기존 설정 유지»면 거기서 끝낸다. 없으면 이 이야기를 꺼내지 않는다.
 
 ## Phase 1: Obsidian 사용 여부 확인
 
@@ -595,7 +603,7 @@ python3 -I -B "$KM_CFG" setup --vault '<노트 폴더>' --obsidian <on|off> --no
 
 찍힌 줄대로 한다:
 
-- `CONFIG=ok` → 계속한다. `CONFIG_KEPT=` 가 있으면 완료 화면에 한 줄 적는다(Phase 6). `CONFIG_NOTE=` 는 그 글을 사용자에게 한 줄로 전한다.
+- `CONFIG=ok` → 계속한다. `CONFIG_KEPT=` 가 있으면 완료 화면에 한 줄 적는다(Phase 6). `CONFIG_NOTE=` 는 그 글을 사용자에게 한 줄로 전한다. `CONFIG_BACKUP=` 이 있으면 «이전 설정의 사본: <그 자리>» 한 줄을 전한다.
 - `CONFIG=failed` → 파일은 그대로다. 까닭을 전하고, 고친 뒤 이 블록만 다시 친다. Write 로 대신 쓰지 않는다.
 - `CONFIG=` 줄이 아예 없음(`python3` 이 없는 컴퓨터) → 설정 파일을 쓰지 못한 것이다. 그렇게 전하고, `python3` 을 깐 뒤 이 블록을 다시 치게 한다(km 의 검색과 저장도 `python3` 을 쓴다).
 
@@ -717,41 +725,43 @@ OWNER_ROWS="| (전체) | 본인 | ✅ | ✅ |
 
 ```bash
 # 값은 환경변수로 넘겨요 — 따옴표·줄바꿈이 섞여도 안전해요
-export VAULT_NAME DATE NORTH_STAR TREE PREFIX_TABLE OWNER_ROWS MOC_TABLE SH_DIR TPL
-python3 - <<'PY'
-import os, pathlib
+# 달라지는 문서는 초안을 옆에 두고 묻습니다. 초안의 이름에는 이번 실행의 번호가 들어가, 다른 창의 초안과 섞이지 않아요
+KM_SWAP="${PLUGIN_ROOT:-.claude}/scripts/km_swap.py"; RUN="$(date +%Y%m%d-%H%M%S)-$$"
+export VAULT_NAME DATE NORTH_STAR TREE PREFIX_TABLE OWNER_ROWS MOC_TABLE SH_DIR TPL KM_SWAP RUN
+python3 - <<'PY' || { echo "구조 문서를 다 쓰지 못해 멈췄어요 — 있던 문서는 그대로예요"; exit 1; }
+import os, pathlib, sys
+sys.path.insert(0, os.path.dirname(os.environ["KM_SWAP"]))
+import km_swap
 sh = pathlib.Path(os.environ["SH_DIR"]); tpl = pathlib.Path(os.environ["TPL"])
 keys = ["VAULT_NAME", "DATE", "NORTH_STAR", "TREE", "PREFIX_TABLE", "OWNER_ROWS", "MOC_TABLE"]
 for name in ("START-HERE", "VAULT-STRUCTURE", "MOC-Map"):
     text = (tpl / (name + ".md")).read_text(encoding="utf-8")
     for k in keys: text = text.replace("{{" + k + "}}", os.environ.get(k, ""))
     dst = sh / (name + ".md")
-    if not dst.exists():
-        dst.write_text(text, encoding="utf-8"); print("새로 만듦: " + str(dst))
+    if not dst.exists() and km_swap.place(str(dst), text.encode("utf-8")):   # 그 사이에 생긴 파일은 덮지 않는다
+        print("새로 만듦: " + str(dst))
     elif dst.read_text(encoding="utf-8") == text:
         print("그대로 둠(내용 같음): " + str(dst))
     else:
-        pathlib.Path(str(dst) + ".new").write_text(text, encoding="utf-8"); print("달라짐 → " + str(dst) + ".new 로 저장")
+        new = "%s.%s.new" % (dst, os.environ["RUN"]); km_swap.place(new, text.encode("utf-8")); print("달라짐 → 초안: " + new)
 PY
-# 이미 있고 내용이 다른 파일 — 무엇이 달라지는지 보여 주고, 물어본 뒤에만 바꿔요
-ASK=0
-# 파일 고르기 = find(zsh 는 맞는 파일이 없으면 for 의 글로브에서 «no matches found» 로 멈춤 · bash·zsh 둘 다 같은 꼴)
-while IFS= read -r NEWF; do
-  [ -f "$NEWF" ] || continue
-  OLDF="${NEWF%.new}"; echo "── $(basename "$OLDF") 달라진 곳(앞 20줄)"; diff "$OLDF" "$NEWF" | head -20
-  if [ "${KM_STRUCT_OVERWRITE:-0}" = "1" ]; then
-    BAK="${OLDF}.bak-$(date +%Y%m%d-%H%M%S)"; cp "$OLDF" "$BAK" && mv "$NEWF" "$OLDF" && echo "  갱신했어요(원래 파일은 .bak- 로 남겨 둠)" && echo "사본: $BAK"
-  else ASK=1; fi
-done < <(find "$SH_DIR" -maxdepth 1 -type f -name '*.md.new' | sort)
-[ "$ASK" = "0" ] || echo "❓ 위 파일을 새 내용으로 갱신할까요? (예/아니오)"
+# 이미 있고 내용이 다른 파일 — 무엇이 달라지는지 보여 주고, 물어본 뒤에만 바꿔요. 지문 = 지금 보여 준 문서와 초안의 글
+SHOWN="$(python3 -I -B "$KM_SWAP" drafts --vault "$VAULT_PATH" --dir "$SH_DIR" --run "$RUN" --show)"
+MARK="$(printf '%s\n' "$SHOWN" | sed -n 's/^지문: //p')"
+[ -z "$MARK" ] || printf '%s\n' "$SHOWN"
+if [ -n "$MARK" ] && [ "${KM_STRUCT_OVERWRITE:-0}" = "1" ]; then
+  python3 -I -B "$KM_SWAP" drafts --vault "$VAULT_PATH" --dir "$SH_DIR" --run "$RUN" --yes "$MARK" && echo "  갱신했어요(원래 파일은 «사본» 자리에 남겨 둠)" || echo "  «그대로 둠»이나 «달라진 곳»이라고 나온 문서는 갱신하지 못했어요"
+elif [ -n "$MARK" ]; then echo "초안 번호: $RUN"; echo "❓ 위 파일을 새 내용으로 갱신할까요? (예/아니오)"; fi
 # 채우지 못한 자리가 남았는지 확인 — 하나라도 남으면 멈춰요
 while IFS= read -r F; do N="$(grep -c '{{' "$F")"; [ "$N" = "0" ] || { echo "❌ 치환 누락 ${N}건: $F"; exit 1; }; done < <(find "$SH_DIR" -maxdepth 1 -type f -name '*.md' | sort)
 printf '✅ 구조 문서 3종을 만들었어요\n   - %s/START-HERE.md\n   - %s/VAULT-STRUCTURE.md\n   - %s/MOC-Map.md\n' "$SH_DIR" "$SH_DIR" "$SH_DIR"
 echo "   폴더를 나누거나 허브를 더 만드는 게 고민되면 /km:interview 로 상담할 수 있어요"
 ```
 
-- 사용자가 **「예」** 라고 답하면: `find "$SH_DIR" -maxdepth 1 -type f -name '*.md.new' | while IFS= read -r N; do O="${N%.new}"; B="${O}.bak-$(date +%Y%m%d-%H%M%S)"; cp "$O" "$B" && mv "$N" "$O" && echo "사본: $B" || echo "그대로 둠: $O"; done` (사본을 못 만든 문서는 바꾸지 않아요)
-- 사용자가 **「아니오」** 라고 답하면: `find "$SH_DIR" -maxdepth 1 -type f -name '*.md.new' -delete` (원래 파일은 손대지 않아요)
+- 사용자가 **「예」** 라고 답하면: `python3 -I -B "<PLUGIN_ROOT>/scripts/km_swap.py" drafts --vault "<VAULT_PATH>" --dir "<VAULT_PATH>/000-START-HERE" --run "<초안 번호>" --yes "<지문>"`
+- 사용자가 **「아니오」** 라고 답하면: 같은 줄의 끝을 `--yes` 부터 `--no` 로 바꿔 쳐요(원래 파일은 손대지 않아요)
+- 「예」를 친 뒤에 `지문:` 줄이 다시 나오면, 묻는 사이에 문서나 초안이 달라졌거나 일부를 못 바꾼 거예요. 같이 나온 «달라진 곳»을 보여 주고 다시 여쭌 뒤, 새로 찍힌 지문으로 쳐요. 여쭙지 않고 새 지문을 넣지 않아요.
+- `<초안 번호>` 와 `<지문>` 은 방금 찍힌 값을 글자 그대로 넣어요. 그 번호의 초안만 다루고, 다른 창이나 전에 남은 `.new` 파일은 건드리지 않아요. «사본» 자리는 완료 화면에 적어요 — 원래 파일은 지우지 않고 볼트의 숨은 폴더 `.km-kept` 에 남아요. «그대로 둠»이 나오면 그 문서는 바꾸지 못한 거예요.
 - 사람 없이 자동으로 돌릴 때(점검 스크립트 등)는 `KM_STRUCT_OVERWRITE=1` 을 앞에 붙여요. 묻지 않고 「예」와 같게 처리해요.
 
 ---
@@ -773,6 +783,19 @@ if [ -f "$KM_INDEX" ]; then python3 -I -B "$KM_INDEX" rebuild --vault "${VAULT_P
 
 - `색인 만들기 완료` 와 `노트 N개` 가 찍히면 완료 화면 «설치된 도구»에 `✅ 로컬 본문 색인 — 노트 N개(찍힌 수 그대로)` 한 줄.
 - `색인 만들기 실패: …` 면 그 이유 줄을 완료 화면에 그대로 옮기고 셋업은 계속한다(검색은 색인 없이 디스크 글자 검색으로 된다).
+
+---
+
+## Phase 5.85: 내 노트 먼저 찾기 묻기 (켜기 권장 · 처음에는 꺼짐)
+
+켜 두면 답하기 전에 볼트를 먼저 찾아보라는 짧은 안내가 Claude 에게 간다. 먼저 아래 블록을 `status` 로 친다. `SEARCH_FIRST=off` 일 때만 `AskUserQuestion` 으로 한 번 묻는다 — 질문 «답하기 전에 내 노트를 먼저 찾아보게 할까요? (켜기를 권장합니다)» · 고르기 **켜기 (권장)** / **나중에**. **켜기**면 같은 블록을 `on` 으로 친다. 사용자 대신 고르지 않는다. `CONFIG=failed` 면 까닭을 한 줄로 전하고 셋업은 계속한다.
+
+```bash
+KM_CFG="${CLAUDE_PLUGIN_ROOT}/scripts/km_config.py"
+[ -f "$KM_CFG" ] || KM_CFG=".claude/scripts/km_config.py"
+[ -f "$KM_CFG" ] || KM_CFG="$(find "$HOME/.claude/plugins/cache" -name km_config.py -path '*km*' 2>/dev/null | sort -V | tail -1)"
+python3 -I -B "$KM_CFG" search-first <on|off|status>
+```
 
 ---
 
@@ -843,6 +866,7 @@ if [ -f "$KM_MB" ]; then python3 -I -B "$KM_MB" --status --config ./km-config.js
      ${hasObsidianMcp ? "✅ Obsidian 연결" : "⬜ Obsidian (나중에 연결 가능)"}
      ${Phase 5.8 결과 한 줄 — "✅ 로컬 본문 색인 — 노트 N개" | "⬜ 로컬 본문 색인 — 나중에 /km:index rebuild" | 실패 이유 줄}
      ${지난 대화 검색 한 줄 — 위 확인 결과}
+     ${Phase 5.85 결과 한 줄 — "✅ 내 노트 먼저 찾기 — 끄려면 /km:setup search-first off" | "⬜ 내 노트 먼저 찾기 — 켜려면 /km:setup search-first on" | unavailable 이면 이 줄을 뺀다}
 
 ═══════════════════════════════════════════════════════════
 
@@ -941,6 +965,6 @@ AskUserQuestion:
       description: "백업 없이, 이번에 답한 것만 바꾸고 나머지 설정은 그대로 둠"
 ```
 
-백업이든 덮어쓰기든 파일을 먼저 옮기거나 지우지 않는다 — Phase 5 의 대본이 옛 설정 위에 이번에 답한 것만 바꾼다. 백업을 골랐으면 그 블록에 `--backup` 을 더한다(대본이 `km-config.backup.<때>.json` 을 같은 폴더에 둔다). 이 폴더의 다른 파일(`.mcp.json` 등)은 건드리지 않는다.
+백업이든 덮어쓰기든 파일을 먼저 옮기거나 지우지 않는다 — Phase 5 의 대본이 옛 설정 위에 이번에 답한 것만 바꾼다. 백업을 골랐으면 그 블록에 `--backup` 을 더한다(대본이 `km-config.backup.<때>.json` 을 같은 폴더에 둔다). 노트 폴더가 바뀌면 무엇을 골랐든 대본이 사본을 남긴다. 이 폴더의 다른 파일(`.mcp.json` 등)은 건드리지 않는다.
 
 모두 처음 상태로 돌리고 싶다고 하면 `km-config.json` 을 지우고 셋업을 다시 하면 된다고 한 줄로 알린다(대신 지우지 않는다).

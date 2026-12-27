@@ -430,6 +430,65 @@ def main():
         check("moc-made-and-lines", rc1 == 0 and first == "---\ntype: MOC\n---\n- [[a-b]]\n- [[같은]]\n- [[같은 (2)]]\n".encode("utf-8"), repr(first))
         rc2, out2, _ = run("moc", "--run", run3)
         check("moc-twice-same-bytes", rc2 == 0 and open(moc3, "rb").read() == first and "이미 있어 건너뜀 3" in out2, out2)
+        os.remove(moc3)   # 없는 것을 보고 만들기 전에 다른 창이 만들어 적었다
+        gate, real = importlib.util.module_from_spec(importlib.util.spec_from_file_location("gate_moc", SCRIPT)), os.makedirs
+        gate.__spec__.loader.exec_module(gate)
+
+        def meanwhile(d, *a, **k):
+            real(d, *a, **k)
+            if d == os.path.dirname(moc3) and not os.path.exists(moc3):
+                with open(moc3, "x", encoding="utf-8") as fh:
+                    fh.write("다른 창의 줄\n")
+        os.makedirs = meanwhile
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                gate.main(["moc", "--run", run3])
+        finally:
+            os.makedirs = real
+        text = open(moc3, encoding="utf-8").read()
+        check("moc-made-by-another-window-is-kept", text.startswith("다른 창의 줄\n- [[a-b]]") and "새로 만듦 0" in said.getvalue(), text + said.getvalue())
+        for how in ("", "-by-link", "-linkless"):   # 파일의 이름이 보인 바로 그때 다른 창(Obsidian)이 한 줄을 붙였다 — 덮지 않는 이름 바꾸기 · 하드 링크 · 둘 다 없는 디스크
+            os.remove(moc3)
+            link, opened, os_open, call = os.link, open, os.open, gate.km_swap._call
+
+            def other():
+                with opened(moc3, "a", encoding="utf-8") as fh:
+                    fh.write("- [[다른 창의 노트]]\n")
+
+            def moved(a, b, *k):
+                got = None if how else call(a, b, *k)
+                if got:
+                    other()
+                return got
+
+            def linked(a, b):
+                if how == "-linkless":
+                    raise OSError(95, "no")
+                link(a, b)
+                other()
+
+            def by_name(p, *a, **k):
+                got = opened(p, *a, **k)
+                if p == moc3 and a[:1] in (("x",), ("w",)):
+                    other()
+                return got
+
+            def by_fd(p, flags, *a, **k):
+                got = os_open(p, flags, *a, **k)
+                if p == moc3 and flags & os.O_EXCL:
+                    other()
+                return got
+            os.link, os.open, gate.open, gate.km_swap._call = linked, by_fd, by_name, moved
+            try:
+                with contextlib.redirect_stdout(io.StringIO()):
+                    gate.main(["moc", "--run", run3])
+            finally:
+                os.link, os.open, gate.km_swap._call = link, os_open, call
+                del gate.open
+            rows = open(moc3, encoding="utf-8").read().splitlines()
+            check("moc-line-put-while-it-was-made-is-kept" + how, sorted(rows) == sorted(first.decode("utf-8").splitlines() + ["- [[다른 창의 노트]]"]) and not [x for x in os.listdir(os.path.dirname(moc3)) if x.endswith(".tmp")], repr(rows))
+        with open(moc3, "wb") as fh:
+            fh.write(first)
         check("decoy-moc-skips-failed-task", "기존 (2)".encode("utf-8") not in first)
         rc, out, err = run("check", "--run", run3)
         check("check-moc-run-pass", rc == 0, out)

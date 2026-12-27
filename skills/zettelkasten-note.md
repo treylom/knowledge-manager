@@ -220,6 +220,8 @@ published: {발행일}
 
 ## 파일명 규칙
 
+저장할 폴더의 노트들이 이미 쓰는 이름 모양이 있거나 `km-config.json` 의 `storage.obsidian.noteName` 에 적은 모양이 있으면 그 모양이 먼저다(`commands/knowledge-manager.md` 5-0-1 의 대본이 알려 준다). 아래는 둘 다 없을 때 쓴다.
+
 ### 기본 형식
 
 ```

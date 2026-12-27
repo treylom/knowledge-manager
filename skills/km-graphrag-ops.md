@@ -12,27 +12,41 @@ description: Use when needing GraphRAG 구축·운영·수리 실행. build/sear
 ## 진입점
 
 ```bash
-scripts/graphrag-ops/tofugraph.sh {doctor|status|heal|monitor|install-daemon|uninstall-daemon|guard-set|build|search <q>}
+scripts/graphrag-ops/tofugraph.sh {doctor|status|heal|monitor|install-daemon|uninstall-daemon|guard-set|build|record|serve|search <q>}
 ```
 
 환경변수(전부 선택 — 미지정 시 자동 감지/기본값): `GRAPHRAG_ROOT`(엔진 홈, 기본 = cwd에서 위로 걸으며 `.team-os/graphrag` 탐지) · `GRAPHRAG_API_URL`(기본 `http://127.0.0.1:8400`) · `GRAPHRAG_SERVICE_LABEL`(서비스명, 기본 = launchd/systemd에서 'graphrag' 자동 탐지).
 
-## 동사 (핵심 4 + 운영 5)
+## 동사 (핵심 6 + 운영 5)
 
 | 동사 | 하는 일 | 언제 |
 |---|---|---|
 | `build` | vault → 온톨로지·임베딩·인덱스 구축 (엔진 위임) | 최초 1회 + 대량 노트 추가 후 |
+| `record` | 짓지 않고 «이 볼트의 색인»이라는 기록만 적기(아래 «색인 기록» 절) | 2.0.4 까지 만든 색인 · KM 밖에서 지은 색인 |
+| `serve` | 검색 서버 (다시) 켜기 — 기록이 없으면 켜기 전에 `record` 를 한 번 | build 뒤 · 서버가 꺼졌을 때 |
 | `search <q>` | 하이브리드 검색 1회 (동작 확인용) | 구축 직후 "됐나?" 확인 |
 | `status` | 서버 상태 + 최근 24h 성능 요약(중앙값·p90·10s 초과율) | 궁금할 때 아무 때나 |
 | `doctor` | **수동 모드 핵심** — 8단 진단 트리 실측 + 항목별 처방 출력 | 뭔가 이상할 때 첫 명령 |
-| `heal` | 1회성 수리 — 60s 재확인 후에만 재시작(오탐 방지) + /ready 검증 | doctor가 FAIL을 짚었을 때 |
+| `heal` | 1회성 수리 — 60s 재확인 후에만 재시작(오탐 방지) + /ready 검증 · 그 서비스가 다른 번호에서만 듣고 있으면 다른 서버이므로 다시 켜지 않고 끝 값 1 | doctor가 FAIL을 짚었을 때 |
 | `monitor` | **자동 모드 핵심** — 데몬 1틱(아래 자가치유 로직) | install-daemon이 1시간마다 호출 |
 | `guard-set` | 의미 라벨 가드 기준선 재설정 (아래 가드 절) | 의도적으로 라벨이 줄었을 때만 |
-| `install-daemon` / `uninstall-daemon` | 자동 모드 등록/해제 (launchd·cron) | 자동 관리를 켜고 끌 때(`.team-os` 배치에서만) |
+| `install-daemon` / `uninstall-daemon` | 자동 모드 등록/해제 (맥은 launchd 에 등록 · 리눅스와 WSL 은 crontab 에 넣거나 지울 줄을 보여 줌) | 자동 관리를 켜고 끌 때(`.team-os` 배치에서만) |
 
 ## build 끝 — GitHub 별 묻기 (한 번만)
 
 사람이 직접 부른 `build` 가 끝 코드 0 으로 끝난 **뒤** `skills/km-star-prompt.md` 순서대로 GitHub 별을 예/아니오로 한 번 묻는다 — 전에 답했거나(셋업 포함) 이미 눌렀으면 묻지 않고, **예**일 때만 사용자 gh 로그인으로 누른다. 결과 보고 글 속에 섞지 않는다. 데몬·자동 모드의 build 에서는 묻지 않는다.
+
+## 색인 기록 — 어느 볼트의 색인인가
+
+검색 서버가 주는 결과를 이 볼트의 것으로 볼지는 색인 안에 적힌 기록 하나로만 정한다. 노트 이름이 얼마나 겹치는지로 짐작하지 않는다.
+
+- **자리와 꼴**: 색인 DB 안의 표 `km_index_record`, 줄 하나 — `format`(꼴의 판 번호, 지금 1) · `vault_id`(처음 적을 때 만드는 임의의 값. 지금은 판정에 쓰지 않는다) · `vault`(볼트의 전체 경로) · `started` · `finished`(그때 색인에 가장 늦게 들어온 노트의 시각, UTC) · `written_by`(`build` 또는 `record`).
+- **이 볼트의 색인** = 줄이 하나이고, `format` 을 알아보고, `finished` 가 있고, `vault` 가 이 볼트와 같은 폴더이고, `finished` 뒤에 색인에 들어온 노트마다 이 볼트에 그 파일이 있으며 `started` 뒤에 만졌다. 하나라도 아니면 결과를 숨긴다.
+- **어느 색인인가**: 그 번호에서 듣고 있는 프로세스가 열어 둔 색인 파일을 본다(맥 `lsof` · 리눅스와 WSL `/proc`). 서버가 하는 말은 근거로 쓰지 않는다. 그래서 다른 컴퓨터 · 도커 · 다른 계정 · 모래상자(sandbox) 안에서는 확인할 수 없고, 사용자가 이 볼트의 `search.sameVaultServer` 에 그 주소를 적었을 때만 쓴다. 이 값은 사용자가 정한다 — 묻지 않고 대신 적지 않는다.
+- **짓는 법**: `build` 는 색인 폴더 안의 `.km-building/` 에 짓고, 다 된 뒤에만 색인을 바꾼다 — 멈추거나 실패하면 앞 색인이 바이트까지 그대로다(기록도 다 지은 새 색인에만 적는다). 이 볼트의 색인이면 그 사본에 이어 짓고(손본 관계가 남는다) 같은 파일에 넣는다. 검색 엔진 1.6.1부터는 지운 노트가 색인에서도 빠진다. 그 노트에 직접 더한 관계와 별칭은 색인 파일 안에 따로 남고 검색에는 안 나오며, 같은 이름의 노트가 다시 생기면 그 노트에 붙는다. 이름을 바꾼 노트는 새 노트로 센다. 폴더만 옮긴 노트의 관계는 남는다. 1.6.0까지는 지운 노트가 색인에 남고 화면에서만 빠진다. 아니면 새로 짓고, 앞 색인과 벡터 파일을 `.before`(이미 있으면 `.before-2` …)로 옮긴다. 옮긴 것은 KM 이 지우지 않는다 — 그 볼트를 다시 `build` 하면 거기에 이어 짓고 제자리로 되돌린다. 다른 볼트라고 적힌 색인이라도 노트가 모두 이 볼트에 있으면(복사한 볼트 · 이름을 바꾼 볼트) 그 사본에 이어 짓고, 원래 파일은 옆에 남긴다. 짓는 동안 다른 프로그램이 그 색인을 고쳤으면 덮어쓰지 않고 멈춘다.
+- **적는 때**: `build` 가 끝날 때, `serve` 가 기록 없는 색인을 켤 때, `record`. 뒤의 둘은 색인의 노트가 모두 이 볼트에 있고, 고친 적 없는 노트의 내용이 색인과 같고, 글이 같은 노트가 반을 넘을 때만 적는다.
+- **KM 밖에서 이 색인에 노트를 넣는 도구**는 그 볼트를 `build` 한 뒤 고친 노트만 넣으면 기록이 그대로 산다. 처음부터 다시 지었거나, 폴더째 옮기거나 이름을 바꾼 뒤에 넣었으면 끝에 `record` 를 한 번 부른다(안의 노트는 만진 때가 그대로라 다른 볼트의 것과 가릴 수 없다).
+- 사람 대신 이 표를 직접 고치지 않는다.
 
 ## 의미 라벨 가드 (doctor 8단)
 
@@ -48,7 +62,7 @@ scripts/graphrag-ops/tofugraph.sh {doctor|status|heal|monitor|install-daemon|uni
 
 auto 는 `.team-os` 배치에서만 됩니다. 설치 대본(`install-graphrag.sh`)으로 깐 경우에는 아직 쓸 수 없습니다(거절하고 끝 값 1). 이때는 `heal` 도 되살릴 서비스가 없으니, 서버가 꺼졌거나 막혔으면 `serve` 로 다시 켠다. 이미 켜 둔 자동 모드는 `uninstall-daemon` 으로 끈다.
 
-Mac = launchd(`com.km.tofugraph-monitor`, 1시간 틱) / Linux·WSL = crontab. 틱 로직은 실전에서 검증된 안전장치를 그대로 이식:
+Mac = launchd(`com.km.tofugraph-monitor`, 1시간 틱) / Linux·WSL = crontab. **crontab 은 KM 이 고치지 않는다** — 읽고 다시 저장하는 사이에 다른 곳에서 고친 줄을 잃을 수 있어서다. `install-daemon` 은 넣을 줄을, `uninstall-daemon` 은 지울 줄을 보여 준다(끝 값 1 = 사용자가 할 일이 남음). 그 줄을 글자 그대로 보여 주고 `crontab -e` 로 직접 넣거나 지워 달라고 한다. 대신 고치지 않는다. 다시 실행하면 맞게 되었는지 본다. 틱 로직은 실전에서 검증된 안전장치를 그대로 이식:
 
 1. **dead-server 이중 확인**: /health 무응답 1회 = 60s 대기 후 재확인 — 지속 시에만 재시작(일시 hiccup은 자연 회복).
 2. **wedge 감지**: /health 200이어도 실제 검색이 막힌 상태(false-green)를 search probe(25s)로 잡되, **연속 2틱 확인 후에만 재시작** — 단발 오탐이 정상 서버를 죽이는 kill-loop 방지(실측 사고에서 나온 규칙).

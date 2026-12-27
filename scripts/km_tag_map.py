@@ -19,6 +19,10 @@ import subprocess
 import sys
 import unicodedata
 
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import km_swap  # noqa: E402
+
 NAMESPACES = ("topic", "kind", "proj", "status")
 OWNER_DEFAULT = ("tofukyung", "얼룩소", "threads", "threads-post")
 CAT_OWNER = "소유·출처"
@@ -289,10 +293,7 @@ def build(args):
     idx = [f"# km tag index v1\tsource_vault={source_vault}\tgenerated={now}\tcolumns=tag,count,dict_aliases"]
     idx += [f"{tag}\t{n}\t{','.join(dict_aliases(tag, groups))}" for tag, n in kept]
     for path, body in ((args.out, "\n".join(lines)), (index_path, "\n".join(idx) + "\n")):
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(body)
-        os.replace(tmp, path)
+        km_swap.generated(path, body.encode("utf-8"), args.vault_path)
     summary = {"status": "ok", "out": args.out, "index": index_path, "source_vault": source_vault,
                "total_tags": len(counts), "indexed_tags": len(kept), "noise": noise, "source": source,
                "categories": {c: len(cats[c]) for c in CATEGORIES}, "rest": rest, "synonym_groups": len(groups)}

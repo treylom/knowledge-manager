@@ -66,7 +66,7 @@ FIND = {how: sorted(set(re.findall(r"^ *(python3 .*km_vault_find\.py\" %s .*?)(?
 FIND["folder"] = [only(r"^(python3 .*km_vault_find\.py\" folder .*)$", DOCS["skills/km-content-extraction.md"])]
 GRAPH_API = only(r"^ *(python3 .* drop-excluded --check .* \{ curl -s .*--data-urlencode.*)$")
 GATE, OFM, OFM_FROM = only(r"^(python3 .*km_link_gate\.py.*?); GATE_RC"), only(r"^(python3 .*km_ofm_lint\.py.*--notes .*?); OFM_RC"), only(r"^ *(python3 .*km_ofm_lint\.py.*--notes-from .*)$")
-MOVE = only(r"^(P=.*)$")
+MOVE = only(r"^(python3 -I -B \"<KM_DIR>/km_swap\.py\" move .*)$")
 IMAGES = only(r"^ *(python3 .*km_get_images\.py.*)$")
 LINT = only(r"^(python3 .*km-tools\.py\"? lint .*)$")
 TOUCH = only(r"^(while .*made\.txt\")$")
@@ -108,6 +108,9 @@ class Box(unittest.TestCase):
             write(os.path.join(bin_, name), STUB)
             os.chmod(os.path.join(bin_, name), 0o755)
         self.browser = os.path.join(bin_, "browser")
+        kept = os.path.join(self.tmp, "home", ".npm", "_npx", "0a1b", "node_modules", "kordoc")   # 변환 도구를 받아 둔 컴퓨터(처음 받는 컴퓨터는 test_km_first_fetch.py)
+        os.makedirs(kept)
+        write(os.path.join(kept, "package.json"), "{}")
         self.env = {**{k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "KM_", "GRAPHRAG"))}, "HOME": os.path.join(self.tmp, "home"), "TMPDIR": os.path.join(self.tmp, "t"),
                     "LANG": "en_US.UTF-8", "PYTHONDONTWRITEBYTECODE": "1", "PATH": bin_ + os.pathsep + os.environ["PATH"], "SEEN": os.path.join(self.tmp, "seen")}
 
@@ -199,6 +202,22 @@ class Text(unittest.TestCase):
         lines = "/plugin marketplace add anthropics/skills\n/plugin install document-skills@anthropic-agent-skills\n"
         self.assertEqual([os.path.relpath(p, ROOT).replace(os.sep, "/") for p in docs if lines in read(p)], ["skills/km-export-formats.md"])
 
+    def test_j_no_reason_that_the_source_does_not_give(self):
+        """원문이 따로 적은 두 사실을 까닭으로 잇지 않는다 — 새 노트를 짓는 자리와 이미 있는 노트에 덧붙이는 자리 둘 다."""
+        draft = only(r"^### 4-5\. .*?(?=^### )", flags=re.M | re.S)
+        update = only(r"^### 5\.5-3\. .*?(?=^### )", flags=re.M | re.S)
+        for where, part in (("새 노트", draft), ("이미 있는 노트", update)):
+            with self.subTest(where):
+                self.assertRegex(part, "원문이 따로 적은 두 사실[^\n]*잇지 않")
+                self.assertRegex(part, "원문이 까닭을 적었으면 [^\n]*그대로 옮긴다")
+        self.assertRegex(update, "원문이 까닭을 적었으면 모순 줄에도")
+        self.assertRegex(draft, "원문에 없는 까닭과 평가는 적지 않는다[^\n]*원문에 직접 적혀 있지는 않음")
+        for guide in ("agents/knowledge-manager.md", "agents/bulk-worker.md", ".agent/skills/km-workflow/SKILL.md"):   # 같은 저장을 하는 다른 글
+            with self.subTest(guide):
+                with open(os.path.join(ROOT, *guide.split("/")), encoding="utf-8") as f:
+                    text = f.read()
+                self.assertRegex(text, "따로 적은 두 사실[^\n]*잇지 않[^\n]*까닭을 적었으면 [^\n]*그대로 옮긴다")
+
 
 class Lines(Box):
     def test_c_where_the_scripts_are(self):
@@ -280,7 +299,7 @@ class Lines(Box):
                     whole = os.path.join(self.src, *rel.split("/"))
                     self.put("file.txt", whole + "\n")
                     self.sh(shell, PDF)
-                    self.assertEqual(self.seen(), ["npx", "-y", "kordoc@latest", self.save + "/input.pdf", "-d", self.save + "/doc"])
+                    self.assertEqual(self.seen(), ["npx", "-y", "kordoc@latest", self.save + "/input.pdf", "-d", self.save + "/doc", "--no-header-footer"])
                     self.assertEqual(read(self.save, "input.pdf"), read(whole))
                     self.sh(shell, PPT)
                     self.assertEqual(self.seen(), ["npx", "-y", "kordoc@latest", self.save + "/input.pptx", "-d", self.save + "/doc", "--charts"])
@@ -291,7 +310,7 @@ class Lines(Box):
                     write(os.path.join(self.vault, "_meta", "drafts", "draft-1.md"), "본문 " + rel)
                     self.assertEqual(self.sh(shell, MOVE), "저장함\n")
                     write(os.path.join(self.vault, "_meta", "drafts", "draft-1.md"), "다른 본문")
-                    self.assertEqual(self.sh(shell, MOVE), "이미 있음 — 다른 이름으로\n")
+                    self.assertEqual(self.sh(shell, MOVE + " || true"), "이미 있음 — 다른 이름으로\n")
                     self.assertEqual(read(self.vault, *place.split("/")), "본문 " + rel)
                     os.unlink(os.path.join(self.vault, "_meta", "drafts", "draft-1.md"))
             one_line = [rel for rel in made if "\n" not in rel]
@@ -429,12 +448,40 @@ class StillWorks(Box):
                 self.put("file.txt", name + "\n")
                 self.assertEqual(sorted(self.rows(self.sh(shell, FIND["source"][0].replace("url.txt", "file.txt")))), notes, name)
 
+    def test_h_is_there_a_graph(self):
+        """그래프를 안 만든 볼트에서 «있는지 보기»가 실패로 찍히지 않는다. 보는 법이 적혀 있지 않으면 모델이 ls 를 지어 치고, 화면에 «failed»가 남는다."""
+        line = only(r"^ *(.* && echo \"DB=있음\" .*)$")
+        self.assertNotIn("IF DB 존재", SAVE)
+        for shell in SHELLS:
+            with self.subTest(shell=shell[0]):
+                self.assertEqual(self.sh(shell, line), "DB=없음\n")
+        folder = os.path.join(self.vault, ".team-os", "graphrag", "index")
+        os.makedirs(folder)
+        write(os.path.join(folder, "vault_graph.db"), "x")
+        for shell in SHELLS:
+            self.assertEqual(self.sh(shell, line), "DB=있음\n")
+
+    def test_h_is_there_a_profile(self):
+        """프로필이 없거나 한쪽에만 있어도 실패로 찍히지 않고, 볼트 쪽이 먼저다."""
+        line = only(r"^(if .*USER-PROFILE.*)$")
+        for text in (SAVE, read(ROOT, "commands", "bulk.md")):
+            self.assertIn("명령 끝에 `; true` 를 붙인다", text)
+        places = [os.path.join(self.env["HOME"], ".claude", "USER-PROFILE.md"), self.vault + "/_meta/USER-PROFILE.md"]
+        for shell in SHELLS:
+            self.assertEqual(self.sh(shell, line), "PROFILE=없음\n")
+        for p in places:
+            os.makedirs(os.path.dirname(p), exist_ok=True)
+            write(p, "x")
+            for shell in SHELLS:
+                self.assertEqual(self.sh(shell, line), "PROFILE=%s\n" % p)
+
     def test_h_graph_images_and_checks(self):
         os.makedirs(os.path.join(self.tmp, "db"))
         path = os.path.join(self.tmp, "db", "g.db")
         con = sqlite3.connect(path)
         con.executescript("""CREATE TABLE entities(id INTEGER, name TEXT, name_ko TEXT, type TEXT, description TEXT, source_note TEXT, community_id INTEGER);
             CREATE TABLE relationships(source_id INTEGER, target_id INTEGER, type TEXT);
+            CREATE TABLE note_graph_state(note_path TEXT, last_indexed TEXT); INSERT INTO note_graph_state VALUES ('가.md', datetime('now'));
             INSERT INTO entities VALUES (1,'GraphRAG','그래프','tech','설명','가.md',7),(2,'Memory','기억','tech','설명','나.md',7),(3,'O''Reilly','다른','tech','설명','다.md',8),(4,'정답','','tech','설명','뺀 폴더/라.md',7);
             INSERT INTO relationships VALUES (1,3,'uses'),(1,4,'links');""")
         # 뺀 폴더의 개체 40개가 앞에 와도 그 뒤의 노트가 나온다
@@ -442,6 +489,12 @@ class StillWorks(Box):
         con.executemany("INSERT INTO relationships VALUES (201,?,'uses')", [(100 + i,) for i in range(40)] + [(200,)])
         con.commit()
         con.close()
+        for name, text in (("가", "GraphRAG"), ("나", "Memory"), ("다", "O'Reilly"), ("마", "많은 개체 끝"), ("바", "모임")):
+            write(os.path.join(self.vault, name + ".md"), "# %s\n" % text)
+        spec = importlib.util.spec_from_file_location("km_index_record", os.path.join(ROOT, "scripts", "km_index_record.py"))
+        rec = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rec)
+        rec.write(path, self.vault, 0, "build")   # 이 볼트의 색인이라고 적혀 있을 때만 읽는다(2.0.6)
         write(os.path.join(self.vault, "km-config.json"), json.dumps({"search": {"excludeDirs": ["뺀 폴더"]}}))
         write(os.path.join(self.save, "images.json"), json.dumps({"folder": "그래프", "images": [{"from": "doc/images/input/image_001.png", "name": "그림 하나"}]}))
         os.makedirs(os.path.join(self.save, "doc", "images", "input"))
@@ -450,11 +503,11 @@ class StillWorks(Box):
         for shell in SHELLS:
             self.put("word.txt", "그래프\nO'Reilly\n")
             out = self.sh(shell, FIND["graph"][0].replace(".team-os/graphrag/index/vault_graph.db", path))
-            self.assertEqual(re.findall(r"^- .*", out, re.M), ["- GraphRAG | tech | 설명 | 가.md", "- O'Reilly | tech | 설명 | 다.md"], out)
+            self.assertEqual(re.findall(r"^- .*", out, re.M), ["- GraphRAG | 가.md", "- O'Reilly | 다.md"], out)
             self.put("word.txt", "Graph\n")
             out = self.sh(shell, FIND["graph"][0].replace(".team-os/graphrag/index/vault_graph.db", path))
-            self.assertEqual(re.findall(r"^- .*", out, re.M), ["- GraphRAG | tech | 설명 | 가.md", "- uses | O'Reilly | 다.md", "- Memory | 나.md"], out)
-            for word, found in (("많은 개체", ["- 많은 개체 끝 | tech | 설명 | 마.md", "- 많은 개체 끝 | 마.md", "- 모임 | 바.md"]), ("모임", ["- 모임 | tech | 설명 | 바.md", "- uses | 많은 개체 끝 | 마.md", "- 많은 개체 끝 | 마.md"])):
+            self.assertEqual(re.findall(r"^- .*", out, re.M), ["- GraphRAG | 가.md", "- O'Reilly | 다.md", "- Memory | 나.md"], out)
+            for word, found in (("많은 개체", ["- 많은 개체 끝 | 마.md", "- 많은 개체 끝 | 마.md", "- 모임 | 바.md"]), ("모임", ["- 모임 | 바.md", "- 많은 개체 끝 | 마.md", "- 많은 개체 끝 | 마.md"])):
                 self.put("word.txt", word + "\n")
                 out = self.sh(shell, FIND["graph"][0].replace(".team-os/graphrag/index/vault_graph.db", path))
                 self.assertEqual(re.findall(r"^- .*", out, re.M), found, out)
@@ -468,7 +521,7 @@ class StillWorks(Box):
             for place, said in (("../밖.md", "볼트 밖이나 숨은 자리"), ("20-웹정리/../../밖.md", "볼트 밖이나 숨은 자리"), (".obsidian/가.md", "볼트 밖이나 숨은 자리"), ("20-웹정리/가.js", "이름 끝이 .md 가 아님"),
                                 ("20-웹정리/그래프-MOC.md", "이미 있음")):
                 self.put("place.txt", place + "\n")
-                self.assertIn(said, self.sh(shell, MOVE), place)
+                self.assertIn(said, self.sh(shell, MOVE + " || true"), place)
             self.assertEqual(sorted(os.listdir(self.tmp)), sorted({"내 볼트", "받은 폴더", "일", "저장 자리", "bin", "home", "t", "db"}))
             self.put("place.txt", "20-웹정리/새 노트.md\n")
             self.assertEqual(self.sh(shell, MOVE), "저장함\n")

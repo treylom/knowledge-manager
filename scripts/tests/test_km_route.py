@@ -266,7 +266,11 @@ def main():
     with open(DET, encoding="utf-8") as f:
         src = f.read()
     imports = set(re.findall(r"^\s*(?:import|from)\s+([a-zA-Z_][\w]*)", src, re.M))
-    check("detector imports only json · os · re · sys · unicodedata", imports <= {"json", "os", "re", "sys", "unicodedata"}, str(imports))
+    check("detector imports only json · os · re · sys · unicodedata · its neighbour km_where", imports <= {"json", "os", "re", "sys", "unicodedata", "km_where"}, str(imports))
+    with open(os.path.join(os.path.dirname(DET), "km_where.py"), encoding="utf-8") as f:
+        near = f.read()
+    imports = set(re.findall(r"^(?:import|from)\s+([a-zA-Z_][\w]*)", near, re.M))   # 함수 안에서 부르는 것 = 적을 때만(잠금)
+    check("km_where loads only json · os · re · sys and never walks folders", imports <= {"json", "os", "re", "sys"} and not re.search(r"os\.walk|scandir|glob", near), str(imports))
     check("detector has no network or vault access", not re.search(r"\b(?:socket|urllib|requests|subprocess|vaultPath|listdir|scandir|glob)\b|http\.client|os\.walk", src, re.I))
 
     # 10. single source — descriptions and /km:search AUTO words

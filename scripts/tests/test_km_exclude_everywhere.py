@@ -31,6 +31,8 @@ import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import km_index_record  # noqa: E402
 SHELLS = [s for s in ("bash", "zsh") if shutil.which(s)]
 SEARCH = ("commands/search.md", ".agent/skills/km-search/SKILL.md")
 REFS = ("commands/search-references/tier4-text.txt", "commands/search-references/phase-2.5-graph.txt")
@@ -70,7 +72,7 @@ class Server(http.server.BaseHTTPRequestHandler):
     rows = [{"entity": "미끼-답", "source_note": "90-정답/미끼-답.md", "description": "속글 요약 사과나무", "score": 0.9},
             {"entity": "사과나무", "source_note": OPEN, "description": "사과나무 가지치기", "score": 0.8},
             {"entity": "미끼-개인", "source_note": "projects/private/미끼방/미끼-개인.md", "description": "속글 요약", "score": 0.7}]
-    asked = []
+    asked, db = [], ""
 
     def do_GET(self):
         self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -78,6 +80,7 @@ class Server(http.server.BaseHTTPRequestHandler):
         Server.asked.append(url.path)
         body = {"/api/search": {"query": "사과나무", "results": self.rows, "total": len(self.rows)},
                 "/api/note": {"name": "미끼-답", "note_path": "90-정답/미끼-답.md", "body": "속글 본문"},
+                "/ready": {"ready": True, "db_path": Server.db},
                 "/health": {"status": "ok", "index_update": {"finished_at": time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime())}}}.get(url.path)
         data = json.dumps(body if body is not None else {"error": "none"}, ensure_ascii=False).encode()
         self.send_response(200 if body is not None else 404)
@@ -130,6 +133,18 @@ class Everywhere(unittest.TestCase):
             f.write("\n- [[../10-노트/과일-MOC|과일]] · `10-노트` — 사과나무 허브 · 링크 2↗ 1↙\n- [[../90-정답/미끼지도-MOC|속글 지도]] · `90-정답` — 사과나무 속글 · 링크 1↗ 1↙\n")
         self.assertEqual(self.py("km_tag_map.py", "build", "--vault-path", str(self.v), "--out", str(self.v / "000-START-HERE" / "TAG-Map.md"), "--flat-min", "1")[0], 0)
         self.assertEqual(self.py("km_index.py", "rebuild", "--vault", str(self.v))[0], 0)
+        # 서버의 색인 = 이 볼트를 폴더를 빼기 전에 build 한 것
+        Server.db = str(self.work / ".team-os" / "graphrag" / "index" / "vault_graph.db")
+        conn = sqlite3.connect(Server.db)
+        conn.execute("CREATE TABLE IF NOT EXISTS note_graph_state (note_path TEXT PRIMARY KEY, last_indexed TEXT DEFAULT (datetime('now')))")
+        conn.executemany("INSERT INTO note_graph_state (note_path) VALUES (?)", {(str(p.relative_to(self.v)),) for p in self.v.rglob("*.md")} | {(r["source_note"],) for r in Server.rows})
+        conn.executemany("INSERT INTO entities (id, name, type, source_note) VALUES (?, ?, '메모', ?)", [(11 + i, r["entity"], r["source_note"]) for i, r in enumerate(Server.rows)])
+        conn.commit()
+        conn.close()
+        km_index_record.write(Server.db, str(self.v), time.time(), "build")
+        held = sqlite3.connect(Server.db)   # 서버는 색인을 열어 둔 채 듣는다
+        held.execute("SELECT count(*) FROM entities").fetchall()
+        self.addCleanup(held.close)
 
     def note(self, rel, text):
         p = self.v / rel
@@ -294,8 +309,10 @@ class Everywhere(unittest.TestCase):
             seen[how] = seen.get(how, "") + self.sh(cmd)
         for how, out in seen.items():
             self.assertIn(NAME, out, "대조 실패: " + how)
-        for how in ("word", "title", "source", "graph", "server"):
+        for how in ("word", "title", "source"):
             self.assertIn(BODY, seen[how], "대조 실패(본문): " + how)
+        for how in ("graph", "server"):   # 색인의 설명 글은 폴더를 빼지 않아도 안 나온다(2.0.6)
+            self.assertNotIn(BODY, seen[how], how)
         self.leave_out()
         for shell in SHELLS:
             for how, cmd in lines:
@@ -368,7 +385,7 @@ class Everywhere(unittest.TestCase):
         ("commands/search.md", 'if [ "$BL_SRC" = grep ]'): "같은 블록의 다음 줄들이 km_keep 으로 거른 뒤에 찍는다",
         (".agent/skills/km-search/SKILL.md", 'if [ "$BL_SRC" = grep ]'): "같은 블록의 다음 줄들이 km_keep 으로 거른 뒤에 찍는다",
         ("commands/search.md", "VL_HITS="): "개수만",
-        ("commands/knowledge-manager.md", 'P="$(cat "<KM_SAVE>/place.txt")"'): "방금 정한 저장할 자리 하나",
+        ("commands/interview.md", 'grep -qF "$SECG" "$NEW"'): "방금 쓴 임시 파일 하나",
         ("commands/search-references/tier2-struct-prelude.txt", "STRUCT_HITS="): "개수만",
         ("commands/interview.md", "OBSIDIAN_JSON"): "Obsidian 의 볼트 목록 파일 — 볼트 안을 보지 않는다",
         ("commands/knowledge-manager-setup.md", 'find "$SH_DIR"'): "방금 만든 구조 문서 세 개",

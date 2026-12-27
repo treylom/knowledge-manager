@@ -298,7 +298,7 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertNotIn("STRUCT_STATE=skip(other)", r_other.stdout)
         self.assertIn("[fts]", r_other.stdout)
         self.assertIn("이 볼트 로컬 검색(", r_other.stdout)
-        self.assertIn("연결된 서버는 다른 볼트 색인이라 숨김", r_other.stdout)
+        self.assertIn("연결된 서버는 이 볼트의 색인으로 확인되지 않아 숨김", r_other.stdout)
         self.assertRegex(r_other.stdout.strip().splitlines()[-1], r"fts=ok:[1-9]")
         # 4b. pair: VAULT_MODE=other with no local vault (empty VAULT_PATH) -> zero local reads, skips FTS cleanly
         r_other_nv = self.run_py(
@@ -537,6 +537,95 @@ class PublicBodyFtsTests(unittest.TestCase):
         self.assertEqual(q.stdout.strip(), '검색 결과 0건 — "ZZNOSUCHWORDZZ"')
         qj = self.run_py(FTS_SCRIPT, ["query", "--vault", self.vault, "--q", "ZZNOSUCHWORDZZ"])
         self.assertEqual(json.loads(qj.stdout)["n_hits"], 0)  # 기본 json 그대로
+
+
+class NegatedQuestionTests(unittest.TestCase):
+    """«환불이 안 되는 경우» and «환불이 되는 경우» used to be one and the same question: only 환불 was left of both."""
+
+    NOTES = {
+        "환불 되는 때": "환불은 7일 안에 됩니다. 환불을 받으려면 영수증을 가져오세요. 환불은 카드로 냈으면 카드로 됩니다.",
+        "환불 안 되는 때": "포장을 뜯은 상품은 환불이 안 됩니다. 행사 상품도 받을 수 없습니다.",
+        "예약 되는 때": "예약은 하루 전까지 됩니다. 예약은 전화로 합니다. 예약을 바꾸는 것도 됩니다.",
+        "예약 안 되는 때": "토요일은 예약을 받지 않습니다. 오는 차례대로 앉습니다.",
+        "주차 되는 때": "주차는 두 시간까지 됩니다. 주차 뒤에 번호를 적어 주세요. 주차 자리는 여섯 칸입니다.",
+        "주차 안 되는 때": "행사 날에는 주차가 불가합니다. 버스를 타고 오세요.",
+        "쿠폰 되는 때": "쿠폰은 계산할 때 냅니다. 쿠폰은 한 번에 한 장 됩니다. 쿠폰은 가족도 씁니다.",
+        "쿠폰 안 되는 때": "행사 상품은 쿠폰을 쓸 수 없습니다. 값을 이미 내렸습니다.",
+        "캠핑장 안내": "바다 옆이다.\n\n## 가는 길\n\n버스가 하루 네 번 온다.\n\n## 불 피우기\n\n바람이 센 날은 모닥불을 피울 수 없다.",
+        "강릉 워크숍": "봄 워크숍은 강릉에서 한다. 숙소와 비용은 민재가 알아본다. 워크숍 비용은 회사가 낸다. 숙소는 바다 앞으로 한다.",
+        "회의실 비용": "회의실은 비용이 들지 않는다. 비용이 없는 대신 청소를 한다.",
+        "볼트 정리": "볼트 안 노트를 달마다 한 번 정리한다. 노트마다 날짜를 적는다.",
+        "노트 규칙": "노트 제목에는 물음표를 쓰지 않는다. 노트는 한 장에 한 가지만 적는다.",
+    }
+
+    @classmethod
+    def setUpClass(cls):
+        cls.mod = load_fts_mod()
+        cls.tmp = tempfile.TemporaryDirectory()
+        vault = os.path.join(cls.tmp.name, "vault")
+        os.makedirs(vault)
+        for name, body in cls.NOTES.items():
+            with open(os.path.join(vault, name + ".md"), "w", encoding="utf-8") as f:
+                f.write(f"# {name}\n\n{body}\n")
+        cls.db = os.path.join(cls.tmp.name, "notes.db")
+        cls.mod.build_ws_uni_db(vault, cls.db)
+        cls.cfg = cls.mod._get_cached_searcher(cls.db).cfg
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.mod.close_cached_searchers()
+        cls.tmp.cleanup()
+
+    def found(self, question):
+        return [os.path.basename(h[0])[:-3] for h in self.mod.search_ws_uni(self.db, question, top_k=10)]
+
+    def test_the_word_a_negation_is_about(self):
+        for question, words in {
+            "환불이 안 되는 경우": ["환불"], "환불 안됨": ["환불"], "환불되지 않는 상품": ["환불"], "환불되지않는 상품": ["환불"], "환불불가 조건": ["환불"], "주차할 수 없는 날": ["주차"],
+            "로그인이 필요 없는 페이지": ["필요"], "메일을 받지 못했어": ["메일"], "이미지 없는 글": ["이미지"], "카드 페이지가 안 열려": ["페이지"], "글씨가 안 보여": ["글씨"],
+            "댓글이 하나도 없는 글": ["댓글"], "안 깔린 플러그인": ["깔린", "플러그인"], "사용하지 못하는 쿠폰과 반품 불가 상품": ["사용", "반품"],
+            "예약을 못 하는 날": ["예약"], "예약 못 하나요": ["예약"], "메일을 못 받은 사람": ["메일"], "파일을 못찾음": ["파일"], "행사에 못 간 사람": ["행사"], "비밀번호를 못 바꾸는 까닭": ["비밀번호"],
+            "상자에서 못 벗어나는 까닭": ["상자"], "상관없이 되는 것": ["상관"],
+        }.items():
+            self.assertEqual(self.mod.negated_terms(question, self.cfg), words, question)
+
+    def test_what_only_looks_like_a_negation(self):
+        for question in ("환불이 되는 경우", "볼트 안 노트 정리", "폴더 안 보고서", "단지 안 아파트", "30분 안 배송", "안녕하세요 메모", "안건 정리", "불가피한 지연", "불가리아 여행", "불가사의한 일",
+                         "먼지를 없애는 법", "못지않은 결과", "연못 청소", "잘못된 주소", "안정된 서버", "제안된 일정",
+                         "못난이 인형 만들기", "못자리 준비하는 때", "못생긴 채소 요리", "못된 버릇", "못내 아쉬운 일", "못을 박는 법", "못 박는 법", "벽에 못 하나 박기", "못 볼트 차이", "못받침 고르기",
+                         "먼지를 없앴어", "참숯불가마 예약", "전문가못지않은 솜씨", "머지않아 열리는 행사", "빠짐없이 정리한 목록", "끊임없이 배우는 법", "터무니없는 값"):
+            self.assertEqual(self.mod.negated_terms(question, self.cfg), [], question)
+
+    def test_a_note_that_says_no_comes_before_one_that_says_yes(self):
+        for thing, questions in {"환불": ("환불이 안 되는 경우", "환불 안됨", "환불불가 조건", "환불할 수 없는 상품"), "예약": ("예약 못 하는 날", "예약이 안 되는 날", "예약 불가"),
+                                 "주차": ("주차가 불가능한 날", "주차할 수 없는 날", "주차 안 되는 날"), "쿠폰": ("쿠폰이 안 되는 상품",)}.items():
+            for question in questions:
+                self.assertEqual(self.found(question)[:1], [thing + " 안 되는 때"], question)
+
+    def test_the_part_of_the_note_that_says_no_is_named(self):
+        hits = self.mod.search_ws_uni(self.db, "모닥불불가 날씨", top_k=3)
+        self.assertEqual([(os.path.basename(h[0]), h[2]) for h in hits], [("캠핑장 안내.md", "캠핑장 안내 > 불 피우기")])
+
+    def test_a_question_without_a_negation_is_answered_as_before(self):
+        questions = ("환불이 되는 경우", "예약이 되는 날", "주차 되는 곳", "볼트 안 노트 정리", "강릉 워크숍 숙소", "비용")
+        now = [self.found(q) for q in questions]
+        near, self.mod.NOT_IN_NOTES = self.mod.NOT_IN_NOTES, ('"zz"',)   # nothing is near a negation any more: what the search was before
+        try:
+            self.assertEqual([self.found(q) for q in questions], now)
+            self.assertEqual(self.found("환불이 안 되는 경우")[:1], ["환불 되는 때"])   # and that is what was wrong with it
+        finally:
+            self.mod.NOT_IN_NOTES = near
+
+    def test_the_more_words_a_question_has_the_less_the_negation_counts(self):
+        """Ten times its weight puts a note that says no first in a question of one word, and not before the one that has all the words of a longer question."""
+        long = ("봄 워크숍 숙소 비용이 정해지지 않은 까닭", "강릉 워크숍 숙소 비용이 없는 때")
+        for weight in (self.mod.NOT_WEIGHT, 10 * self.mod.NOT_WEIGHT):
+            before, self.mod.NOT_WEIGHT = self.mod.NOT_WEIGHT, weight
+            try:
+                self.assertEqual([self.found(q)[:2] for q in long], [["강릉 워크숍", "회의실 비용"]] * 2, weight)
+                self.assertEqual(self.found("비용이 없는 곳")[:1], ["회의실 비용"], weight)
+            finally:
+                self.mod.NOT_WEIGHT = before
 
 
 if __name__ == "__main__":

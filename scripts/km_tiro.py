@@ -20,7 +20,9 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
+import errno
 import getpass
 import hashlib
 import json
@@ -37,6 +39,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import km_swap  # noqa: E402 — 노트를 바꾸거나 놓는 함수는 거기 하나 · setup 이 이 대본과 함께 베낀다
 
 VERSION = "1.0.0"
 DEFAULT_BASE_URL = "https://api.tiro.ooo"
@@ -73,6 +79,10 @@ class TiroError(Exception):
 
 class ConfigError(TiroError):
     exit_code = EXIT_CONFIG
+
+
+class Broken(ConfigError):
+    """있는데 못 읽는 파일 — «없음»으로 여기면 기본값이나 빈 장부로 덮는다."""
 
 
 class AuthError(TiroError):
@@ -118,12 +128,19 @@ def p_log() -> Path:
 
 
 def read_json(path: Path, default):
+    """설정 · 장부 · 상태 · 예약 기록을 읽는다. 없으면 default · 있는데 못 읽거나 꼴이 틀리면 Broken — 부르는 쪽은 아무것도 바꾸기 앞에 부른다."""
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(data, dict):
+            return data
+        why = "{ } 로 묶은 꼴이 아닙니다"
     except FileNotFoundError:
         return default
-    except (OSError, ValueError):
-        return default
+    except json.JSONDecodeError as e:
+        why = "%d번째 줄이나 그 바로 앞이 JSON 꼴이 아닙니다(쉼표 · 따옴표 · 괄호를 보세요)" % e.lineno
+    except (OSError, ValueError) as e:
+        why = "파일을 읽지 못했습니다(%s)" % type(e).__name__
+    raise Broken("%s — %s. 덮어쓰지 않았습니다. 고친 뒤 다시 하세요. 고칠 수 없으면 이 파일의 이름을 바꿔 두고 다시 하세요." % (path, why))
 
 
 _NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -143,15 +160,72 @@ def ensure_dir(path: Path) -> None:
 
 def write_json(path: Path, data) -> None:
     ensure_dir(path.parent)
-    tmp = path.with_name(path.name + ".tmp")
-    try:
-        tmp.unlink()
-    except OSError:
-        pass
+    _swap_in(path, json.dumps(data, ensure_ascii=False, indent=2))
+
+
+def _swap_in(path: Path, text: str) -> None:
+    """나만 읽는(0600) 임시 파일에 다 쓴 뒤 바꿔치기. 임시 이름은 프로세스마다 달라 두 창이 서로의 것을 지우거나 섞지 않는다."""
+    tmp = path.with_name("%s.%d.%s.tmp" % (path.name, os.getpid(), os.urandom(4).hex()))
     fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(json.dumps(data, ensure_ascii=False, indent=2))
-    os.replace(str(tmp), str(path))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(str(tmp), str(path))
+    except BaseException:
+        os.unlink(str(tmp))
+        raise
+
+
+TURN_WAIT_S = 30
+
+
+@contextlib.contextmanager
+def turn():
+    """설정 · 잠금 · 예약을 «다시 보고 고치는» 토막을 한 번에 한 프로세스만 — 설정 홈 폴더에 거는 잠금(죽으면 저절로 풀림 · 30초까지 기다림).
+    이 대본은 혼자 복사되어 돌아 km_where.locked 를 못 부른다. 폴더에 걸 수 없는 디스크면 안에 둔 파일에, 그것도 안 되면 하지 않고 말한다.
+    다른 창이 쥐고 있는 것은 «걸 수 없음»이 아니다: 다른 자리로 넘어가지 않고, 30초를 기다려도 안 놓으면 멈춘다."""
+    home = km_home()
+    ensure_dir(home)
+    fd, end = None, time.monotonic() + TURN_WAIT_S
+    try:
+        for name in (None, ".turn"):
+            try:
+                fd = os.open(str(home / name), os.O_RDWR | os.O_CREAT | _NOFOLLOW, 0o600) if name else os.open(str(home), os.O_RDONLY)
+            except OSError:
+                continue
+            while fd is not None:
+                try:
+                    if os.name == "nt":
+                        import msvcrt
+                        msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                    else:
+                        import fcntl
+                        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError as e:
+                    if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN, errno.EACCES):   # 이 자리에는 걸 수 없다
+                        os.close(fd)
+                        fd = None
+                    elif time.monotonic() > end:
+                        raise ConfigError("다른 창이 티로 설정이나 예약을 고치고 있어 손대지 않았습니다(%s). 잠시 뒤에 다시 하세요." % home)
+                    else:
+                        time.sleep(0.05)
+            if fd is not None:
+                break
+        if fd is None:
+            raise ConfigError("동시에 고치는 것을 막을 잠금을 걸 수 없어 손대지 않았습니다(%s)." % home)
+        yield
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+def write_config(cfg: dict, seen) -> None:
+    """설정을 적는다 — seen(고치기 앞에 읽은 것) 뒤에 다른 창이 고쳤으면 덮지 않는다."""
+    with turn():
+        if read_json(p_config(), None) != seen:
+            raise ConfigError("그 사이에 다른 창이 티로 설정을 바꿨습니다. 덮지 않았으니 다시 하세요.")
+        write_json(p_config(), cfg)
 
 
 def log_line(msg: str) -> None:
@@ -542,10 +616,12 @@ class Run:
         self.dry = dry
         self.ledger = read_json(p_ledger(), {})
         self.state = read_json(p_state(), {})
-        self.out_dir = Path(cfg["vault_path"]).expanduser() / cfg.get("folder", "Tiro")
+        self.vault = Path(cfg["vault_path"]).expanduser()
+        self.out_dir = self.vault / cfg.get("folder", "Tiro")
         self.res = {"saved": 0, "updated": 0, "skipped": 0, "waiting": 0, "locked": 0, "conflict": 0, "failed": 0}
         self.redacted = {}
         self.messages = []
+        self.kept = []
         self.pending = dict(self.state.get("pending") or {})
 
     def process(self, note: dict, now: dt.datetime) -> None:
@@ -600,7 +676,7 @@ class Run:
             return
         if target.exists() or was_saved:
             disk = sha_bytes(target.read_bytes()) if target.exists() else None
-            if prev.get("sha256") != disk:
+            if disk not in (prev.get("sha256"), sha_bytes(data)):      # 뒤의 것 = 앞 실행이 놓고 장부에 적기 앞에 멈춤
                 # 사용자가 고쳤거나(해시 다름) 옮기거나 지운(파일 없음) 회의 — 덮어쓰거나 다시 만들지 않음
                 self.res["conflict"] += 1
                 self.pending.pop(guid, None)
@@ -621,21 +697,56 @@ class Run:
             self.messages.append("(미리 보기) %s: %s" % ("다시 저장" if kind == "updated" else "저장", target.name))
             return
         target.parent.mkdir(parents=True, exist_ok=True)
-        flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC | _NOFOLLOW | getattr(os, "O_BINARY", 0)
-        if kind == "saved":
-            flags |= os.O_EXCL
+        kept, why = None, ""
         try:
-            fd = os.open(str(target), flags, 0o644)
-        except OSError as e:
+            if kind == "saved":
+                put = km_swap.place(str(target), data, tail=" ")
+                if put is None:
+                    why = "쓰지 못함(그 자리에 다른 파일·링크): %s" % target.name
+                else:
+                    target = Path(put)
+            else:
+                how, kept = km_swap.swap(str(target), data, lambda b: b == data or sha_bytes(b) == prev.get("sha256"), str(self.vault))
+                if how == "changed":
+                    why = "손댄 파일이라 덮어쓰지 않음: %s" % target.name
+                elif how == "no":
+                    self._beside(guid, prev, note, target, data, now)
+                    return
+        except FileNotFoundError:
+            why = "옮기거나 지운 파일이라 다시 만들지 않음: %s" % target.name
+        except OSError as e:      # 디스크가 참 · 권한 없음 — 다음에 다시 본다
+            why = "쓰지 못함: %s (%s)" % (target.name, e.strerror or type(e).__name__)
+            self.pending[guid] = {"why": "write", "since": iso(now)}
+        if kept:
+            self.kept.append(kept)
+            if why:
+                self.messages.append("바꾸는 사이에 저장된 글을 남겨 둠: %s" % kept)
+        if why:
             self.res["conflict"] += 1
-            self.messages.append("쓰지 못함(그 자리에 다른 파일·링크): %s (%s)" % (target.name, e.__class__.__name__))
+            self.messages.append(why)
             return
-        with os.fdopen(fd, "wb") as f:
-            f.write(data)
         self.ledger[guid] = {"status": "saved", "path": target.name, "sha256": sha_bytes(data),
                              "tiro_updated_at": note.get("updatedAt"), "saved_at": iso(now)}
         self._persist()
         self.res[kind] += 1
+
+    def _beside(self, guid: str, prev: dict, note: dict, target: Path, data: bytes, now: dt.datetime) -> None:
+        """원래 노트를 안전하게 바꿀 수 없는 디스크 · 컴퓨터 — 노트에 손대지 않고 새 글을 다른 이름으로 곁에 놓는다. 같은 판은 한 번만."""
+        when, put = now.astimezone().strftime("%Y-%m-%d %H%M%S"), None
+        while put is None:      # 같은 초에 놓은 것이 있으면 다른 이름으로
+            put = km_swap.place(str(target.with_name(km_swap.fit(target.stem, " (티로에서 바뀜 %s)" % when) + ".md")), data, tail=" ")
+            when += "-" + os.urandom(2).hex()
+        self.ledger[guid] = {**prev, "tiro_updated_at": note.get("updatedAt")}
+        self._persist()
+        self.res["updated"] += 1
+        self.messages.append("이 디스크에서는 있는 노트를 안전하게 바꿀 수 없어 그대로 두고, 바뀐 글을 따로 놓음: %s" % os.path.basename(put))
+
+    def earlier(self) -> None:
+        """앞 실행이 남긴 원래 파일에 그 뒤로 저장된 글이 있으면 알린다. 지우거나 옮기지 않는다."""
+        for text, path in km_swap.changed(str(self.vault), str(self.out_dir)):
+            self.messages.append(text)
+            if not self.dry:
+                self.kept.append(path)
 
     def _persist(self) -> None:
         """파일을 쓸 때마다 장부를 바로 남긴다 — 중간에 멈춰도 쓴 파일이 «손댄 파일»로 오판되지 않게."""
@@ -671,7 +782,10 @@ def print_result(kind: str, run: Run) -> None:
         print("  가린 값: " + ", ".join("%s %d" % (k, v) for k, v in sorted(run.redacted.items())))
     for m in run.messages:
         print("  - " + m)
+    if run.res["updated"] and run.kept:
+        print("  - 바꾼 노트의 앞 글은 지우지 않고 남겨 둠: %s" % (run.vault / km_swap.KEEP))
     print("  저장 폴더: %s" % run.out_dir)
+    km_swap.told(*run.kept)
     log_line("%s %s redacted=%s calls=%d" % (kind, json.dumps(r, ensure_ascii=False), json.dumps(run.redacted), run.client.calls))
 
 
@@ -697,10 +811,11 @@ class RunLock:
     def _stale(self) -> bool:
         try:
             age = time.time() - self.path.stat().st_mtime
-            pid = int((self.path.read_text(encoding="utf-8").strip() or "0"))
+            who = self.path.read_text(encoding="utf-8").strip()
+            pid = int(who or "0")
         except (OSError, ValueError):
             return True
-        if age >= LOCK_STALE_S:
+        if age >= (LOCK_STALE_S if who else 60):      # 빈 것 = 번호를 적기 앞에 끊긴 실행이 남긴 것
             return True
         if pid > 0 and os.name != "nt":
             try:
@@ -712,6 +827,10 @@ class RunLock:
         return False
 
     def __enter__(self):
+        with turn():   # 끊긴 잠금을 두 프로세스가 함께 치우다 서로의 새 잠금을 지우지 않게
+            return self._take()
+
+    def _take(self):
         for _ in range(2):
             try:
                 self.fd = os.open(str(self.path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -727,8 +846,11 @@ class RunLock:
                 raise ConfigError("잠금 파일을 만들 수 없습니다(%s): %s" % (self.path, e))
             try:
                 os.write(self.fd, str(os.getpid()).encode())
-            except OSError:
-                pass
+            except OSError as e:      # 번호 없는 잠금을 두고 가면 끝난 뒤에도 안 풀린다
+                os.close(self.fd)
+                self.fd = None
+                self.path.unlink()
+                raise ConfigError("잠금 파일에 쓸 수 없습니다(%s): %s" % (self.path, e))
             return self
         raise Busy(str(self.path))
 
@@ -736,8 +858,10 @@ class RunLock:
         if self.fd is not None:
             os.close(self.fd)
             try:
-                self.path.unlink()
-            except OSError:
+                with turn():
+                    if self.path.read_text(encoding="utf-8").strip() == str(os.getpid()):   # 2시간이 넘어 다른 실행이 넘겨받았으면 그쪽 것이다
+                        self.path.unlink()
+            except (OSError, ValueError, ConfigError):
                 pass
         return False
 
@@ -829,12 +953,6 @@ def cron_mark(label: str, home: Path) -> str:
     return "# km-tiro:%s:%s" % (label, h)
 
 
-def cron_foreign(text: str, label: str, home: Path) -> bool:
-    """우리 표시가 붙었는데 km_tiro.py 실행 줄이 아닌 줄이 있으면 남의 줄로 본다."""
-    mark = cron_mark(label, home)
-    return any(l.rstrip().endswith(mark) and "km_tiro.py" not in l for l in _cron_lines(text))
-
-
 def _guard_ours(platform: str, label: str, home: Path) -> None:
     """지우거나 덮기 전: 그 자리에 있는 것이 우리가 만든 것인지 본다. 아니면 손대지 않고 멈춘다."""
     p = auto_paths(home, label)
@@ -907,18 +1025,22 @@ def _cron_lines(text: str) -> list:
     return lines
 
 
-def cron_has(text: str, label: str, home: Path) -> bool:
+def cron_ours(text: str, label: str, home: Path) -> list:
+    """crontab 글에서 이 설치의 이 예약 줄들."""
     mark = cron_mark(label, home)
-    return any(l.rstrip().endswith(mark) for l in _cron_lines(text))
+    return [l for l in _cron_lines(text) if l.rstrip().endswith(mark)]
 
 
-def cron_edit(current: str, label: str, home: Path, line: str | None) -> str:
-    """기존 crontab 글에서 이 설치의 이 예약 줄만 빼고(line 이 있으면 끝에 새로 붙여) 돌려준다. 다른 줄은 그대로."""
-    mark = cron_mark(label, home)
-    keep = [l for l in _cron_lines(current) if not l.rstrip().endswith(mark)]
-    if line:
-        keep.append(line)
-    return ("\n".join(keep) + "\n") if keep else ""
+def cron_left(label: str, home: Path, line: str | None = None) -> bool:
+    """crontab 에서 사용자가 직접 할 일을 말한다 → 할 일이 남았나. 읽고 다시 저장하는 사이에 다른 편집을 지울 수 있어 KM 은 crontab 을 쓰지 않는다."""
+    have = cron_ours(_crontab_read(), label, home)
+    old, new = [l for l in have if l != line], [line] if line and line not in have else []
+    if old or new:
+        print("KM 은 crontab 을 고치지 않습니다. 터미널에서 `crontab -e` 로 열어 직접 해 주세요.")
+        for word, rows in (("지울 줄", old), ("넣을 줄", new)):
+            for l in rows:
+                print("  %s: %s" % (word, l))
+    return bool(old or new)
 
 
 def _crontab_read() -> str:
@@ -931,15 +1053,6 @@ def _crontab_read() -> str:
     if rc == 1 and "no crontab" in out.lower():
         return ""
     raise ConfigError("지금 crontab 을 읽지 못해 손대지 않았습니다(코드 %d): %s" % (rc, out.strip()[:200]))
-
-
-def _crontab_write(seen: str, new: str, what: str) -> None:
-    """읽은 뒤 다른 곳에서 crontab 이 바뀌었으면 쓰지 않는다(그 사이 들어온 남의 줄을 잃지 않게)."""
-    if _crontab_read() != seen:
-        raise ConfigError("다른 곳에서 crontab 을 바꾸는 중이라 손대지 않았습니다 — 잠시 뒤 다시 실행하세요.")
-    rc, out = _run(["crontab", "-"], stdin=new)
-    if rc != 0:
-        raise ConfigError(what + out.strip()[:300])
 
 
 def _write_sched_file(path: Path, data: bytes) -> None:
@@ -1022,7 +1135,7 @@ def auto_is_on(platform: str, label: str, home: Path) -> tuple:
         return True, ("마지막 종료 코드 %s" % m.group(1)) if m else ""
     if platform == "linux-cron":
         rc, out = _run(["crontab", "-l"])
-        return (rc == 0 and cron_has(out, label, home)), ""
+        return (rc == 0 and bool(cron_ours(out, label, home))), ""
     if platform == "linux-systemd":
         rc, out = _run(["systemctl", "--user", "is-active", label + ".timer"])
         return rc == 0, out.strip()
@@ -1046,7 +1159,7 @@ def auto_install(platform: str, label: str, py: str, home: Path, minutes: int) -
 
 def _rollback(platform: str, label: str, p: dict, before: dict, was_on: bool) -> None:
     """설치 실패 뒤: 이번에 새로 만든 파일만 지우고, 원래 있던 (우리) 파일은 원래 바이트로 되돌린다.
-    cron·윈도는 마지막 쓰기 한 번이 실패한 것이라 바뀐 것이 없다."""
+    윈도는 마지막 쓰기 한 번이 실패한 것이라 바뀐 것이 없고, cron 은 아무것도 쓰지 않는다."""
     if platform == "mac":
         _run(["launchctl", "bootout", "%s/%s" % (_gui(), label)])
     elif platform == "linux-systemd" and not was_on:
@@ -1089,11 +1202,7 @@ def _auto_install(platform: str, label: str, py: str, home: Path, minutes: int) 
         if rc != 0:
             raise ConfigError("launchd 등록 실패: " + out.strip()[:300])
     elif platform == "linux-cron":
-        cur = _crontab_read()
-        if cron_foreign(cur, label, home):
-            raise ConfigError("crontab 에 같은 표시(%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % cron_mark(label, home))
-        _crontab_write(cur, cron_edit(cur, label, home, cron_line(label, py, home, minutes)), "crontab 등록 실패: ")
-        made.append("crontab 줄 «%s»" % cron_mark(label, home))
+        _crontab_read()      # crontab 은 KM 이 고치지 않는다. 읽을 수 있는지만 보고, 넣을 줄은 cron_left 가 말한다
     elif platform == "linux-systemd":
         service, timer = systemd_units(label, py, home, minutes)
         Path(p["service"]).parent.mkdir(parents=True, exist_ok=True)
@@ -1123,13 +1232,6 @@ def auto_remove(platform: str, label: str, home: Path) -> list:
         if Path(p["plist"]).exists():
             Path(p["plist"]).unlink()
             gone.append(p["plist"])
-    elif platform == "linux-cron":
-        cur = _crontab_read()
-        if cron_foreign(cur, label, home):
-            raise ConfigError("crontab 에 같은 표시(%s)가 붙은 남의 줄이 있어 손대지 않았습니다." % cron_mark(label, home))
-        if cron_has(cur, label, home):
-            _crontab_write(cur, cron_edit(cur, label, home, None), "crontab 에서 줄을 빼지 못했습니다: ")
-            gone.append("crontab 줄 «%s»" % cron_mark(label, home))
     elif platform == "linux-systemd":
         _run(["systemctl", "--user", "disable", "--now", label + ".timer"])
         for f in (p["timer"], p["service"]):
@@ -1162,8 +1264,8 @@ def auto_template(platform: str, label: str, py: str, home: Path, minutes: int) 
 
 # ───────────────────────── 하위 명령 ─────────────────────────
 def cmd_setup(a) -> int:
-    cfg = dict(DEFAULT_CONFIG)
-    cfg.update(read_json(p_config(), {}))
+    cfg, seen = dict(DEFAULT_CONFIG), read_json(p_config(), None)
+    cfg.update(seen or {})
     if a.vault:
         cfg["vault_path"] = str(Path(a.vault).expanduser().resolve())
     if not cfg.get("vault_path"):
@@ -1197,8 +1299,9 @@ def cmd_setup(a) -> int:
     me = Path(__file__).resolve()
     dst = home / "bin" / "km_tiro.py"
     if not (dst.exists() and dst.resolve() == me):
+        shutil.copyfile(km_swap.__file__, str(dst.with_name("km_swap.py")))
         shutil.copyfile(str(me), str(dst))
-    write_json(p_config(), cfg)
+    write_config(cfg, seen)
     print("설정을 저장했습니다: %s" % p_config())
     print("  볼트: %s" % vault)
     print("  저장 폴더: %s" % (vault / cfg["folder"]))
@@ -1212,6 +1315,7 @@ def cmd_setup(a) -> int:
 
 
 def cmd_set_key(a) -> int:
+    cfg = read_json(p_config(), None)
     if sys.stdin.isatty():
         key = getpass.getpass("티로 API 키(입력은 화면에 안 보입니다): ").strip()
     else:
@@ -1223,24 +1327,24 @@ def cmd_set_key(a) -> int:
     if os.name != "nt":
         if os.path.islink(str(path)):
             raise ConfigError("키 자리가 링크라서 쓰지 않았습니다: %s (링크를 지우고 다시 하세요)" % path)
-        tmp = path.with_name(path.name + ".tmp")
+    with turn():      # 설정까지 적을 수 있을 때만 키를 바꾼다 — 설정을 못 적으면 앞 키를 되돌린다
+        if read_json(p_config(), None) != cfg:
+            raise ConfigError("그 사이에 다른 창이 티로 설정을 바꿨습니다. 키를 바꾸지 않았으니 다시 하세요.")
+        was, begun = None, False
         try:
-            tmp.unlink()
-        except OSError:
-            pass
-        try:
-            fd = os.open(str(tmp), os.O_WRONLY | os.O_CREAT | os.O_EXCL | _NOFOLLOW, 0o600)
+            was, begun = km_swap.read(path), True
+            _swap_in(path, key + "\n")
+            if cfg is not None and cfg.get("key_source") != "file":
+                write_json(p_config(), {**cfg, "key_source": "file"})
         except OSError as e:
-            raise ConfigError("키 파일을 만들지 못했습니다: %s" % e)
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(key + "\n")
-        os.replace(str(tmp), str(path))
-    else:
-        path.write_text(key + "\n", encoding="utf-8")
-    cfg = read_json(p_config(), None)
-    if cfg is not None and cfg.get("key_source") != "file":
-        cfg["key_source"] = "file"
-        write_json(p_config(), cfg)
+            try:
+                if begun and was is None:
+                    path.unlink()
+                elif begun and km_swap.read(path) != was:
+                    _swap_in(path, was.decode("utf-8", "replace"))
+            except OSError:
+                pass
+            raise ConfigError("키를 저장하지 못했습니다(앞 키 그대로): %s" % e)
     print("키를 저장했습니다: %s (권한 600%s)" % (path, " — 윈도는 사용자 폴더 권한을 따릅니다" if os.name == "nt" else ""))
     return EXIT_OK
 
@@ -1317,6 +1421,7 @@ def cmd_sync(a) -> int:
     since = parse_time(state.get("since"))
     start = (since - dt.timedelta(hours=LOOKBACK_HOURS)) if since else now - dt.timedelta(days=int(cfg.get("default_days", 7)))
     try:
+        run.earlier()
         seen = set()
         for ws in resolve_workspaces(client, cfg):
             for n in client.notes(ws, start):
@@ -1365,6 +1470,7 @@ def cmd_pull(a) -> int:
         if not GUID_RX.match(g):
             raise ConfigError("노트 guid 꼴이 아닙니다(영문·숫자·- 만): %r" % g[:40])
     try:
+        run.earlier()
         if a.note:
             for g in a.note:
                 try:
@@ -1427,6 +1533,13 @@ def _minutes(a) -> int:
 
 
 def cmd_auto(a) -> int:
+    if a.action in ("on", "off") and km_home().is_dir():
+        with turn():   # 한 창이 실패해 되돌리며 다른 창이 방금 켠 예약을 지우지 않게
+            return _auto(a)
+    return _auto(a)
+
+
+def _auto(a) -> int:
     info = read_json(p_auto(), {})
     if a.action == "on":
         platform = auto_platform(a.platform)
@@ -1440,11 +1553,12 @@ def cmd_auto(a) -> int:
         print(auto_template(platform, label, auto_python(a.python), home, _minutes(a)), end="")
         return EXIT_OK
     if a.action == "status":
+        read_json(p_config(), None)   # 예약이 켜져 있어도 설정이 깨졌으면 가져오기가 안 된다 — 그것부터 말한다
         on, extra = auto_is_on(platform, label, home)
         st = read_json(p_state(), {})
         print("[km-tiro 시간마다 자동]")
         print("  컴퓨터 예약: %s (%s · 이름 %s%s)" % ("켜짐" if on else "꺼짐", platform, label, (" · " + extra) if extra else ""))
-        if info:
+        if info and (on or platform != "linux-cron"):
             print("  간격: %s분 · 켠 시각: %s" % (info.get("every_min"), info.get("installed_at")))
         print("  마지막 가져오기: %s · 결과: %s" % (st.get("last_run") or "-", st.get("last_result") or "-"))
         if platform == "linux-systemd":
@@ -1471,6 +1585,9 @@ def cmd_auto(a) -> int:
         if old_p and old_l and (old_p, old_l) != (platform, label):
             for g in auto_remove(old_p, old_l, home):
                 print("  앞 예약 지움: " + g)
+            if old_p == "linux-cron":
+                with contextlib.suppress(ConfigError):
+                    cron_left(old_l, home)
         try:
             made = auto_install(platform, label, py, home, minutes)
         except ConfigError:
@@ -1479,6 +1596,9 @@ def cmd_auto(a) -> int:
             raise
         write_json(p_auto(), {"platform": platform, "label": label, "every_min": minutes, "python": py,
                               "installed_at": iso(now_utc())})
+        if platform == "linux-cron" and cron_left(label, home, cron_line(label, py, home, minutes)):
+            print("이렇게 고치면 %d분마다 돕니다. 아직 켜진 것이 아닙니다 — 고친 뒤 /km:tiro auto status 로 확인하세요." % minutes)
+            return EXIT_PARTIAL
         print("시간마다 자동을 켰습니다 — %d분마다 (%s · 이름 %s · LLM 호출 없음)" % (minutes, platform, label))
         for m in made:
             print("  만든 것: " + m)
@@ -1488,6 +1608,9 @@ def cmd_auto(a) -> int:
         print("  끄기: /km:tiro auto off  (터미널: python3 \"%s\" auto off)" % script)
         return EXIT_OK
     # off
+    if platform == "linux-cron" and cron_left(label, home):
+        print("아직 켜져 있습니다. 그 줄을 지우면 꺼집니다 — 지운 뒤 한 번 더 /km:tiro auto off 하세요.")
+        return EXIT_PARTIAL
     gone = auto_remove(platform, label, home)
     on, _ = auto_is_on(platform, label, home)
     if on:
@@ -1546,8 +1669,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     handlers = {"setup": cmd_setup, "set-key": cmd_set_key, "check": cmd_check, "workspaces": cmd_workspaces,
                 "list": cmd_list, "sync": cmd_sync, "pull": cmd_pull, "status": cmd_status, "auto": cmd_auto}
-    if not a.cmd:
-        return cmd_status(a)
+    a.cmd = a.cmd or "status"
     try:
         if a.cmd in ("sync", "pull") and not getattr(a, "dry_run", False) and km_home().is_dir():
             try:

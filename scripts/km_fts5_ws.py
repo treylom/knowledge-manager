@@ -31,6 +31,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import sqlite3
 import statistics
 import sys
@@ -66,6 +67,28 @@ RE_RAW_TOKEN = re.compile(r"[A-Za-z0-9가-힣]+(?:[-_./][A-Za-z0-9가-힣]+)*")
 RE_MIXED_ASCII_KO = re.compile(r"^([A-Za-z0-9][A-Za-z0-9_\-./]*)([가-힣]+)$")
 RE_MIXED_KO_ASCII = re.compile(r"^([가-힣]+)([A-Za-z0-9][A-Za-z0-9_\-./]*)$")
 RE_PURE_KO = re.compile(r"^[가-힣]+$")
+
+# 부정이 든 질문 — «환불이 안 되는 경우»와 «환불이 되는 경우»는 찾을 낱말이 똑같이 [환불]로 남는다(«안» · «못»은 한 글자라, «없는»은 흔한 말이라 빠진다).
+# 그래서 부정이 가리키는 낱말을 골라(negated_terms), 그 낱말 바로 곁에 부정이 적힌 노트를 순위에 조금 보탠다. 부정이 없는 질문은 아무것도 달라지지 않는다.
+# 여기(코드)에 두는 까닭: 낱말 목록은 색인 파일 안의 설정에서 읽으므로 거기 넣으면 색인을 다시 지은 사람만 이득을 본다.
+_NOT = r"없(?!애|앤|앨|앰|앱|앴)|불가(?!피|리|사|결|분|침|항|역|지|마|촉)|안(?:되|돼|된|될|됨|됩|됐)"
+_CANNOT = (   # «못» 뒤에도 이런 움직임말이 올 때만 부정이다 — 못난이 · 못자리 · 못을 박는 · 못 하나의 못은 부정이 아니다
+    r"하(?!나(?!요)|루|얀|늘)|받(?!침)|찾|읽|쓰|[쓴쓸써썼씁]|먹|보[는고면지게여내낸낼냈]|본(?!드)|볼(?!트)|[봐봤봅]|가[는고면지게서져요]|간(?!격)|[갈갔갑](?!고리)|오[는고면지게]|[온올와왔옵]|나[가간갈갔오온올와왔]|"
+    r"들[어은을었리린릴려렸]|듣|잡|넣|여[는니]|열[고어었리린릴려렸]|켜|[켠켤켰끄꺼껐]|바[꾸꾼꿀꿔꿨뀌뀐]|지[우운울워웠키킨킬켜켰]|고[치친칠쳐쳤]|만[들든드]|믿|알[아고려린릴렸]|아는|얻|옮|보낸|내[는고면지게서]|[낸낼냈]|"
+    r"타[는고면지]|[탄탈탔]|자[는고면지]|잤|이[기긴길겨겼]|돌[아리린려]|참[는고아았지]|견[디딘딜뎌]|버[티틴텨리린려]|넘[는어기긴겨]|막[는아았은을]|끝[내낸낼냈]|마[치친칠쳤]|풀[고어었리린려]|입[는고어었]|씻|"
+    r"외[우운워웠]|맞[추춘춰췄]|배[우운워웠]|구[하한할해했]|정[하한할해했]|말[하한할해했리린려]|움직|따[라르]|벗|피[하한할해했]|이[루룬룰뤄뤘]|떠[나난날났]|다[니닌닐녀녔]")
+RE_NOT = re.compile(rf"^(?:못(?:[하한할함해했합]|{_CANNOT})|않|{_NOT})")                                # 낱말이 부정으로 시작한다: 않는 · 못하는 · 없이 · 불가 · 안되는
+RE_AFTER_CANNOT = re.compile(rf"^(?:한(?:다|$)|할(?:까|$)|함$|해(?:요|서|도|야|$)|했|합니|{_CANNOT})")        # «못»을 띄어 썼을 때의 다음 낱말: 못 하는 · 못 받은
+RE_NOT_JOINED = re.compile(   # 앞 낱말에 붙여 썼다: 환불되지않는 · 로그인안됨 · 반입불가 — «못지않은» · «머지않아» · «빠짐없이»는 부정이 아니다
+    rf"^(?!.*못지않|머지않|(?:끊임|틀림|어김|빠짐|변함|아낌|거침|빈틈|남김|막힘|영락|난데|느닷|뜬금|터무니|어처구니|스스럼|하염|여지)없)(.{{2,}}?)(?:하|되)?(?:지?않|지못|못[하함해한할합]|{_NOT})")
+RE_AFTER_AN = re.compile(   # «안» 뒤에 이런 움직임말이 올 때만 부정이다 — «볼트 안 노트»의 안은 안쪽이다
+    r"^(?:되|돼|된|될|됨|됩|됐|했|합니|하(?:는|고|면|나|던|지|게|기)|한(?:다|$)|할(?:까|$)|함$|해(?:요|서|도|야|$|주|줘|준)|보이(?!스)|보[여인일임입면]|나오|나[와온올옴왔]|나(?:요|는|서|고|지)|난다|났|"
+    r"뜨|[떠뜬뜰뜸떴]|[열들깔풀걸밀눌]리|[열들깔풀걸밀눌][려린릴림립렸]|들어|[켜꺼써]지|[켜꺼써][져진질짐집졌]|먹[히혀힌힘는어]|맞[는아지습음을]|좋|바뀌|바[뀐뀔뀜뀝꼈]|지워|지키|움직|붙[는어지습]|통하|통해|"
+    r"잡[히혀힌힘]|오[는지]|와[요서]|왔|가(?:요|는|져|서)|갔|쓰(?:는|고|면|지)|쓸$|썼|읽|넘어|끝나|사라[지져]|멈[추춰]|돌아|주(?:는|었|면)|줘|받[는아으])")
+NOT_FILLERS = frozenset("하지 되지 있지 이지 하나 되나 되면 하면 되는지 하는지 해도 되도 돼도 적이 적도 것이 것도 것으 것은 거의 일이 있어 그렇지 내지 별로 전혀 아직".split())   # 부정과 낱말 사이에 끼는 말
+RE_NOT_TAIL = re.compile(r"(?<=..)(?:하|되|할|될|한|된|함|됨|해|돼)$")                                 # 사용할 수 없는 → 사용
+NOT_IN_NOTES = ('"안"', '"못"*', '"않"*', '"없"*', '"불가"*', '"안되"*', '"안돼"*', '"안된"*', '"안됩"*', '"안됨"*', '"금지"*', '"제외"*')
+NOT_NEAR, NOT_WEIGHT, NOT_LIMIT = 2, 0.5, 60   # 사이에 두 낱말까지 · 질문 낱말 하나일 때의 무게(낱말이 많을수록 나눠 줄인다) · 노트 수
 
 # Default retrieval configuration (zero external config file dependency at runtime)
 DEFAULT_FROZEN_CONFIG = {
@@ -190,11 +213,32 @@ def check_fts5_available():
                 pass
 
 
+@functools.lru_cache(maxsize=None)
+def _where():
+    """km_where.py — 경로와 설정 파일을 푸는 한 곳(같은 폴더에 함께 깔린다)."""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import km_where
+        return km_where
+    finally:
+        sys.path.pop(0)
+
+
+def full(path: str) -> str:
+    """온전한 경로 — `..` 앞의 링크를 풀고 올라간다(km_where.full)."""
+    return _where().full(path)
+
+
+def real_path(path: str) -> str:
+    """링크를 다 푼 진짜 자리 · 못 여는 경로는 그대로(km_where.real_path)."""
+    return _where().real_path(path)
+
+
 def default_cache_dir() -> str:
     """Return a per-user local cache folder outside any vault/git repo."""
     override = os.environ.get("KM_BODY_FTS_CACHE_DIR", "").strip()
     if override:
-        return os.path.abspath(os.path.expanduser(override))
+        return full(override)
     if os.name == "nt":
         base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), "AppData", "Local")
         return os.path.join(base, "km-body-fts")
@@ -205,7 +249,7 @@ def default_cache_dir() -> str:
 
 def default_db_path(vault_dir: str) -> str:
     """Derive a stable per-vault DB filename inside the user's local cache dir."""
-    real = os.path.realpath(os.path.abspath(os.path.expanduser(vault_dir)))
+    real = real_path(vault_dir)
     base_name = os.path.basename(real.rstrip("/\\")) or "vault"
     safe = re.sub(r"[^A-Za-z0-9가-힣._-]+", "_", base_name).strip("._-") or "vault"
     safe = safe[:40]
@@ -214,7 +258,9 @@ def default_db_path(vault_dir: str) -> str:
 
 
 def _sqlite_ro_uri(db_path: str) -> str:
-    abs_p = os.path.abspath(db_path)
+    abs_p = full(db_path)
+    if _where().lost(abs_p):   # SQLite 도 `..` 를 글자로 지워 딴 파일을 연다
+        raise FileNotFoundError("색인의 자리를 열 수 없음: %s" % abs_p)
     url_p = urllib.request.pathname2url(abs_p)
     if not url_p.startswith("/"):
         url_p = "/" + url_p
@@ -304,10 +350,78 @@ def is_km_fts_db(db_path: str) -> bool:
                 pass
 
 
-def _check_db_overwrite_safe(db_abs: str) -> None:
-    """Refuse to overwrite symlinks, directories, ordinary files, or non-KM databases."""
+def whose_index(db_path: str, vault_dir: str):
+    """이 본문 색인은 누구의 것인가 → ("ours"|"unmarked"|"other", 적힌 볼트). 색인에 적힌 볼트(db_meta.vault)가 이 볼트와 같은 폴더일 때만 "ours" — 노트를 보고 짐작하지 않는다.
+
+    unmarked = 적혀 있지 않음(2.0.5 까지 지음). 기본 자리면 "ours" 다(파일 이름이 볼트의 경로에서 나온다). KM 본문 색인이 아니거나 못 읽는 파일도 "ours" 로 두고, 없거나 깨졌다는 말은 부르는 쪽이 한다."""
+    db, vault = real_path(db_path), full(vault_dir)
+    if not is_km_fts_db(db):
+        return "ours", ""
+    conn = sqlite3.connect(_sqlite_ro_uri(db), uri=True)
+    try:
+        of = str((conn.execute("SELECT value FROM db_meta WHERE key = 'vault'").fetchone() or ("",))[0] or "")
+    finally:
+        conn.close()
+    if not of:
+        return "ours" if db == real_path(default_cache_dir()) + os.sep + os.path.basename(default_db_path(vault)) else "unmarked", ""
+    return "ours" if _where().same_folder(of, vault) else "other", of
+
+
+def other_vault(db_path: str, vault_dir: str) -> str:
+    """이 볼트의 색인이라고 적혀 있지 않은 색인이면 → 까닭과 할 일 한 줄 · 이 볼트의 것이면 ""."""
+    whose, of = whose_index(db_path, vault_dir)
+    if whose == "unmarked":
+        return "어느 볼트의 것인지 적혀 있지 않은 색인이라 쓰지 않습니다: %s — /km:index rebuild 를 한 번 하면 이 파일은 옆에 남겨 두고 이 볼트의 것으로 새로 짓습니다" % full(db_path)
+    if whose == "other":
+        return "%s 볼트(%s)의 색인이라 쓰지 않습니다: %s — 이 파일은 그대로 두고 다른 자리에 지으세요. KM_BODY_FTS_DB 를 비우거나(볼트마다 따로 둡니다) 새 파일의 경로로 바꾸면 됩니다" % ("다른" if os.path.isdir(of) else "지금 없는", of, full(db_path))
+    return ""
+
+
+BESIDE = ("-wal", "-journal")   # 색인에 아직 안 들어간 내용이 있을 수 있는 SQLite 의 곁 파일
+
+
+def _put_aside(db: str):
+    """앞 색인을 곁 파일까지 옆에 남긴다 → (남긴 자리, 되돌리는 함수). 하드 링크로 남기고, 못 하는 디스크면 베낀다 — 제자리가 비는 때가 없다 · 있는 파일은 덮지 않는다. km_where.locked 안에서 부른다."""
+    name = db + time.strftime(".before-%Y-%m-%d-%H%M%S")
+    kept, n = name, 1
+    while any(os.path.lexists(kept + side) for side in ("", *BESIDE, "-shm")):
+        n += 1
+        kept = "%s-%d" % (name, n)
+    sides = [side for side in BESIDE if os.path.exists(db + side)]
+    made = []
+    try:
+        for side in (*sides, ""):
+            try:
+                os.link(db + side, kept + side)
+                made.append(side)
+            except FileExistsError:   # 그 사이에 같은 이름이 생김
+                raise
+            except OSError:
+                with open(kept + side, "xb") as f, open(db + side, "rb") as old:   # x = 있는 파일은 안 덮는다
+                    made.append(side)
+                    shutil.copyfileobj(old, f, 1 << 20)
+                shutil.copystat(db + side, kept + side)
+    except BaseException:
+        for side in made:   # 여기서 만든 것만 치운다 — 앞 색인은 아직 제자리에 있다
+            os.unlink(kept + side)
+        raise
+    for side in (*sides, "-shm"):   # 새 색인에 앞 색인의 곁 파일이 붙지 않게
+        if os.path.lexists(db + side):
+            os.unlink(db + side)
+
+    def back():
+        for side in sides:
+            os.replace(kept + side, db + side)
+        os.unlink(kept)
+    return kept, back
+
+
+def _check_db_overwrite_safe(db_abs: str, vault_dir: str, put_aside: bool = False) -> bool:
+    """Refuse to overwrite symlinks, directories, ordinary files, non-KM databases, or an index not marked as this vault's.
+
+    put_aside = 어느 볼트의 것인지 안 적힌 색인은 거절하지 않고 옆에 남길 것이다 → 그래야 하면 True."""
     if not os.path.lexists(db_abs):
-        return
+        return False
     if os.path.islink(db_abs):
         raise FileExistsError(f"Refusing to overwrite symlink at --db target: {db_abs}")
     if os.path.isdir(db_abs):
@@ -317,6 +431,10 @@ def _check_db_overwrite_safe(db_abs: str) -> None:
             f"Refusing to overwrite existing non-KM file at --db target: {db_abs} "
             "(choose a new .db path or remove the existing file manually)"
         )
+    whose = whose_index(db_abs, vault_dir)[0]
+    if whose == "ours" or whose == "unmarked" and put_aside:
+        return whose != "ours"
+    raise FileExistsError(other_vault(db_abs, vault_dir))
 
 
 def _read_regular_file_bytes(abs_p: str):
@@ -683,6 +801,28 @@ def extract_query_terms(question: str, cfg: dict):
     return terms[: qe["max_terms"]], phrases[: qe["max_phrases"]]
 
 
+def negated_terms(question: str, cfg: dict) -> list:
+    """질문의 부정이 가리키는 낱말들(부정이 없으면 빈 목록) — 바로 앞의 낱말, 앞에 없으면 뒤의 둘.
+    «환불이 안 되는» · «환불되지 않는» · «환불불가» → 환불 · «메일을 받지 못했어» → 메일 · «안 깔린 플러그인» → 깔린 · 플러그인"""
+    toks = [m.group(0) for m in RE_RAW_TOKEN.finditer(nfc(question))]
+    words = [[RE_NOT_TAIL.sub("", t) for t in extract_query_terms(tok, cfg)[0]
+              if t not in NOT_FILLERS and not RE_NOT.match(t) and not RE_NOT_JOINED.match(t)] for tok in toks]
+    out = []
+    for i, tok in enumerate(toks):
+        joined = None if tok == "안" or RE_NOT.match(tok) else RE_NOT_JOINED.match(tok)
+        if joined:
+            found = [RE_NOT_TAIL.sub("", joined.group(1))]
+        elif {"안": RE_AFTER_AN, "못": RE_AFTER_CANNOT}[tok].match("".join(toks[i + 1:i + 2])) if tok in ("안", "못") else RE_NOT.match(tok):
+            before = [w for w in reversed(words[:i]) if w]
+            if re.match(r"않|못[하함해한할합했]", tok):   # «받지 못했어»의 받지는 건너뛰고 그 앞의 이름씨를 — «이미지 없는»의 이미지는 이름씨다
+                before = [n for n in ([t for t in w if not t.endswith("지")] for w in before) if n] or before
+            found = before[0] if before else [t for w in words[i + 1:] for t in w][:2]
+        else:
+            continue
+        out += [t for t in found if t not in out]
+    return out
+
+
 def fts_escape(s: str) -> str:
     return s.replace('"', '""')
 
@@ -841,14 +981,16 @@ def rel_in_vault(path: str, vault_dir: str):
         return None
     if os.name == "nt":  # Git Bash 의 pwd 는 C:/Users 를 /c/Users 로 찍는다
         path = re.sub(r"^/([A-Za-z])(?=/|$)", r"\1:", path)
-    vault, parts = os.path.abspath(os.path.expanduser(vault_dir)), _parts(nfc(path))
-    for root in dict.fromkeys((vault, os.path.realpath(vault))):
+    vault, parts = full(vault_dir), _parts(nfc(path))
+    for root in dict.fromkeys((vault, real_path(vault))):
         top = [fold_path(p) for p in _parts(root)]
         if top and [fold_path(p) for p in parts[:len(top)]] == top:
             return "/".join(parts[len(top):])
     if not os.path.isabs(path):  # 이 컴퓨터의 전체 경로 꼴이 아님(맥 · 리눅스에서 본 드라이브 이름) — 현재 폴더 기준으로 읽지 않는다
         return None
-    here, tail = os.path.realpath(path), []
+    here, tail = real_path(path), []
+    if _where().lost(here):
+        return None
     while True:
         try:
             if os.path.samefile(here, vault):
@@ -864,7 +1006,7 @@ def rel_in_vault(path: str, vault_dir: str):
 
 def folders_on_disk(vault_dir: str, rel: str) -> list:
     """볼트에서 그 이름(fold_path)의 폴더 → 디스크에 적힌 전체 경로들 · 없으면 []."""
-    here = [os.path.abspath(os.path.expanduser(vault_dir))] if vault_dir else []
+    here = [full(vault_dir)] if vault_dir else []
     for part in rel.split("/"):
         found = []
         for folder in here:
@@ -989,18 +1131,26 @@ _WARNED = set()
 
 
 def vault_config_path(vault_dir: str) -> str:
-    return os.path.join(os.path.abspath(os.path.expanduser(vault_dir)), VAULT_CONFIG_NAME) if vault_dir else ""
+    return os.path.join(full(vault_dir), VAULT_CONFIG_NAME) if vault_dir else ""
 
 
 def _read_vault_config(path: str):
-    """→ (dict 또는 None, 경고 글). 파일 없음 = ({}, "") · 못 읽음·깨진 JSON·객체 아님·끊어진 링크 = (None, 까닭)."""
-    if not path or not os.path.lexists(path):
+    """→ (dict 또는 None, 경고 글). 파일 없음 = ({}, "") · 못 읽음·깨진 JSON·객체 아님·끊어진 링크·바꾸다 꺼져 빈 자리 = (None, 까닭)."""
+    if not path:
         return {}, ""
-    if not os.path.isfile(path):
-        return None, "가리키는 파일이 없는 링크임" if os.path.islink(path) else "파일이 아님"
+    where = _where()
     try:
-        with open(path, encoding="utf-8-sig") as f:
-            data = json.load(f)
+        text = where.raw(path)
+    except where.CutOff as exc:
+        return None, "바꾸다 꺼져 비어 있음(앞 설정은 %s 에 있으니 제자리로 옮기세요)" % exc.kept
+    except FileNotFoundError:
+        return None, "가리키는 파일이 없는 링크임"
+    except OSError as exc:
+        return None, "파일이 아님" if os.path.isdir(path) else "읽지 못함(%s)" % type(exc).__name__
+    if text is None:
+        return {}, ""
+    try:
+        data = json.loads(text.decode("utf-8-sig"), object_pairs_hook=where.both)  # 한 칸을 두 번 적었으면 합친다 — JSON 은 뒤의 것만 남겨, 앞 칸의 뺀 폴더가 사라진다
     except Exception as exc:
         return None, "읽지 못함(%s)" % type(exc).__name__
     if not isinstance(data, dict):
@@ -1028,6 +1178,19 @@ def _config_list(path: str):
     if got is not None and not isinstance(got, list):
         return [], "%s 의 search.excludeDirs 가 목록이 아님 — [\"폴더 이름\"] 꼴로 고치세요" % path
     return got or [], ""
+
+
+class ExcludesChanged(RuntimeError):
+    """짓는 사이에 뺄 폴더 목록이 바뀌었다 — 그 목록으로 지은 색인을 놓지 않았다."""
+
+
+def written_exclude_dirs(vault_dir: str):
+    """볼트 설정에 지금 적혀 있는 뺄 폴더 목록 그대로 — 그 칸이 없으면 None(비워 둔 [] 과 다르다). 못 읽으면 그 까닭(글)."""
+    data, warn = _read_vault_config(vault_config_path(vault_dir))
+    if data is None:
+        return warn
+    search = data.get("search")
+    return search.get("excludeDirs") if isinstance(search, dict) else None
 
 
 def _where_written(path: str, items: list) -> list:
@@ -1092,10 +1255,10 @@ def absent_exclude_lines(vault_dir: str) -> list:
     return out
 
 
-def save_config_exclude_dirs(vault_dir: str, dirs) -> str:
+def save_config_exclude_dirs(vault_dir: str, dirs, was=...) -> str:
     """볼트 km-config.json 의 search.excludeDirs 를 dirs 로 바꿔 쓴다(다른 키·차례 그대로 · 쓰는 일은 km_config.write_config).
 
-    → "" = 됨 · 글 = 못 씀 까닭(파일은 손대지 않음). 깨진 파일은 덮어쓰지 않는다 · 링크면 링크는 두고 가리키는 파일을 고친다(볼트 밖 파일이면 안 고침).
+    → "" = 됨 · 글 = 못 씀 까닭(파일은 손대지 않음). 깨진 파일은 덮어쓰지 않는다 · was = dirs 를 정할 때 적혀 있던 것(written_exclude_dirs · 칸이 없었으면 None): 그 사이에 다른 창이 목록을 바꿨거나 비웠으면 안 고친다 · 링크면 링크는 두고 가리키는 파일을 고친다(볼트 밖 파일이면 안 고침).
     """
     path = vault_config_path(vault_dir)
     if not path or not os.path.isdir(os.path.dirname(path)):
@@ -1106,21 +1269,35 @@ def save_config_exclude_dirs(vault_dir: str, dirs) -> str:
     data, warn = _read_vault_config(path)
     if data is None:
         return "%s %s — 고친 뒤 다시 하세요(덮어쓰지 않음)" % (path, warn)
-    search = data.get("search")
-    if search is None:
-        search = data["search"] = {}
-    if not isinstance(search, dict):
-        return "%s 의 search 가 JSON 객체가 아님 — 고친 뒤 다시 하세요(덮어쓰지 않음)" % path
-    if not isinstance(search.get("excludeDirs") or [], list):
-        return "%s 의 search.excludeDirs 가 목록이 아님 — 고친 뒤 다시 하세요(덮어쓰지 않음)" % path
-    search["excludeDirs"] = list(dirs)
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from km_config import Changed, again, read_config, reason, write_config  # 설정 파일을 읽고 쓰는 한 곳(링크 · 권한 · 바꿔치기 · 그 사이에 바뀐 것)
+
+    def save():
+        try:
+            data = read_config(path)
+        except Exception as exc:
+            return "%s 를 읽지 못함(%s)" % (path, reason(exc))
+        search = data.get("search")
+        if search is None:
+            search = data["search"] = {}
+        if not isinstance(search, dict):
+            return "%s 의 search 가 JSON 객체가 아님 — 고친 뒤 다시 하세요(덮어쓰지 않음)" % path
+        if not isinstance(search.get("excludeDirs") or [], list):
+            return "%s 의 search.excludeDirs 가 목록이 아님 — 고친 뒤 다시 하세요(덮어쓰지 않음)" % path
+        if was is not ... and search.get("excludeDirs") != was:
+            return "그 사이에 다른 창이 뺄 폴더 목록을 바꿈 — 지금 목록을 보고 다시 하세요"
+        search["excludeDirs"] = list(dirs)
+        try:
+            write_config(path, data)
+        except Changed:
+            raise
+        except Exception as exc:
+            return "%s 를 쓰지 못함(%s)" % (path, reason(exc))
+        return ""
     try:
-        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        from km_config import write_config  # 설정 파일에 쓰는 한 곳(링크 · 권한 · 바꿔치기)
-        write_config(path, data)
-    except Exception as exc:
-        return "%s 를 쓰지 못함(%s)" % (path, type(exc).__name__)
-    return ""
+        return again(save)
+    except Changed as exc:
+        return "%s 를 쓰지 못함(%s)" % (path, reason(exc))
 
 
 def _warn_once(msg: str) -> None:
@@ -1134,7 +1311,7 @@ def _warn_once(msg: str) -> None:
 
 def _why_without_vault() -> str:
     """어느 볼트인지 모를 때(경로가 비었거나 지금 없는 폴더) 뺀 폴더도 모르는 것인가 → 까닭 · 뺀 것이 있다는 흔적이 없으면 ""."""
-    here = os.path.abspath(os.environ.get("KM_CONFIG") or VAULT_CONFIG_NAME)  # 이 폴더의 설정 파일(볼트 경로도 여기 적는다)
+    here = full(os.environ.get("KM_CONFIG") or VAULT_CONFIG_NAME)  # 이 폴더의 설정 파일(볼트 경로도 여기 적는다)
     items, why = _config_list(here)
     if why:
         return why
@@ -1167,7 +1344,11 @@ def exclude_state(vault_dir: str, db_path: str = "", links: bool = True):
         if why:
             return [], why
         db = (db_path or os.environ.get("KM_BODY_FTS_DB", "")).strip() or (default_db_path(vault_dir) if vault_dir else "")
-        in_index = _index_exclude_dirs(os.path.abspath(os.path.expanduser(db))) if db else None
+        in_index = _index_exclude_dirs(full(db)) if db else None
+        if in_index and vault_dir:
+            whose, of = whose_index(db, vault_dir)
+            if whose == "other" and os.path.isdir(of):   # 다른 볼트가 뺀 폴더다. 어느 볼트의 것인지 모르면(안 적힘 · 그 폴더가 없음) 함께 뺀다
+                in_index = None
         if not in_index and not (vault_dir and os.path.isdir(os.path.expanduser(vault_dir))):
             why = _why_without_vault()
             if why:
@@ -1194,7 +1375,7 @@ def is_hidden(rel: str, vault_dir: str, excludes) -> bool:
         rel = rel_in_vault(rel, vault_dir) or ""
     if not excludes or not rel or is_excluded(rel, excludes):
         return bool(excludes and rel)
-    vault = os.path.realpath(os.path.expanduser(vault_dir)) if vault_dir else ""
+    vault = real_path(vault_dir) if vault_dir else ""
     full = os.path.join(vault, *_parts(rel))
     real = os.path.realpath(full) if vault else full
     return real != full and is_excluded(rel_in_vault(real, vault) or "", excludes)
@@ -1218,10 +1399,10 @@ class ShownLines:
     BULLET = re.compile(r"^[\s│├└─*+-]+")
 
     def __init__(self, vault_dir: str, excludes):
-        self.vault = os.path.abspath(os.path.expanduser(vault_dir))
+        self.vault = full(vault_dir)
         self.excludes = list(excludes)
         self.dirs = [fold_path(d) for d in self.excludes]
-        self.roots = [fold_path(r.replace("\\", "/")).rstrip("/") + "/" for r in dict.fromkeys((self.vault, os.path.realpath(self.vault)))]
+        self.roots = [fold_path(r.replace("\\", "/")).rstrip("/") + "/" for r in dict.fromkeys((self.vault, real_path(self.vault)))]
         names = "|".join(re.escape(d) for d in sorted(self.dirs, key=len, reverse=True))
         # 경로의 시작(앞이 이름의 일부가 아님 · ../ ./ / 는 넘김) + 뺀 폴더 + («/» 또는, 이름에 / 가 든 폴더면 이름의 끝)
         self.path = re.compile(r"(?<![\w/.~#-])(?:\.{1,2}/)*/?(?P<dir>%s)(?=/|(?P<end>(?![\w-]|\.\w)))" % names)
@@ -1328,17 +1509,23 @@ def build_ws_uni_db(
     cfg_path: str = None,
     compress_level: int = 6,
     exclude_dirs=None,
+    put_aside: bool = False,
+    only_ours: bool = False,
+    was=...,
 ) -> dict:
     """Build single self-contained compact SQLite DB from a user's local Markdown vault.
 
     Writes to a temporary sibling file and atomically replaces `db_path` so an
     interrupted build never corrupts an existing DB.
+    put_aside = 사람이 짓기를 직접 시켰다 — 어느 볼트의 것인지 안 적힌 색인이 그 자리에 있으면, 다 지은 뒤에 옆에 남기고 바꾼다(아니면 거절).
+    was = exclude_dirs 를 정할 때 설정에 적혀 있던 것 — 짓는 사이에 바뀌었으면 놓지 않고 ExcludesChanged(옛 목록이 색인에 남아 되살아나지 않게).
+    only_ours = 저절로 하는 새로 고침이다 — 이 볼트의 색인이 끝까지 그 자리에 있을 때만 바꾼다.
     """
     fts_ok, info = check_fts5_available()
     if not fts_ok:
         raise RuntimeError(f"SQLite FTS5 unicode61 is unavailable: {info}")
 
-    vault_abs = os.path.abspath(os.path.expanduser(vault_dir))
+    vault_abs = full(vault_dir)
     if not os.path.isdir(vault_abs):
         raise FileNotFoundError(f"Vault directory not found: {vault_abs}")
     excludes = normalize_exclude_dirs(exclude_dirs, vault_abs)
@@ -1347,8 +1534,10 @@ def build_ws_uni_db(
 
     if not db_path:
         db_path = default_db_path(vault_abs)
-    db_abs = os.path.abspath(os.path.expanduser(db_path))
-    _check_db_overwrite_safe(db_abs)
+    db_abs = full(db_path)
+    if _where().lost(db_abs):   # 폴더를 만들거나 있는 색인을 덮기 전에
+        raise FileNotFoundError("색인을 둘 폴더를 열 수 없음: %s" % db_abs)
+    _check_db_overwrite_safe(db_abs, vault_abs, put_aside)
 
     t0 = time.perf_counter()
     built_at = time.time()  # 노트를 읽기 «전» 시각 — 이 뒤에 고친 노트는 이 색인에 없을 수 있다(index_built_at)
@@ -1576,6 +1765,7 @@ def build_ws_uni_db(
             ("section_count", str(sec_id)),
             ("sqlite_version", sqlite3.sqlite_version),
             ("built_at", "%.3f" % built_at),
+            ("vault", real_path(vault_abs)),
         ]
         if excludes:
             meta_rows.append(("exclude_dirs", json.dumps(excludes, ensure_ascii=False)))
@@ -1584,8 +1774,18 @@ def build_ws_uni_db(
         cur.execute("VACUUM")
         conn.close()
         conn = None
-        _check_db_overwrite_safe(db_abs)
-        os.replace(tmp_db, db_abs)
+        with _where().locked(db_abs):   # 누구의 것인지 다시 보고 · 옆에 남기고 · 바꾸는 것을 한 번에 — 그 사이에 다른 볼트가 지은 것을 덮지 않는다
+            if only_ours and not os.path.lexists(db_abs):
+                raise FileNotFoundError("그 사이에 색인이 없어져 새로 만들지 않음: %s" % db_abs)
+            if was is not ... and written_exclude_dirs(vault_abs) != was:
+                raise ExcludesChanged("그 사이에 뺄 폴더 목록이 바뀜 — 다시 지으세요")
+            kept, back = _put_aside(db_abs) if _check_db_overwrite_safe(db_abs, vault_abs, put_aside) else ("", None)
+            try:
+                os.replace(tmp_db, db_abs)
+            except BaseException:
+                if back:
+                    back()
+                raise
         created_tmp = False
         opt_s = time.perf_counter() - t_opt
     except Exception:
@@ -1606,6 +1806,7 @@ def build_ws_uni_db(
     result = {
         "vault_dir": vault_abs,
         "db_path": db_abs,
+        "kept_index": kept,
         "note_count": len(md_files),
         "section_count": sec_id,
         "mean_sections_per_note": round(sec_id / max(1, len(md_files)), 2),
@@ -1636,7 +1837,7 @@ class WSUniSearcher:
     """Read-only Whole+Section `unicode61` 1:1 RRF (k=60) retriever on a single compact DB."""
 
     def __init__(self, db_path: str, cfg: dict = None):
-        self.db_path = os.path.abspath(os.path.expanduser(db_path))
+        self.db_path = full(db_path)
         self.conn = sqlite3.connect(_sqlite_ro_uri(self.db_path), uri=True)
         self.conn.execute("PRAGMA query_only = ON")
         self.conn.execute("PRAGMA cache_size = -128000")
@@ -1726,7 +1927,7 @@ class WSUniSearcher:
                     break
         return out, best_sid_by_note
 
-    def _search_branch(self, terms, phrases, use_sec: bool, branch_top_k: int):
+    def _search_branch(self, terms, phrases, use_sec: bool, branch_top_k: int, negated=()):
         tr_cfg = self.cfg["tracks"]
         uni_items = []
         for t in terms:
@@ -1779,6 +1980,12 @@ class WSUniSearcher:
             if ph_hits:
                 tracks.append(("phrase_uni", tr_cfg["phrase_uni"]["weight"], ph_hits))
 
+        if negated:
+            near = [f"NEAR({uni_token_expr(t, self.cfg)} {no}, {NOT_NEAR})" for t in negated for no in NOT_IN_NOTES]
+            no_hits = run_u(" OR ".join(near), NOT_LIMIT)
+            if no_hits:
+                tracks.append(("negation", NOT_WEIGHT / max(1, len(uni_items)), no_hits))
+
         rrf_k = float(self.cfg["fusion"]["rrf_k"])
         alpha = float(self.cfg["fusion"]["bm25_tiebreak_alpha"])
         scores = collections.defaultdict(float)
@@ -1824,8 +2031,9 @@ class WSUniSearcher:
             return []
 
         branch_k = max(100, int(top_k))
-        whole_paths, _ = self._search_branch(terms, phrases, use_sec=False, branch_top_k=branch_k)
-        sec_paths, sec_best_sid = self._search_branch(terms, phrases, use_sec=True, branch_top_k=branch_k)
+        negated = negated_terms(question, self.cfg)
+        whole_paths, _ = self._search_branch(terms, phrases, use_sec=False, branch_top_k=branch_k, negated=negated)
+        sec_paths, sec_best_sid = self._search_branch(terms, phrases, use_sec=True, branch_top_k=branch_k, negated=negated)
 
         ra = {p: i + 1 for i, p in enumerate(whole_paths)}
         rb = {p: i + 1 for i, p in enumerate(sec_paths)}
@@ -1856,7 +2064,7 @@ _SEARCHER_CACHE = {}
 
 
 def _get_cached_searcher(db_path: str) -> WSUniSearcher:
-    real = os.path.realpath(os.path.abspath(os.path.expanduser(db_path)))
+    real = real_path(db_path)
     st = os.stat(real)
     key = (real, st.st_mtime_ns, st.st_size)
     s = _SEARCHER_CACHE.get(key)
@@ -1896,7 +2104,7 @@ def search_ws_uni(db_path: str, question: str, top_k: int = 30, snippet_max_byte
 
 def _resolve_cli_db(args) -> str:
     if getattr(args, "db", None):
-        return os.path.abspath(os.path.expanduser(args.db))
+        return full(args.db)
     if getattr(args, "vault", None):
         return default_db_path(args.vault)
     raise SystemExit("error: specify --db <path> or --vault <vault_dir>")
@@ -1915,6 +2123,8 @@ def format_build_lines(meta: dict) -> str:
         f"- 걸린 시간: {meta['timings_s']['total']}초",
         f"- 볼트: {meta['vault_dir']}",
     ]
+    if meta.get("kept_index"):
+        lines.append(f"- 어느 볼트의 것인지 적혀 있지 않던 앞 색인은 옆에 남겼습니다: {meta['kept_index']}")
     if meta.get("exclude_dirs"):
         matched = set(meta.get("exclude_dirs_matched", []))
         parts = [f"{d}/" + ("" if d in matched else " (그런 폴더 없음)") for d in meta["exclude_dirs"]]
@@ -2006,8 +2216,8 @@ def main(argv=None) -> int:
         return 0
     if args.cmd == "build":
         try:
-            meta = build_ws_uni_db(args.vault, db_path=args.db, cfg_path=args.config, exclude_dirs=args.exclude)
-        except (FileExistsError, IsADirectoryError, FileNotFoundError, RuntimeError, ValueError) as exc:
+            meta = build_ws_uni_db(args.vault, db_path=args.db, cfg_path=args.config, exclude_dirs=args.exclude, put_aside=True)
+        except (OSError, RuntimeError, ValueError) as exc:
             if args.format == "lines":
                 print(f"색인 만들기 실패: {exc}")
             else:
@@ -2033,6 +2243,9 @@ def main(argv=None) -> int:
     if args.cmd == "query":
         db_p = _resolve_cli_db(args)
         ok, reason, _meta = validate_db(db_p)
+        theirs = other_vault(db_p, args.vault) if ok and args.vault else ""
+        if theirs:
+            ok, reason = False, theirs
         if not ok:
             print(json.dumps({"error": reason, "db_path": db_p, "n_hits": 0, "hits": []}, ensure_ascii=False))
             return 2

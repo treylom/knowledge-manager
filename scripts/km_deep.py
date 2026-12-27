@@ -507,16 +507,19 @@ def main(argv=None):
     a = ap.parse_args(argv)
     local = rank_from_b64(a.local_rank_b64) if a.local_rank_b64 is not None else rank_from_json(a.local_rank_json)
     cfg = {}
-    for p in a.config or []:
+    srv = _load("km_search_server")
+    for p in srv.km_where.of(a.vault_path, a.config or []):   # 다른 볼트의 설정(동의 · 끔)은 쓰지 않는다
         try:
-            with open(p, encoding="utf-8-sig") as f:
-                got = json.load(f)
-            if isinstance(got, dict):
-                cfg = got
+            if srv.km_where.present(p, True):
+                cfg = srv.read_config(p)
                 break
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             continue
-    res = deep(a.question, local=local, vault_path=a.vault_path, vault_mode=a.vault_mode, api=a.api,
+    api = a.api
+    if api:  # 끄라고 적어 두었거나 설정을 읽지 못함 — 주소를 받았어도 묻지 않는다
+        if srv.choices(a.vault_path)["ask"] != "on" or srv.at(cfg, "search", "graphrag") is False:
+            api = ""
+    res = deep(a.question, local=local, vault_path=a.vault_path, vault_mode=a.vault_mode, api=api,
                config=cfg, mode=a.mode)
     for ln in format_lines(res):
         print(ln)

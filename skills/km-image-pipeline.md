@@ -164,7 +164,7 @@ Notion API는 파일 업로드를 지원하지 않으므로, 로컬 전용 이�
 ### B. PDF (kordoc 출력)
 
 ```
-1. kordoc 변환(`npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"`) 때 그림이 있으면 <KM_SAVE>/doc/images/input/ 이 함께 생긴다(manifest.json 포함)
+1. kordoc 변환(`npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" --no-header-footer`) 때 그림이 있으면 <KM_SAVE>/doc/images/input/ 이 함께 생긴다(manifest.json 포함)
 2. images/ 폴더 스캔: ls "<KM_SAVE>/doc/images/input"
 3. 마크다운 내 이미지 참조와 매핑:
    - ![image](images/input/image_001.png) → <KM_SAVE>/doc/images/input/image_001.png

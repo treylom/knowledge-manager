@@ -91,7 +91,7 @@ class ByName:
         first = self.box.sh(shell, "\n".join(self.fill(x, t) for x in (self.LOOK, self.TURN, self.FOLDER)))
         os.unlink(seen)
         case.assertEqual(first, seen + "\n")
-        case.assertEqual(self.box.npx(), ["-y", "kordoc@latest", t["source"], "-d", os.path.join(self.box.env["TMPDIR"], "km-bulk-" + t["id"])])
+        case.assertEqual(self.box.npx(), ["-y", "kordoc@latest", t["source"], "-d", os.path.join(self.box.env["TMPDIR"], "km-bulk-" + t["id"]), "--no-header-footer"])
         write(self.fill(self.WORDS, t), t["source_rel"] + "\n이어볼낱말\n")
         case.assertIn(found, self.box.sh(shell, self.fill(self.RELATED, t)))
         moc = "[[%s]]" % t["moc"]

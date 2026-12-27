@@ -36,7 +36,7 @@
     "graph",
     "그래프",
     "티로",
-    "tiro"
+    "tiro", "sqlite"
   ],
   "_prefilter_help": "a prompt (lower-cased, NFC) with none of these words exits before any rule runs; scripts/km_route_detect.py keeps the same list as PREFILTER and the test checks both match",
   "bot_wrapper": {
@@ -83,7 +83,7 @@
   "mask": [
     {
       "name": "distance",
-      "re": "\\d+(?:[.,]\\d+)?\\s*km(?![a-z])|km\\s*/\\s*h|몇\\s*km|kilomet"
+      "re": "(?<!\\d)\\d+(?:[.,]\\d+)?\\s*km(?![a-z])|km\\s*/\\s*h|몇\\s*km|kilomet"
     },
     {
       "name": "inline_mention_colon",
@@ -320,22 +320,46 @@
     "index": {
       "safety": "explicit_only",
       "shorthand": "km index",
-      "note": "status is read-only; rebuild/exclude only after the user confirms",
+      "note": "status and search are read-only; rebuild/exclude only after the user confirms",
       "description_triggers": {
         "ko": [
           "km index",
           "색인 상태",
           "색인 다시 지어",
-          "X 폴더 검색에서 빼줘"
+          "X 폴더 검색에서 빼줘",
+          "로컬 색인으로 찾아 줘"
         ],
         "en": [
           "km index",
           "index status",
           "rebuild km index",
-          "reindex vault"
+          "reindex vault",
+          "search the local index"
         ]
       },
       "natural": [
+        {
+          "rule": "search with the local index",
+          "all": [
+            "로컬\\s*(?:본문\\s*)?(?:sqlite\\s*)?(?:색인|인덱스|index)|sqlite\\s*(?:색인|인덱스|index|검색|search)|local\\s+(?:body\\s+|sqlite\\s+)?index",
+            "찾아|찾기|찾을|검색\\s*(?:해|좀)|검색으로|어디|(?<![a-z])(?:find|search|look\\s+up)(?![a-z])",
+            "(?:볼트|옵시디언)|vault|obsidian|(?<![a-z])km(?![a-z])|노트(?!북)|메모(?!리)|(?<![a-z])notes?(?![a-z])"
+          ],
+          "none": [
+            "상태|다시\\s*(?:지|만|짓)|재구축|갱신|빼|제외|status|rebuild|exclude|refresh|re-?index"
+          ]
+        },
+        {
+          "rule": "search with the local index, named as the tool",
+          "all": [
+            "로컬\\s*(?:본문\\s*)?(?:sqlite\\s*)?색인\\s*(?:검색\\s*)?(?:으로|에서|만)|(?:로컬\\s*(?:본문\\s*)?)?sqlite\\s*(?:색인|인덱스)\\s*검색\\s*(?:으로|에서)|(?<![a-z])search\\s+(?:the|my)\\s+local\\s+(?:body\\s+|sqlite\\s+)?index(?![a-z])",
+            "찾아|찾기|찾을|검색\\s*(?:해|좀)|(?<![a-z])search(?![a-z])"
+          ],
+          "none": [
+            "상태|다시\\s*(?:지|만|짓)|재구축|갱신|빼|제외|status|rebuild|exclude|refresh|re-?index",
+            "쿼리|테이블|컬럼|배열|변수|함수|코드|기능|구현|벡터|느린|느려|빨라|index\\.[a-z]|(?<![a-z])(?:query|queries|table|column|rows?|array|variable|function|code|duplicates?|keys?)(?![a-z])"
+          ]
+        },
         {
           "rule": "vault index + action",
           "all": [
@@ -349,6 +373,9 @@
           "all": [
             "(?:(?:볼트|옵시디언)|vault)\\s*(?:검색|search)",
             "(?:빼|제외|옛날|안\\s*나와|exclude|stale|outdated)"
+          ],
+          "none": [
+            "노트(?!북).{0,10}안\\s*나와"
           ]
         }
       ]
@@ -387,22 +414,34 @@
     "reform": {
       "safety": "plan_only",
       "shorthand": "km reform",
-      "note": "plan/check (dry-run) only — never suggest apply",
+      "note": "plan/check (dry-run) only — never suggest apply; for a note that search misses, use its find mode and write nothing before the user agrees",
       "description_triggers": {
         "ko": [
           "km reform",
           "볼트 폴더 재편",
           "노트 일괄 이동",
-          "깨진 링크 점검"
+          "깨진 링크 점검",
+          "그 노트가 검색에 안 나와"
         ],
         "en": [
           "km reform",
           "reorganize vault",
           "bulk move notes",
-          "audit broken links"
+          "audit broken links",
+          "my note does not show up in search"
         ]
       },
       "natural": [
+        {
+          "rule": "a saved note does not show up in search",
+          "all": [
+            "(?:노트(?!북)|메모|(?<![a-z])notes?(?![a-z]))",
+            "(?:검색|찾(?!아\\s*(?:봐(?!도)|줘|보고)))[^.?!,\\n]{0,14}안\\s*(?:나와|나오|나온|나옴|나왔|떠|뜨|뜬|잡혀|잡히)|검색[^.?!\\n]{0,8}(?:누락|빠져)|search[^.?!,\\n]{0,40}(?:(?:not|never|n't|cannot)\\s+(?:show|find|return|bring)|miss(?:es|ed|ing)?(?![a-z]))|(?:not|never|n't)\\s+(?:show(?:ing)?\\s+up|appear(?:ing)?|com(?:e|ing)\\s+up)[^.?!\\n]{0,30}search"
+          ],
+          "none": [
+            "인터넷|구글|웹\\s*검색|google|(?<![a-z])web(?![a-z])|사이트|테이블|기능|(?<![a-z])(?:api|table)(?![a-z])"
+          ]
+        },
         {
           "rule": "bulk restructure + vault/notes",
           "all": [

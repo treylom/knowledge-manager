@@ -2,7 +2,7 @@
 """km_reform_notes.py — /km:reform apply 의 확인 둘. 읽기만 한다(볼트도 git 도 바꾸지 않는다).
 
   left-out --vault <볼트> [--all]
-      시작할 때: 지금 커밋에 담겨 있지 않아 되돌려도 돌아오지 않는 노트. 정리에서 뺀다.
+      시작할 때: 지금 글이 커밋에 담겨 있지 않아 정리 앞의 글을 git 에서 꺼낼 수 없는 노트. 정리에서 뺀다.
       갈래를 이름으로 적어 막지 않고 거꾸로 센다 — 디스크에 있는 노트 가운데 커밋에 그 자리로 담긴 것이 아니면 모두 나온다.
       --all = 경로만 한 줄에 하나씩(정리 대상에서 빼는 데 쓴다)
   count --vault <볼트> --tag <태그나 커밋 번호> [--all]
@@ -117,9 +117,9 @@ def left_out(vault, every):
     other = [p for p in out if key(p) not in ignored]
     lines = []
     if first:
-        lines += ["git 이 무시하는 노트 %d개는 이번 정리에서 뺍니다 — 옮긴 뒤 되돌리면 없어질 수 있습니다. (앞 %d개)" % (len(first), SHOW)] + first[:SHOW]
+        lines += ["git 이 무시하는 노트 %d개는 이번 정리에서 뺍니다 — 정리 앞의 글이 git 에 남지 않습니다. (앞 %d개)" % (len(first), SHOW)] + first[:SHOW]
     if other:
-        lines += ["되돌려도 돌아오지 않는 노트 %d개도 이번 정리에서 뺍니다 — 볼트 안의 다른 git 저장소에 있거나, 링크이거나, git 이 고침을 보지 않게 해 둔 노트입니다. (앞 %d개)" % (len(other), SHOW)] + other[:SHOW]
+        lines += ["정리 앞의 글을 git 에서 꺼낼 수 없는 노트 %d개도 이번 정리에서 뺍니다 — 볼트 안의 다른 git 저장소에 있거나, 링크이거나, git 이 고침을 보지 않게 해 둔 노트입니다. (앞 %d개)" % (len(other), SHOW)] + other[:SHOW]
     if max(len(first), len(other)) > SHOW:
         lines.append("빼는 노트 전부 보기: python3 -I -B %s left-out --vault %s --all" % (shlex.quote(os.path.abspath(__file__)), shlex.quote(vault)))
     return "\n".join(lines)

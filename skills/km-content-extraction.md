@@ -58,7 +58,7 @@ WebFetch({ url: "[URL]", prompt: "전체 내용 추출" })
 | **YouTube** | `youtube-transcript-api` → `yt-dlp` 폴백 | 썸네일만 | → km-youtube-transcript.md |
 | **소셜 미디어** | 브라우저 자동 탐색(Aside → ego lite) ⭐ (실패 이유 기록 · 둘 다 없으면 지어내지 않고 알림) | 미디어 URL 수집 | → km-social-media.md |
 | **일반 웹 페이지** | 브라우저 자동 탐색(Aside → ego lite) ⭐ → 내장 computer-use(켜져 있을 때) → WebFetch | img/figure 파싱 | 이 문서 |
-| PDF | **kordoc**: `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"` → md 변환 후 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않음) | `<KM_SAVE>/doc/images/input/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
+| PDF | **kordoc**: `npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" --no-header-footer` → md 변환 후 `Read` (kordoc 이 기본 · 작은 PDF 는 `Read` 로 바로 읽어도 됨 · 사용자에게 묻지 않음) | `<KM_SAVE>/doc/images/input/` 스캔 | → 아래 "PDF 파일 — kordoc 하나" |
 | Word (DOCX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.docx"` → **2순위**: `Read` | 임베디드 이미지 설명 추출 | → 아래 "Word 문서" |
 | Excel (XLSX) | **1순위**: `npx -y @firecrawl/anydoc@0.2.4 "<KM_SAVE>/input.xlsx"` (표와 계산값) → 수식 글자를 봐야 하면 openpyxl | 차트 없음 (데이터만) | → 아래 "Excel" — 🔴 저장된 계산값이 없는 수식 칸은 빈칸 · 헤더 밀림 주의 |
 | CSV | `Read` 도구 (anydoc 편입 보류 — 헤더 밀림) | 해당 없음 | → 아래 "CSV" |
@@ -74,6 +74,7 @@ WebFetch({ url: "[URL]", prompt: "전체 내용 추출" })
 > npx -y kordoc@latest "<KM_SAVE>/input.hwp" -d "<KM_SAVE>/doc"   # HWP3/HWP/HWPX/HWPML/PDF/PPTX/XLS/XLSX/DOCX/이미지(OCR 자동 적용) → Markdown
 > ```
 >
+> - kordoc 줄은 Bash 의 `timeout` 을 600000 으로 부른다(긴 문서는 변환에 2분 가까이 걸리고, 처음에는 도구를 받느라 몇 분 더 걸린다).
 > - 변환된 md 는 **원문 보존 검증**(표 행수·수치 표본 대조) 후 사용한다.
 > - kordoc = 늘 최신판(`@latest`) — npx 캐시에 옛 판이 있어도 실행할 때 npm 에서 최신판을 확인해 받는다(2026-11-17 확인: 캐시의 4.24.45 가 4.24.83 으로 바뀜). 최신판 변환이 실패하면(오류로 끝나거나 산출 md 가 없거나 비면) 마지막으로 확인한 판으로 한 번 더 돌린다: 같은 줄에서 `@latest` 만 `@4.24.83` 으로(2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 각 1건 변환 확인). anydoc 은 0.2.4 고정 그대로 — 올릴 때는 `npm view <패키지> version` 으로 새 판을 확인하고 한 번 돌려 본 뒤 이 줄과 호출을 함께 바꾼다.
 > - PDF 는 따로 설치할 것이 없다 — kordoc 4.24.82 부터 패키지 안에 든 엔진으로 PDF 를 읽는다(`pdfjs-dist` 빠짐 · kordoc 변경 기록). OCR 런타임은 kordoc 의 선택 의존성으로 함께 설치된다(4.15.7 실측 · 4.24.83 패키지 정보에서도 선택 의존성). 4.24.83 은 2026-11-17 HWP·HWPX·PDF·DOCX·XLSX 변환을 다시 확인 · OCR 은 다시 확인하지 않음. OCR 모델은 첫 사용 때 자동으로 받는다 — 스캔 PDF `--ocr-mode on`(~18MB) · 수식 `--formula-ocr`(~155MB).
@@ -141,7 +142,7 @@ WebFetch({ url: "[URL]", prompt: "전체 내용 추출" })
 
 Step 1: kordoc 으로 PDF 전체를 한 번에 Markdown 으로 변환 (쪽수와 상관없이 호출 한 번)
 
-  npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"
+  npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" --no-header-footer
   → <KM_SAVE>/doc/input.md
 
 Step 2: 변환 md 에서 목차/구조 파악
@@ -185,7 +186,7 @@ Step 4: 결과 통합
 → 5개 Read 도구 병렬 호출:
 
 동일 메시지에서:
-1. Bash: npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" → Read(file_path="<KM_SAVE>/doc/input.md")   # PDF 는 kordoc 변환 md 를 읽는다
+1. Bash: npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" --no-header-footer → Read(file_path="<KM_SAVE>/doc/input.md")   # PDF 는 kordoc 변환 md 를 읽는다
 2. Read(file_path="doc2.docx")
 3. Read(file_path="doc3.xlsx")
 4. Bash: npx -y kordoc@latest "<KM_SAVE>/input-4.pptx" -d "<KM_SAVE>/doc" --charts → Read(file_path="<KM_SAVE>/doc/input-4.md")   # PPT 도 kordoc
@@ -348,13 +349,14 @@ PDF 는 kordoc 으로 Markdown 으로 바꾼 뒤 그 md 를 읽는 것이 기본
 #### 변환
 
 ```bash
-cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.pdf" && npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc"
+cp -- "$(cat "<KM_SAVE>/file.txt")" "<KM_SAVE>/input.pdf" && if python3 -I -B "<KM_DIR>/km_first_fetch.py" "<KM_SAVE>"; then npx -y kordoc@latest "<KM_SAVE>/input.pdf" -d "<KM_SAVE>/doc" --no-header-footer; fi
 # 출력: <KM_SAVE>/doc/input.md
 #       그림이 있으면 <KM_SAVE>/doc/images/input/ (그림 파일 + manifest.json) — md 에는 ![image](images/input/image_001.png) 꼴로 들어간다
 Read("<KM_SAVE>/doc/input.md")
 ```
 
 - 변환 md 는 임시 폴더에 둔다(원본 PDF 옆·vault 안에 두지 않는다).
+- `--no-header-footer` 는 빼지 않는다. 빼면 kordoc 이 쪽 맨 위와 맨 아래의 본문 줄까지 머리글·바닥글로 보고 지우는 때가 있다. 쪽마다 되풀이되는 문서 이름과 쪽 번호는 노트에 옮기지 않는다.
 - 작은 PDF 를 `Read` 로 바로 읽을 때도 원본이 아니라 이 사본(`<KM_SAVE>/input.pdf`)을 연다. 한글이 든 경로에서 Read 가 오류를 낸 사례가 있다(Claude Code GitHub Issue #18285 · #14392).
 - 변환된 md 는 **원문 보존 검증**(표 행수·수치 표본 대조) 후 사용한다.
 - 2026-12-15 맥 실측(kordoc 4.25.87): 1쪽 PDF → md 1개 · 40쪽 PDF(그림 1장) → md 1개 + `images/<문서 이름>/image_001.png` + `manifest.json`, 변환 5초.

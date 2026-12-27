@@ -27,10 +27,14 @@
 All you need is Claude Code and Python 3. Obsidian is not required.
 
 ```text
-/plugin marketplace add treylom/knowledge-manager
-/plugin install km@knowledge-manager
+/plugin marketplace add treylom/tofukyung-plugins
+/plugin install km@tofukyung-plugins
 /km:setup
 ```
+
+**Turn on auto-update.** Go to `/plugin` → **Marketplaces** → **tofukyung-plugins** → **Turn on auto-update**, and new versions are downloaded for you. `tofukyung-plugins` also lists our other plugins, but only the ones you install yourself are installed.
+
+**Already installed as `km@knowledge-manager`?** You don't have to move. You keep getting new versions there. If you want to move, see [Moving from the Old Marketplace](docs/guide.en.md#moving-from-the-old-marketplace).
 
 **Using 2.0.2 or earlier? Update first.** Version 2.0.3 fixes an issue where notes could disappear during vault cleanup ([Install and Update](docs/guide.en.md#install-and-update)).
 
@@ -68,7 +72,7 @@ KM doesn't stop after saving a file. Here is how one short club memo ("Gym under
 
 Save web links, YouTube videos, PDFs, Korean HWP/HWPX documents, and text files as Markdown notes with one `/km:knowledge-manager` command. In our walkthrough, saving the club memo creates a new note with date, tags, source, and related-note fields, linked via a wikilink to the existing "Regular Meetup Guide" note. You choose whether to keep one note or split it into several when you save ([how notes are split](#how-notes-are-split-and-saved)).
 
-The released KM 2.0.4 supports saving web links and documents, and you can organize a folder of exported KakaoTalk TXT files with `/km:bulk <folder>`. Direct import from Slack or Discord and a dedicated command to convert past chats into notes are not included.
+KM 2.0.6 supports saving web links and documents, and you can organize a folder of exported KakaoTalk TXT files with `/km:bulk <folder>`. Direct import from Slack or Discord and a dedicated command to convert past chats into notes are not included.
 
 <details>
 <summary><b>See the real save screen</b></summary>
@@ -94,8 +98,8 @@ KM never moves or deletes your original file. It does not copy the original file
 
 Out of the box, KM starts with your **local index** alone; you add **past chats** and the **search server** only when needed. KM searches in order: past chats → search server → local index. You do not need to install the search server, but unless you turn it off, KM first checks your machine's default address for a server and moves on if there is no reply. Your **local index** still runs on every search even when the search server is on, and past chats are shown separately, never merged into your notes. For details, see [what goes into the index](#what-goes-into-the-sqlite-index) and [how it shares the work with memory-bank](#how-it-shares-the-work-with-memory-bank).
 
-To run without the server, add `"search": { "graphrag": false }` to `km-config.json` in the folder where you launch Claude Code ([how to turn it off and limits](docs/guide.en.md#kmsearch--search-your-vault)).
-Version 2.0.4 only checks note paths and filenames to tell whether a server belongs to another vault, so notes with the same name can be misread. Do not connect a server that indexes a different vault.
+To run without the server, add `"search": { "graphrag": false }` to `km-config.json` in the folder you set up or at the top of your vault. KM sees that it is off no matter which folder you search from. If you rename or move the vault folder, run `/km:setup` again in the folder that has that file ([how to turn it off and limits](docs/guide.en.md#kmsearch--search-your-vault)).
+Server results are shown only when the index is recorded as belonging to this vault. If KM cannot confirm that, it hides them and tells you why and how to bring them back in one line.
 
 | Method | What it searches | When to use | How to enable | Benefit |
 |---|---|---|---|---|
@@ -105,7 +109,7 @@ Version 2.0.4 only checks note paths and filenames to tell whether a server belo
 | Tier 3–4 · Fallback | Obsidian connection, exact text search | When earlier steps miss | Automatic (Obsidian connection if configured) | Checks once more even before you build an index |
 | Add-on · Read and search again | New queries derived from the notes first found | When an answer spans several notes | Optional · deep/wide search + server, `KURE-Reranker-nano`, approval, > 50 notes indexed on the search server, and usable clues | Found more evidence split across multiple notes in our tests (conditions in Benchmarks below) |
 
-Within the same chat window, you can ask follow-up questions like "Why did we move it to Sunday?" Automatic context carry-over across separate chat windows is not in 2.0.4 yet.
+Within the same chat window, you can ask follow-up questions like "Why did we move it to Sunday?" Automatic context carry-over across separate chat windows is not available yet.
 
 ---
 
@@ -219,7 +223,7 @@ Full test conditions and sources are in [Benchmark details](docs/benchmarks.en.m
 
 Ask something like "Synthesize the meetup notes in my vault and save them as a single note in the project folder," and KM gathers the scattered notes into one new note—such as "Next Meetup Prep"—with wikilinks back to every source note.
 
-A dedicated one-click command to save an on-screen answer directly is not in 2.0.4 yet.
+A dedicated one-click command to save an on-screen answer directly is not available yet.
 
 ---
 
@@ -301,7 +305,7 @@ If you have already saved the same source, KM asks whether to **update the exist
 
 ### How Links Are Made
 
-1. **It looks for notes to connect.** Before saving, KM searches the vault for related notes by title, tags, and words in the text. From notes with many links it follows one or two more steps. If you have built the graph index, it checks that too.
+1. **It looks for notes to connect.** Before saving, KM searches the vault for related notes by title, tags, and words in the text. From notes with many links it follows one or two more steps. If you have built a graph index for this vault, it checks that too.
 2. **It puts links in three places.** It picks the 3 to 5 closest notes and adds them to `related` in the header, to the text as `[[note name]]`, and adds a link to a map note. If the folder has no map note, KM first makes `<folder name>-MOC.md`.
 3. **A script checks them.** Every note needs at least one link, including one to a map note (map notes themselves are not checked). If the check fails, KM fixes the note and tries up to two more times. If it still fails, KM stops saving and tells you.
 4. **Closer notes get a more visible place.** This happens when you choose the "normal" or "maximum" connection level. Claude estimates the score from the table below. It is not a score measured by a program.
@@ -368,6 +372,15 @@ The local index behind `/km:search` uses FTS5, the text search built into SQLite
 
 You don't need to memorize commands. Mention "vault" or "my notes" in plain language (for example, "Save this article to my vault"), and KM suggests the right `/km:` command to Claude. Commands that create or edit many notes at once—`/km:bulk` and `/km:reform`—always show a plan and wait for your confirmation first.
 
+### Look in my notes before answering (recommended)
+
+If you just ask "what fee did we agree on last time?" — no command, no "vault" — Claude may answer without opening your notes. With this turned on, Claude is told to look in your notes first. It is off until you turn it on, and `/km:setup` asks you about it.
+
+- On: `/km:setup search-first on`
+- Off: `/km:setup search-first off`
+
+It is only a reminder. Claude decides which search to use and when to skip it (coding work, for example), so it can miss. A search makes the answer take that much longer. It works when KM is installed as a plugin, in the folder that has `km-config.json` and the folders inside it.
+
 ### Everyday commands
 
 | Command | What it does | Example |
@@ -385,7 +398,7 @@ You don't need to memorize commands. Mention "vault" or "my notes" in plain lang
 |---|---|---|
 | `/km:bulk` | Imports a whole folder of files (`.md`, `.txt`, `.pdf`) into notes at once | `/km:bulk ~/docs --plan` |
 | `/km:interview` | 15-minute guided chat on how to structure your vault → 1 design doc | `/km:interview` |
-| `/km:reform` | Reorganizes folders, frontmatter, and links in bulk (plan first) | `/km:reform plan` |
+| `/km:reform` | Reorganizes folders, frontmatter, and links in bulk (plan first). When a note does not show up in search, `find` shows why and fixes it | `/km:reform plan` |
 | `/km:tiro` | Imports summaries and transcripts from Tiro AI meeting notes ([guide](docs/tiro-import.md)) | `/km:tiro setup` |
 
 #### Maintenance
@@ -393,9 +406,9 @@ You don't need to memorize commands. Mention "vault" or "my notes" in plain lang
 | Command | What it does | Example |
 |---|---|---|
 | `/km:setup` | One-time setup for vault path, tools, and profile | `/km:setup` |
-| `/km:index` | Manages the serverless local body index (SQLite) and excluded folders | `/km:index status` |
+| `/km:index` | Manages the serverless local body index (SQLite) and excluded folders. `search <question>` looks things up in that index alone | `/km:index status` |
 | `/km:tofugraph` | Installs, checks, and repairs the optional search server (GraphRAG) | `/km:tofugraph` |
-| `/km:km-update` | Shows the command to upgrade and preserves cloned-repo settings | `/km:km-update` |
+| `/km:km-update` | Shows the command to upgrade, asks once whether to turn on automatic updates, and preserves cloned-repo settings | `/km:km-update` |
 
 </details>
 
@@ -419,7 +432,7 @@ You don't need to memorize commands. Mention "vault" or "my notes" in plain lang
 Keep these eight points in mind to use KM safely:
 
 - **Using 2.0.2 or earlier? Update first**: Version 2.0.3 fixes an issue where notes could disappear during vault cleanup. See [Install and Update](docs/guide.en.md#install-and-update) (if you cloned the repository, see [Updating a Cloned Repository](docs/guide.en.md#updating-a-cloned-repository)).
-- **Commit before reorganizing your vault**: `/km:reform apply` and major vault restructuring only run in a git-tracked vault with a clean working tree. Asking Claude informally to move a few notes skips this check, so commit first—and avoid editing notes while a reform is running, since rolling back removes those edits too.
+- **Commit before reorganizing your vault**: `/km:reform apply` and major vault restructuring only run in a git-tracked vault with a clean working tree. Asking Claude informally to move a few notes skips this check, so commit first—and avoid editing notes while a reform is running, since a note changed by both you and the reform is left out of a rollback.
 - **Excluded folders are not a privacy lock**: Folders excluded via `/km:index exclude` are skipped by KM search, save, indexing, and vault maps, but Claude can still open them if you ask directly. Link checks, syntax checks, and `/km:reform` also inspect excluded folders, so note titles may appear there.
 - **Never commit files containing tokens**: Keep `km-config.json` (when it holds a Notion token), its backups, and `.mcp.json` in `.gitignore` and out of git. See [Managing Files with Tokens](docs/guide.en.md#managing-files-with-tokens) for step-by-step instructions.
 - **Past-chat search (`memory-bank`) reads and copies all conversations on this computer**: It is an optional plugin that reads every Claude Code conversation on your computer to build a separate index copy. Keep this in mind before installing it.

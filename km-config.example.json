@@ -5,11 +5,14 @@
 
   "routing": {
     "auto": true,
-    "_auto_help": "true = 말하는 상황에 맞는 /km: 명령 하나를 자동으로 권합니다(권하기만 · 실행은 하지 않음). false = 끄기. 환경 변수 KM_AUTO_ROUTE=off 로도 끌 수 있습니다."
+    "_auto_help": "true = 말하는 상황에 맞는 /km: 명령 하나를 자동으로 권합니다(권하기만 · 실행은 하지 않음). false = 끄기. 환경 변수 KM_AUTO_ROUTE=off 로도 끌 수 있습니다.",
+    "searchFirst": false,
+    "_searchFirst_help": "true = 답하기 전에 내 노트를 먼저 찾아보라고 Claude 에게 알립니다(켜기를 권장 · 기본은 꺼짐). 켜기와 끄기: /km:setup search-first on · off."
   },
 
   "search": {
-    "_memoryBank_help": "지난 대화 검색(memory-bank 플러그인). 안 적으면 플러그인이 켜져 있을 때만 함께 찾습니다. \"memoryBank\": false = KM 에서는 찾지 않음 · \"ask\" = true 로 바꾸기 전에는 찾지 않고 켜는 법만 알림 · true = 플러그인을 꺼 두었어도 깔려 있으면 찾음"
+    "_memoryBank_help": "지난 대화 검색(memory-bank 플러그인). 안 적으면 플러그인이 켜져 있을 때만 함께 찾습니다. \"memoryBank\": false = KM 에서는 찾지 않음 · \"ask\" = true 로 바꾸기 전에는 찾지 않고 켜는 법만 알림 · true = 플러그인을 꺼 두었어도 깔려 있으면 찾음",
+    "_sameVaultServer_help": "다른 컴퓨터의 검색 서버를 쓸 때만. 그 서버가 이 볼트를 색인한 것이 맞으면 \"sameVaultServer\": \"http://주소:번호\" 를 적습니다. 적기 전에는 그 서버의 결과를 숨깁니다(이 컴퓨터의 서버는 스스로 확인하므로 적지 않음)"
   },
 
   "storage": {
@@ -31,7 +34,9 @@
       "_researchRoot_help": "Research 노트 루트 (vault 상대경로). 예: 'Research' 또는 'Library/Research'",
       "defaultFolder": "Zettelkasten",
       "researchFolder": "Research",
-      "threadsFolder": "Threads"
+      "threadsFolder": "Threads",
+      "noteName": "",
+      "_noteName_help": "노트 파일 이름의 모양. 예: \"YYYY-MM-DD 제목\" · \"제목-YYYYMMDD\" (쓸 수 있는 자리: 제목 YYYY YY MM DD HHmm). 비워 두면 저장할 폴더의 노트들이 쓰는 모양을 보고, 다르면 알맞은 이름을 한 번 권합니다. false = 권하지 않음"
     },
 
     "notion": {

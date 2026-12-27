@@ -15,6 +15,9 @@
   ⓗ 색인 없음 = skip(missing) · 새로 안 지음 ⓘ 뒤에서 짓고 곧바로 돌아옴 · 새 노트 들어감 · 뺀 폴더 그대로
   ⓙ 살아 있는 잠금 = queued(.again) · 색인 안 건드림 ⓚ 죽은 pid · 30분 넘은 잠금 = 넘겨받아 지음
   ⓛ 짓는 사이 새 요청 = 끝난 뒤 한 번 더(최대 3회) · 잠금 지움
+  search(질문으로 찾기 · 읽기만):
+  ⓟ 순위 = 같은 질문으로 km_fts5_ws.py query 를 직접 부른 것과 같음 · 볼트와 색인 그대로 ⓠ 색인 없음 = rebuild 를 권하고 끝 · 새로 안 지음 · 볼트를 훑지 않음
+  ⓡ 볼트 모름 = rc 3 ⓢ 따옴표와 셸 글자가 든 질문 = 명령 글의 블록 그대로 ⓣ 뺀 폴더의 노트 = 안 나옴 · 뺀 폴더를 모르면 하나도 안 나옴
 """
 import contextlib
 import importlib.util
@@ -242,7 +245,7 @@ class KmIndex(unittest.TestCase):
             if unknown:
                 write(config, "{깨진 설정")
 
-            def fake_build(fts, vault, dbp, excludes, fmt, head="", why="", asks=asks):
+            def fake_build(fts, vault, dbp, excludes, fmt, head="", why="", asks=asks, **_more):
                 calls.append((dbp, excludes, config in why))
                 if len(calls) <= asks:
                     open(again, "w").close()  # 짓는 사이 들어온 새 요청
@@ -322,6 +325,124 @@ class KmIndex(unittest.TestCase):
                                timeout=120)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertIn(want, r.stdout, (form, r.stdout))
+
+    # ── search ──
+    def ask(self, text, *more, cwd=None):
+        q = os.path.join(self.base, "ask.txt")
+        write(q, text + "\n")
+        return self.run_idx("search", "--from", q, *(more or ("--vault", self.vault)), cwd=cwd)
+
+    def direct(self, text):
+        """km_fts5_ws.py 를 직접 부른 순위."""
+        r = subprocess.run([sys.executable, "-I", "-B", os.path.join(ROOT, "scripts", "km_fts5_ws.py"), "query", "--vault", self.vault, "--q", text],
+                           env=self.env, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        return [h[0] for h in json.loads(r.stdout)["hits"]]
+
+    @staticmethod
+    def ranks(out):
+        return [m[1] for m in re.finditer(r"(?m)^\d+\. (.+?\.md)(?: § .*)?$", out)]
+
+    def bytes_of(self, top):
+        out = {}
+        for d, _, files in os.walk(top):
+            for n in files:
+                with open(os.path.join(d, n), "rb") as f:
+                    out[os.path.join(d, n)] = f.read()
+        return out
+
+    def test_p_search_rank_is_the_same_as_calling_the_script(self):
+        for i in range(14):
+            write(os.path.join(self.vault, "40-기록", "검색 기록 %02d.md" % i), "# 기록 %d\n%s임베딩 이야기.\n" % (i, "검색 증강 " * (i % 5)))
+        self.run_idx("rebuild", "--vault", self.vault)
+        before = self.bytes_of(self.vault), self.bytes_of(self.cache)
+        for q in ("검색 증강이 뭐야?", "임베딩", "논문", '"검색 증강" 임베딩'):
+            rc, out = self.ask(q)
+            self.assertEqual(rc, 0, out)
+            self.assertEqual(self.ranks(out), self.direct(q), q)
+            self.assertTrue(self.ranks(out), q)
+        self.assertRegex(out, r"노트 18개 · 마지막으로 지은 시각 \d{4}-\d\d-\d\d \d\d:\d\d")
+        rc, out = self.ask("임베딩", "--vault", self.vault, "--format", "json")
+        self.assertEqual([h["note"] for h in json.loads(out)["hits"]], self.direct("임베딩"))
+        rc, out = self.ask("두리안스무디")
+        self.assertEqual((rc, self.ranks(out)), (0, []))
+        self.assertIn("찾지 못했습니다", out)
+        self.assertEqual((self.bytes_of(self.vault), self.bytes_of(self.cache)), before, "읽기만 해야 한다")
+
+    def test_q_search_without_index_suggests_rebuild_and_stops(self):
+        rc, out = self.ask("임베딩")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("/km:index rebuild", out)
+        self.assertEqual(self.ranks(out), [])
+        self.assertFalse(self.status()["db_exists"], "묻지 않고 새로 지었다")
+        spec = importlib.util.spec_from_file_location("km_index_no_walk", IDX)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.run_idx("rebuild", "--vault", self.vault)
+        real, seen = os.walk, []
+        os.walk = lambda *a, **k: seen.append(a) or real(*a, **k)
+        old = {k: os.environ.get(k) for k in ("HOME", "KM_BODY_FTS_CACHE_DIR")}
+        os.environ.update(HOME=self.base, KM_BODY_FTS_CACHE_DIR=self.cache)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(mod.main(["search", "--from", os.path.join(self.base, "ask.txt"), "--vault", self.vault]), 0)
+        finally:
+            os.walk = real
+            for k, v in old.items():
+                os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+        self.assertTrue(self.ranks(said.getvalue()))
+        self.assertEqual(seen, [], "볼트를 훑었다")
+
+    def test_r_search_without_vault_or_question(self):
+        self.run_idx("rebuild", "--vault", self.vault)
+        rc, out = self.ask("임베딩", "--format", "lines")
+        self.assertEqual(rc, 3, out)
+        self.assertIn("/km:setup", out)
+        self.assertEqual(self.ask("")[0], 2)
+        self.assertEqual(self.run_idx("search", "--vault", self.vault)[0], 2)
+        rc, out = self.run_idx("search", "임베딩", "--vault", self.vault)
+        self.assertEqual(rc, 2, out)
+        self.assertIn("--from", out)   # 질문은 파일로만
+        for form in ("status", "rebuild"):
+            self.assertEqual(self.run_idx(form, "--from", os.path.join(self.base, "ask.txt"), "--vault", self.vault)[0], 2)
+
+    def test_s_search_block_with_quotes_and_shell_letters(self):
+        with open(CMD, encoding="utf-8") as f:
+            text = f.read()
+        blocks = re.findall(r"```bash\n(.*?)```", text, re.S)
+        block = [b for b in blocks if " search " in b]
+        self.assertEqual(len(block), 1)
+        self.assertNotRegex(text[text.index("## 찾기"):], r"(?m)^\s*(?:find|grep|rg|ls) ")
+        self.run_idx("rebuild", "--vault", self.vault)
+        cfg_dir = os.path.join(self.base, "proj")
+        write(os.path.join(cfg_dir, "km-config.json"), json.dumps({"storage": {"obsidian": {"vaultPath": self.vault}}}))
+        q = "\"$(touch %s/x)\" `touch %s/y` '; touch %s/z' $HOME 임베딩 \\" % ((self.base,) * 3)
+        save = os.path.join(self.base, "km-save.a")
+        write(os.path.join(save, "ask.txt"), q + "\n")
+        r = subprocess.run(["bash", "-c", block[0].replace("${CLAUDE_PLUGIN_ROOT}", ROOT).replace("<KM_SAVE>", save)], env=self.env, cwd=cfg_dir, capture_output=True, text=True, timeout=120)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.ranks(r.stdout), self.direct(q))
+        self.assertIn("20-개념/임베딩.md", self.ranks(r.stdout))
+        self.assertEqual([n for n in "xyz" if os.path.exists(os.path.join(self.base, n))], [])
+
+    def test_t_search_keeps_left_out_folders_out(self):
+        self.run_idx("rebuild", "--vault", self.vault)
+        self.assertEqual(self.ranks(self.ask("고구마케이크")[1]), ["비공개/일기.md"])
+        write(os.path.join(self.vault, "km-config.json"), json.dumps({"search": {"excludeDirs": ["비공개"]}}, ensure_ascii=False))
+        self.assertNotIn("일기", self.ask("고구마케이크")[1])   # 색인을 지은 뒤에 뺀 폴더도
+        write(os.path.join(self.vault, "km-config.json"), "{깨진 설정")
+        rc, out = self.ask("임베딩")
+        self.assertEqual((rc, self.ranks(out)), (2, []), out)
+        self.assertIn("어느 폴더를 빼야 하는지", out)
+
+    def test_u_command_text_says_when_to_use_search(self):
+        with open(CMD, encoding="utf-8") as f:
+            text = f.read()
+        head = text[:text.index("\n---", 4)]
+        for w in ("search", "로컬 색인으로 찾아", "로컬 SQLite 색인"):
+            self.assertIn(w, head)
+        for w in ("다른 방법으로 다시 찾지 않는다", "sqlite3", "Write"):
+            self.assertIn(w, text[text.index("## 찾기"):])
 
     def test_o_status_words_for_broken_index(self):
         """색인 파일이 깨졌을 때도 안내 글은 /km:index 낱말 — «build 를 다시» 0 · «/km:index rebuild 로 다시» 1 · 판정(json)은 그대로."""

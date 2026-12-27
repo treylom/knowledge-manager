@@ -18,9 +18,13 @@ $ARGUMENTS
 ```bash
 # VAULT_PATH 결정 — search.md Phase -1 규칙 그대로(추측 금지)
 if [ -z "$VAULT_PATH" ]; then
-  VAULT_PATH="$(python3 -c "import json,sys;d=json.load(open('km-config.json',encoding='utf-8-sig'));print(d.get('storage',{}).get('obsidian',{}).get('vaultPath',''))" 2>/dev/null)"
+  KM_DIR="${CLAUDE_PLUGIN_ROOT}/scripts"
+  [ -f "$KM_DIR/km_where.py" ] || KM_DIR=".claude/scripts"
+  [ -f "$KM_DIR/km_where.py" ] || KM_DIR="$(dirname "$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_where.py 2>/dev/null | sort -V | tail -1)")"
+  # 설정이 있는데 못 읽으면(다른 창이 바꾸다 꺼진 것도) 다른 볼트로 넘어가지 않고 묻는다
+  VAULT_PATH="$(python3 -I -B -c 'import sys; sys.path.insert(0, sys.argv[1]); import km_where as w; f = "km-config.json"; w.raw(f); print(w.named(f))' "$KM_DIR" 2>/dev/null)" || CONFIG_BAD=1
 fi
-if [ -z "$VAULT_PATH" ]; then
+if [ -z "$VAULT_PATH" ] && [ -z "${CONFIG_BAD:-}" ]; then
   OBSIDIAN_JSON=$(ls -1 "$HOME/Library/Application Support/obsidian/obsidian.json" /mnt/c/Users/*/AppData/Roaming/obsidian/obsidian.json "$APPDATA/obsidian/obsidian.json" 2>/dev/null | head -1)
   [ -n "$OBSIDIAN_JSON" ] && VAULT_PATH="$(python3 -c 'import json,sys;d=json.load(open(sys.argv[1]))["vaults"];print("\n".join(v["path"] for v in d.values() if v.get("open")))' "$OBSIDIAN_JSON" | head -1)"
 fi
@@ -33,6 +37,10 @@ done
 PROFILE="${VAULT_PATH}/_meta/USER-PROFILE.md"; PROFILE_EXISTS=0
 [ -f "$PROFILE" ] && PROFILE_EXISTS=1
 echo "STRUCT_DOCS=${STRUCT_DOCS}/3 PROFILE_EXISTS=${PROFILE_EXISTS}"
+KM_SWAP="${CLAUDE_PLUGIN_ROOT}/scripts/km_swap.py"
+[ -f "$KM_SWAP" ] || KM_SWAP=".claude/scripts/km_swap.py"
+[ -f "$KM_SWAP" ] || KM_SWAP="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_swap.py 2>/dev/null | sort -V | tail -1)"
+[ -z "$VAULT_PATH" ] || echo "지금 설계의 $(python3 -I -B "$KM_SWAP" state --of "${VAULT_PATH}/_meta/KM-DESIGN.md")"   # §3 에서 쓴다
 
 if [ "$STRUCT_DOCS" -lt 3 ]; then
   echo "⚠️ 구조 문서 없음 — /km:setup 재실행 안내"
@@ -75,18 +83,23 @@ fi
 
 ## 3. 산출 KM-DESIGN
 
-`_meta/KM-DESIGN.md` 골격을 heredoc 으로 생성한다. 이미 있으면 `.bak-<타임스탬프>` 로 보존한 뒤 재생성한다(끊긴 이전 초안을 덮어쓰기 전에 남겨 둔다).
+`_meta/KM-DESIGN.md` 골격을 heredoc 으로 생성한다. 이미 있으면 앞 설계는 지우지 않고 볼트의 숨은 폴더 `.km-kept` 에 남긴다. 새 설계를 끝까지 쓴 뒤에만 바꾸고, 못 하면 앞 설계가 제자리에 있다. «그대로 둠»이 나오면 바꾸지 못한 것이라고 말하고, «사본» 자리는 결과에 적는다.
+
+블록의 `<설계 지문>` 자리에는 §0 에서 찍힌 «지금 설계의 지문:» 뒤의 글자(없던 때는 «없음»)를 넣는다. 상담하는 동안 설계 문서가 달라졌거나 지워졌거나 새로 생겼으면 «찍어 둔 때와 달라졌습니다»가 나오고 바꾸지 않는다. 그때는 지금의 설계를 읽어 무엇이 달라졌는지 말하고, 바꿔도 되는지 물은 뒤에만 그 줄에 찍힌 «지금 지문»으로 다시 친다.
 
 ```bash
-DESIGN="${VAULT_PATH}/_meta/KM-DESIGN.md"
+DESIGN="${VAULT_PATH}/_meta/KM-DESIGN.md"; WAS="<설계 지문>"
 mkdir -p "${VAULT_PATH}/_meta"
-[ -f "$DESIGN" ] && cp "$DESIGN" "${DESIGN}.bak-$(date +%Y%m%d-%H%M%S)"
+NEW="${VAULT_PATH}/_meta/.KM-DESIGN.$(date +%Y%m%d-%H%M%S)-$$.tmp"   # 이번 실행만 쓰는 이름
+KM_SWAP="${CLAUDE_PLUGIN_ROOT}/scripts/km_swap.py"
+[ -f "$KM_SWAP" ] || KM_SWAP=".claude/scripts/km_swap.py"
+[ -f "$KM_SWAP" ] || KM_SWAP="$(ls -d "$HOME"/.claude/plugins/cache/*/km/*/scripts/km_swap.py 2>/dev/null | sort -V | tail -1)"
 COMPLETENESS="${KM_INTERVIEW_COMPLETENESS:-full}"   # 앵커 5개 다 못 채우고 끊기면 partial
 SECA="## A 현황 진단"; SECB="## B 폴더 설계안"; SECC="## C MOC 지도 초안"
 SECD="## D wiki 대상/비대상 표"; SECE="## E 스킬 추천 순서"
 SECF="## F 첫 2주 루틴 + 재상담 트리거"; SECG="## G 3문서 개정안"
 export DESIGN COMPLETENESS SECA SECB SECC SECD SECE SECF SECG VAULT_PATH
-cat > "$DESIGN" <<EOF
+cat > "$NEW" <<EOF || { rm -f "$NEW"; echo "새 설계를 다 쓰지 못해 멈춤 — 앞 설계는 그대로입니다"; exit 1; }
 ---
 schema_version: km-design-v1
 based_on: [USER-PROFILE, START-HERE, VAULT-STRUCTURE, MOC-Map]
@@ -124,7 +137,9 @@ ${SECG}
 
 (VAULT-STRUCTURE/MOC-Map 델타 — 추가·이동·삭제 행. 적용은 사용자 승인 후 /km:reform plan)
 EOF
-echo "저장: $DESIGN (completeness=${COMPLETENESS})"
+# 마지막 절까지 다 들었는지 본 뒤에 바꾼다. 앞 설계는 남기고, 못 바꾸면 제자리에 둔다
+if grep -qF "$SECG" "$NEW" && python3 -I -B "$KM_SWAP" renew --vault "$VAULT_PATH" --new "$NEW" --to "$DESIGN" --was "$WAS"; then rm -f "$NEW"; echo "(completeness=${COMPLETENESS})"
+else rm -f "$NEW"; echo "새 설계를 놓지 못해 멈춤 — 앞 설계는 그대로입니다"; exit 1; fi
 ```
 
 ## 4. 개정안 → reform 인계

@@ -28,23 +28,23 @@
     + 시한 초과면 다시 1회(6.1판 재시도 규칙 그대로 · 남은 마감 ≥ 호출 시한) · 확장 단계는 중단 그대로.
   · 6.2판 ②: 추천 태그 검색은 시한에 안 걸린 호출만 센다 — 전부 시한이면 TAG_REC_STATE=timeout · KM_STAGES tagrec=timeout:0
     (섞이면 used(<시한 아닌 수>)).
-  · 6.2판 ③: 같은/다른 볼트 = 대본이 다시 확인 — --tier1-paths(Tier 1 결과 source_note 상위 · «|» 구분)의 앞 N건
+  · 6.2판 ③ · 2.0.6: 앞 단계가 same 이라 한 것을 한 번 더 확인 — --tier1-paths(Tier 1 결과 source_note 상위 · «|» 구분)의 앞 N건
     (KM_VMODE_TOP · 기본 3 · 볼트 상대 경로만 셈: 절대경로·«..»는 뺌 · 앞 «./» 뗌)을 VAULT_PATH 아래에서 파일로 확인 →
-    하나라도 있으면 same · 0건이면 other · 대본 값이 --vault-mode(모델 값)를 이긴다 → VAULT_MODE_CHECK=<값>(k/n) model=<모델값>
+    하나도 없으면 other 로 내린다 · 있다고 same 으로 올리지는 않는다(README.md 같은 이름은 어느 볼트에나 있다) → VAULT_MODE_CHECK=<값>(k/n) model=<모델값>
     → VAULT_MODE=<값> 1줄. 셀 경로가 없거나 VAULT_PATH 가 없으면 모델 값 그대로(KM_STAGES vmode=model(<모델값>)).
     덧: 1단 확장 노트 가운데 같은 경로 목록에서 «볼트에 없음»으로 확인된 이름은 부르지 않는다(EXT_DROP=<n> 1줄 · 확인 못 한 이름은 그대로).
   · 6.4판(2026-12-13): VAULT_MODE=other = «서버가 색인한 것이 이 볼트가 아니다»일 뿐 — VAULT_PATH 폴더가 있으면 이 볼트를
     로컬로 정상 검색한다(구조 문서·VS·추천 태그·FTS5·CLI·1단 확장 전부 · 서버가 준 --tier1-top 이름은 다른 볼트 것이라 1단 확장에 안 씀).
     VAULT_PATH 가 비었거나 폴더가 없을 때만 예전처럼 STRUCT_STATE=skip(other) 1줄 + KM_STAGES 1줄(로컬 읽기·CLI 0).
-    끝 줄 = «이 볼트 로컬 검색(<로컬 티어>) · 연결된 서버는 다른 볼트 색인이라 숨김»(--show-other 1 이면 서버 결과도 보인다는 표기)
-    · --graphrag-state disabled(config) = «검색 서버 꺼짐(설정)» · disabled(exclude) = «검색 서버에 묻지 않음(뺀 폴더를 알 수 없음)».
+    끝 줄 = «이 볼트 로컬 검색(<로컬 티어>) · 연결된 서버는 이 볼트의 색인으로 확인되지 않아 숨김»(--show-other 1 이면 서버 결과도 보인다는 표기)
+    · --graphrag-state disabled(config) = «검색 서버 꺼짐(설정)» · disabled(exclude) = «검색 서버에 묻지 않음(뺀 폴더를 알 수 없음 | 볼트 폴더를 찾지 못함)».
   · 출력 ≤ 80줄 · stderr 잡음 0 · 무슨 일이 나도 마지막 줄 = KM_STAGES · 끝 코드 0.
 
 KM_STAGES 칸(순서 고정): vault struct hubs vs tagrec cli ext prop bl ln tag type calls timeouts
   + 6판 덧칸(timeouts 뒤): c_vault c_search c_props c_bl c_ln c_tag mode run
   + 6.1판 덧칸(run 바로 앞): retry = CLI 글자 검색을 다시 부른 수(0|1 · 다시 부른 호출도 calls·c_search·timeouts 에 그대로 셈)
   + 6.2판 덧칸(retry 뒤 · run 앞): cli_try = CLI 글자 검색을 실제로 보낸 수(0|1|2 · 재시도 포함)
-        · vmode = same(k/n)|other(k/n)(대본 확인 · k = 볼트에 있는 수 · n = 본 수)|model(<모델값>)(확인 못 함 · 빈 값 = empty)
+        · vmode = same(k/n)|other(k/n)(대본 확인 · k = 볼트에 있는 수 · n = 본 수 · k 가 있어도 앞 단계가 same 이 아니면 other)|model(<모델값>)(확인 못 함 · 빈 값 = empty)
   prop = 속성을 읽은 노트 수 · bl = 역링크 «건수 합»(CLI 가 준 목록 길이) · ln = 정방향 링크 «건수 합»
   tag = [tag:#…] 줄 수 · type = [type:…]/[status:…] 줄 수 · calls = 실제 CLI 호출 수 · timeouts = 시한 초과 수
   c_* = 실제로 보낸 CLI 명령 종류별 수(c_vault = vault info · c_search = tag: 아닌 search · c_tag = query=tag: search
@@ -595,7 +595,10 @@ class Out:
 
 
 def check_vmode(a):
-    """③ 같은/다른 볼트 다시 확인 → (vmode 칸, 쓸 모드, 볼트에 없다고 확인된 경로 이름 집합 · 있다고 확인된 이름 집합)."""
+    """③ 같은/다른 볼트 다시 확인 → (vmode 칸, 쓸 모드, 볼트에 없다고 확인된 경로 이름 집합 · 있다고 확인된 이름 집합).
+
+    내리기만 한다(2.0.6): 앞 단계(km_search_server.py whose)가 same 이라 해도 경로가 하나도 없으면 other. 경로가 있다는 것만으로
+    same 으로 올리지는 않는다 — README.md · 날짜 노트 같은 이름은 다른 볼트에도 있다."""
     model = a["vault_mode"]
     vp = a["vault_path"]
     try:
@@ -624,7 +627,7 @@ def check_vmode(a):
             break
     k = sum(1 for x in cand[:top] if x in present)
     n = len(cand[:top])
-    mode = "same" if k else "other"
+    mode = "same" if k and model == "same" else "other"
     return "%s(%d/%d)" % (mode, k, n), mode, absent, present
 
 
@@ -845,6 +848,13 @@ def fts_db_path(a, fts_mod):
     return db_path
 
 
+def our_fts_db(a, fts_mod):
+    """fts_db_path 가운데 이 볼트의 색인이라고 적힌 것만 → 자리 · 아니면 "" (까닭은 a["fts_why"])."""
+    db_path = fts_db_path(a, fts_mod)
+    a["fts_why"] = fts_mod.other_vault(db_path, a["vault_path"]) if db_path and a.get("vault_path") and fts_mod is not None else ""
+    return "" if a["fts_why"] else db_path
+
+
 def stage_fts(o, a, st, fts_mod):
     """④.5 로컬 본문 FTS5 색인(선택) — 사용자가 만든 로컬 DB가 있을 때만 실행, 끄기·부재·손상 시 조용히 폴백."""
     raw_mode = (a.get("body_fts") or os.environ.get("KM_BODY_FTS", "auto")).strip().lower()
@@ -860,7 +870,7 @@ def stage_fts(o, a, st, fts_mod):
         st["fts"], st["fts_n"], st["fts_paths"] = "unavailable", 0, []
         o.mark("FTS_STATE=unavailable(no-module) fts_hits=0")
         return
-    db_path = fts_db_path(a, fts_mod)
+    db_path = our_fts_db(a, fts_mod)
     if not db_path or not os.path.isfile(db_path):
         st["fts"], st["fts_n"], st["fts_paths"] = "absent", 0, []
         o.mark("FTS_STATE=absent fts_hits=0")
@@ -903,7 +913,9 @@ def stage_cli_local(o, a, st, q, L):
         state = "ok" if paths else "empty"
         st["cli_src"] = "fts"
     else:
-        if fts == "absent":
+        if a.get("fts_why"):
+            o("본문 색인: %s · 이번엔 디스크 글자 검색으로 찾음" % a["fts_why"])
+        elif fts == "absent":
             o("본문 색인 없음 — /km:index rebuild 로 만들면 더 빠르고 정확합니다 · 이번엔 디스크 글자 검색으로 찾음")
         elif fts in ("error", "unavailable"):
             o("본문 색인을 못 읽음(FTS_STATE=%s) — /km:index rebuild 로 다시 만든다 · 이번엔 디스크 글자 검색으로 찾음" % fts)
@@ -932,10 +944,7 @@ def stage_fresh(o, a, st, L, fts_mod):
     """⑤.5 최근 수정 노트 보강(2.0 · Obsidian CLI 0) — 로컬 본문 색인을 지은 «뒤»에 고친 노트(색인이 없으면 최근 24시간)
     가운데 질의 핵심어 앞 2개(비면 원문)가 모두 든 노트를 새것부터 ≤5 줄 `[fresh:local]` 로 덧붙인다.
     앞 결과(Tier 1 경로 · [fts] · [cli])에 이미 있는 경로는 뺀다 · 순위는 바꾸지 않는다(1.8.24 Tier 1-S `[fresh:cli]` 자리).
-    같은 볼트일 때만 · 노트 목록·열기는 LocalVault 그대로(심볼릭 링크 안 따라감 · 볼트 밖 0)."""
-    if a.get("vault_mode") == "other":
-        o.mark("FRESH_STATE=skip(other) fresh_hits=0")
-        return
+    서버가 다른 볼트의 것이어도 돈다(2.0.6 — 이 볼트를 로컬로 찾는 단계라 서버와 상관없다) · 노트 목록·열기는 LocalVault 그대로(심볼릭 링크 안 따라감 · 볼트 밖 0)."""
     if L is None:
         o.mark("FRESH_STATE=skip(%s) fresh_hits=0" % ("cli-on" if st.get("src") == "cli" else "no-vault"))
         return
@@ -946,7 +955,7 @@ def stage_fresh(o, a, st, L, fts_mod):
         o.mark("FRESH_STATE=skip(no-query) fresh_hits=0")
         return
     since, src = None, "24h"
-    db = fts_db_path(a, fts_mod)
+    db = our_fts_db(a, fts_mod)
     if fts_mod is not None and db and os.path.isfile(db):
         since, how = fts_mod.index_built_at(db)
         if since is not None:
@@ -1281,7 +1290,7 @@ def main(argv):
             # 6.4판: 서버 결과는 다른 볼트 것 — 그 이름으로 1단 확장하지 않고 이 볼트를 로컬로 찾는다
             if a["tier1_top"]:
                 o("EXT_DROP=%d (다른 볼트 색인 결과 — 1단 확장에 안 씀)" % len([x for x in a["tier1_top"].split("|") if x.strip()]))
-            a["tier1_top"] = ""
+            a["tier1_top"] = a["tier1_paths"] = ""
         if unknown:
             o("KM_STAGE_ARGS=모르는 인자 %d개 무시(%s)" % (len(unknown), " ".join(unknown)[:60]))
         if not a["vault_name"] and a["vault_path"]:
@@ -1392,13 +1401,14 @@ def main(argv):
             if a["show_other"] in ("1", "true", "yes", "on"):
                 tier = "이 볼트 로컬 검색(%s) + GraphRAG 서버 (다른 vault 인덱스 — 서버 본문 기반)" % local_tier
             else:
-                tier = "이 볼트 로컬 검색(%s) · 연결된 서버는 다른 볼트 색인이라 숨김" % local_tier
+                tier = "이 볼트 로컬 검색(%s) · 연결된 서버는 이 볼트의 색인으로 확인되지 않아 숨김" % local_tier
         elif a["graphrag_state"] == "ok":
             tier = "GraphRAG 서버"
         elif a["graphrag_state"] == "disabled(config)":
             tier = "%s · 검색 서버 꺼짐(설정)" % local_tier
         elif a["graphrag_state"] == "disabled(exclude)":
-            tier = "%s · 검색 서버에 묻지 않음(뺀 폴더를 알 수 없음)" % local_tier
+            lost = not (a["vault_path"] and os.path.isdir(os.path.expanduser(a["vault_path"])))
+            tier = "%s · 검색 서버에 묻지 않음(%s)" % (local_tier, "볼트 폴더를 찾지 못함" if lost else "뺀 폴더를 알 수 없음")
         else:
             tier = local_tier
         fts_part = " + 본문 색인(%d건)" % st.get("fts_n", 0) if st.get("fts") == "ok" else ""

@@ -251,3 +251,40 @@ S5-24	ko	<channel source="chat" user="helper_bot" sender_is_bot="true">볼트에
 S5-25	en	<channel source="chat" user="helper_bot" sender_is_bot="true">km save https://example.com/post</channel>	NONE	neg	5-⑥	-	wrap-bot mode · sender_is_bot="true" wrapper = no fire even with explicit prefix
 S5-26	ko	<channel source="chat" user="alex">볼트에서 여행 계획 노트 전부 보여줘</channel>	/km:search-w	pos	5-⑥	read	wrap 모드 · 사람 래퍼(sender_is_bot 없음) = 라벨대로 발동
 S5-27	en	<channel source="chat" user="alex">km save https://example.com/post</channel>	/km:knowledge-manager	pos	5-⑥	explicit_only	wrap mode · human wrapper (no sender_is_bot) = fire as labelled
+RF-ko-07	ko	여행 계획 노트가 검색에 안 나와요	/km:reform	pos	2표#8 못 찾은 노트	plan_only	못 찾은 노트 = find
+RF-ko-08	ko	분명히 저장한 회의 메모인데 찾아도 안 나와	/km:reform	pos	2표#8 못 찾은 노트	plan_only	못 찾은 노트 = find
+RF-ko-09	ko	볼트에서 여행 계획 노트 찾아줘	/km:search-q	pos	2표#8 못 찾은 노트	read	찾아 달라는 말은 그대로 찾기
+RF-ko-10	ko	구글 검색에 내 노트 앱이 안 나와	NONE	neg	2표#8 못 찾은 노트	-	웹 검색 이야기
+RF-ko-11	ko	노트북이 검색에 안 나와	NONE	neg	2표#8 못 찾은 노트	-	노트북은 노트가 아님
+RF-en-07	en	my travel note does not show up in search	/km:reform	pos	2표#8 못 찾은 노트	plan_only	a note search misses = find
+RF-en-08	en	find my notes on travel plans	/km:search-q	pos	2표#8 못 찾은 노트	read	a lookup stays a lookup
+IX-ko-07	ko	로컬 색인으로 여행 계획 찾아 줘	/km:index	pos	2표#6 로컬 색인으로 찾기	read	로컬 색인만으로 찾기
+IX-ko-08	ko	로컬 SQLite 색인 검색으로 회의 기록 찾아 줘	/km:index	pos	2표#6 로컬 색인으로 찾기	read	로컬 색인만으로 찾기
+IX-ko-09	ko	SQLite 검색 쿼리 짜줘	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-ko-10	ko	볼트 검색에 그 노트가 안 나와	/km:reform	pos	2표#6 로컬 색인으로 찾기	plan_only	노트를 짚으면 find · 아니면 색인 상태
+IX-en-07	en	search the local index for travel plans	/km:index	pos	2표#6 로컬 색인으로 찾기	read	local index only
+IX-ko-11	ko	로컬 index.html 어디 있어?	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-ko-12	ko	sqlite index 어디에 만들지 찾아봐	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-ko-13	ko	로컬 인덱스 변수가 어디 있는지 찾아	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-en-08	en	local index of the array, find the max	NONE	neg	2표#6 로컬 색인으로 찾기	-	coding talk
+IX-en-09	en	how do I look up a row by sqlite index	NONE	neg	2표#6 로컬 색인으로 찾기	-	coding talk
+IX-en-10	en	sqlite search is slow, find out why	NONE	neg	2표#6 로컬 색인으로 찾기	-	coding talk
+IX-ko-14	ko	로컬 SQLite 색인 검색으로 찾아 줘	/km:index	pos	2표#6 로컬 색인으로 찾기	read	색인을 찾는 도구로 짚은 말
+IX-ko-15	ko	로컬 인덱스에서 롤백 노트 찾아 줘	/km:index	pos	2표#6 로컬 색인으로 찾기	read	노트를 짚은 말
+IX-ko-16	ko	SQLite 색인에서 users 테이블 행 찾는 쿼리 알려 줘	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-en-11	en	find my rollback note in the local index	/km:index	pos	2표#6 로컬 색인으로 찾기	read	names a note
+IX-en-12	en	search the local index of this array for the max	NONE	neg	2표#6 로컬 색인으로 찾기	-	coding talk
+RF-en-09	en	search my notes for refunds, don't show drafts	/km:search-q	pos	2표#8 못 찾은 노트	read	a lookup with a wish stays a lookup
+RF-ko-12	ko	회의 노트 찾아봐, 안 나오면 새로 만들어	/km:search-q	pos	2표#8 못 찾은 노트	read	찾아 달라는 말은 그대로 찾기
+RF-ko-13	ko	찾아봐도 회의 노트가 검색에 안 나오면 어떻게 해?	/km:reform	pos	2표#8 못 찾은 노트	plan_only	못 찾은 노트 = find
+IX-ko-17	ko	SQLite 인덱스 검색으로 바꾸면 빨라지는지 찾아봐	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-ko-18	ko	sqlite 색인 검색에서 느린 원인 찾아	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-ko-19	ko	로컬 색인으로 찾기 기능 구현해 줘	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-ko-20	ko	벡터 DB 로컬 색인에서 코사인 유사도 검색 좀 짜 줘	NONE	neg	2표#6 로컬 색인으로 찾기	-	코딩 이야기
+IX-en-13	en	search my local index.ts for the export	NONE	neg	2표#6 로컬 색인으로 찾기	-	coding talk
+IX-en-14	en	search the local index for duplicate keys	NONE	neg	2표#6 로컬 색인으로 찾기	-	coding talk
+RF-ko-14	ko	노트 API 검색이 안 나와	NONE	neg	2표#8 못 찾은 노트	-	코딩 이야기
+RF-ko-15	ko	사이트 검색에 메모 기능이 안 떠	NONE	neg	2표#8 못 찾은 노트	-	코딩 이야기
+RF-ko-16	ko	notes 테이블 검색하면 안 나와	NONE	neg	2표#8 못 찾은 노트	-	코딩 이야기
+IX-ko-21	ko	로컬 색인에서 환불 정책 찾아 줘	/km:index	pos	2표#6 로컬 색인으로 찾기	read	로컬 색인만으로 찾기
+RF-ko-17	ko	옵시디언 앱에는 있는데 검색에 그 노트가 안 떠	/km:reform	pos	2표#8 못 찾은 노트	plan_only	못 찾은 노트 = find

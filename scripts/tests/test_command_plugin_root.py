@@ -68,8 +68,63 @@ class UpdateCommand(unittest.TestCase):
             self.assertEqual((code, out), (0, "저장소를 새로 받음\n"), shell)
         for root in ("", "/어딘가/knowledge-manager"):
             for shell, code, out in self.run_block(root, top):
-                self.assertEqual((code, says(out)), (0, [("knowledge-manager",) * 2, ("tofukyung-plugins",) * 2]), out)
+                self.assertEqual((code, says(out)), (0, [("tofukyung-plugins",) * 2, ("knowledge-manager",) * 2]), out)
         self.assertEqual(here(), before)
+
+
+class FindingTheScript(unittest.TestCase):
+    """플러그인 자리를 바꿔 넣어 주지 않는 곳(따로 Read 한 참조 글 · 다른 하네스)에서는 두 마켓의 사본 가운데 가장 새 버전을 찾는다."""
+    BLOCK = re.compile(r"""(?m)^ *(KM_\w+)="\$\{CLAUDE_PLUGIN_ROOT\}/scripts/(\S+)".*\n(?: *\[ -f .*\n)*? *\[ -f "\$\1" \] \|\| \1="\$\(find "\$HOME/\.claude/plugins/cache" -path .*\n""")
+    WHERE = {"commands/search.md": 2, "commands/search-references/tier2-cli.txt": 1, "commands/tofugraph.md": 6}
+
+    def setUp(self):
+        self.top = os.path.realpath(tempfile.mkdtemp(prefix="km find "))   # 이름에 빈칸
+        self.addCleanup(shutil.rmtree, self.top, True)
+        self.cache = os.path.join(self.top, "home", ".claude", "plugins", "cache")
+        self.blocks = [(rel, m[1], m[2], m[0]) for rel in self.WHERE for m in self.BLOCK.finditer((ROOT / rel).read_text(encoding="utf-8"))]
+
+    def put(self, *places):
+        shutil.rmtree(self.cache, True)
+        for place in places:
+            for name in {b[2] for b in self.blocks}:
+                p = pathlib.Path(self.cache, place, "scripts", name)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("", encoding="utf-8")
+
+    def check(self, want, root=""):
+        here = os.path.join(self.top, "일")
+        os.makedirs(here, exist_ok=True)
+        for shell in filter(shutil.which, ("bash", "zsh")):
+            for rel, var, name, block in self.blocks:
+                with self.subTest(shell=shell, rel=rel, name=name, want=want, root=root):
+                    if root:
+                        block = block.replace("${CLAUDE_PLUGIN_ROOT}", os.path.join(self.cache, root))
+                    r = subprocess.run([shell, "-c", block + 'printf %%s "$%s"' % var], cwd=here, env={"PATH": os.environ["PATH"], "HOME": os.path.join(self.top, "home"), "LANG": "en_US.UTF-8"}, capture_output=True, text=True, timeout=30)
+                    self.assertEqual((r.stdout, r.stderr), (want and os.path.join(self.cache, want, "scripts", name), ""))
+
+    def test_the_newest_copy_of_either_marketplace(self):
+        self.assertEqual({rel: sum(b[0] == rel for b in self.blocks) for rel in self.WHERE}, self.WHERE)
+        for places, want in ((("knowledge-manager/km/2.0.10", "knowledge-manager/km/2.0.9"), "knowledge-manager/km/2.0.10"),
+                             (("tofukyung-plugins/km/2.0.10", "tofukyung-plugins/km/2.0.9"), "tofukyung-plugins/km/2.0.10"),
+                             (("knowledge-manager/km/2.0.9", "tofukyung-plugins/km/2.0.10"), "tofukyung-plugins/km/2.0.10"),
+                             (("knowledge-manager/km/2.0.10", "tofukyung-plugins/km/2.0.9"), "knowledge-manager/km/2.0.10"),
+                             (("tofukyung-plugins/km/2.0.9", "tofukyung-plugins/other-km/9.9.9"), "tofukyung-plugins/km/2.0.9"),
+                             ((), "")):
+            self.put(*places)
+            self.check(want)
+
+    def test_the_one_that_is_on_wins(self):
+        """Claude Code 가 자리를 바꿔 넣은 명령 글에서는 다른 마켓에 더 새 사본이 있어도 켜진 것을 쓴다"""
+        for on, other in (("knowledge-manager/km/2.0.9", "tofukyung-plugins/km/2.0.10"), ("tofukyung-plugins/km/2.0.9", "knowledge-manager/km/2.0.10")):
+            self.put(on, other)
+            self.check(on, root=on)
+
+    def test_no_document_looks_in_one_marketplace_only(self):
+        files = [p for d in ("commands", "skills", "docs", ".agent") for p in (ROOT / d).rglob("*") if p.suffix in (".md", ".txt")] + [ROOT / "README.md", ROOT / "README.en.md"]
+        self.assertGreater(len(files), 40)
+        one = re.compile(r"plugins/cache/(?:knowledge-manager|tofukyung-plugins)|\*(?:knowledge-manager|tofukyung-plugins)/km")
+        self.assertTrue(one.search('find "$HOME/.claude/plugins/cache/knowledge-manager" -name x') and one.search("-path '*knowledge-manager/km/*'"))
+        self.assertEqual([str(p.relative_to(ROOT)) for p in files if one.search(p.read_text(encoding="utf-8"))], [])
 
 
 class CommandNames(unittest.TestCase):

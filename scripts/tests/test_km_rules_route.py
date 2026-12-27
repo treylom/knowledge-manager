@@ -126,7 +126,7 @@ class AutoGate(Base):
         finally:
             srv.close()
         self.assertEqual(p.returncode, 0, p.stderr)
-        self.assertRegex(p.stdout, r'^RULES: v\d+ vault_mode=same graphrag=ok ')
+        self.assertRegex(p.stdout, r'^RULES: v\d+ vault_mode=unknown\(names-match\) graphrag=ok ')
         self.assertIn('docs/rules-core/ledger.md', p.stdout)
 
     def test_other_vault_skips_with_zero_local_reads(self):
@@ -176,7 +176,7 @@ class AutoGate(Base):
                 before = srv.hits
                 p = self.run_route(cfg_with(flag))
                 self.assertEqual(srv.hits - before, 1, (flag, p.stdout))
-                self.assertRegex(p.stdout, r'^RULES: v\d+ vault_mode=same graphrag=ok ')
+                self.assertRegex(p.stdout, r'^RULES: v\d+ vault_mode=unknown\(names-match\) graphrag=ok ')
             (self.home / '.claude-state').mkdir()
             (self.home / '.claude-state/km-search-graphrag-off').write_text('')
             before = srv.hits
@@ -489,9 +489,9 @@ class ProbeBoundary(Base):
         self.addCleanup(srv.close)
         return srv
 
-    def test_valid_relative_note_is_same(self):  # 음성 짝(정상)
+    def test_valid_relative_note_runs_without_claiming_same_vault(self):  # 음성 짝(정상)
         head, _ = self.gate(self.served([{'source_note': 'notes/here.md'}]))
-        self.assertRegex(head, r'^RULES: v\d+ vault_mode=same graphrag=ok tokens=')
+        self.assertRegex(head, r'^RULES: v\d+ vault_mode=unknown\(names-match\) graphrag=ok tokens=')
 
     def test_absolute_path_outside_vault_is_rejected(self):
         outside = Path(self.td.name) / 'outside.md'
@@ -526,11 +526,11 @@ class ProbeBoundary(Base):
 
     def test_in_vault_hit_wins_over_rejects(self):
         head, _ = self.gate(self.served([{'source_note': '/etc/hosts'}, {'source_note': 'notes/here.md'}]))
-        self.assertIn('vault_mode=same graphrag=ok notes_rejected=1', head)
+        self.assertIn('vault_mode=unknown(names-match) graphrag=ok notes_rejected=1', head)
 
     def test_missing_vault_dir_is_unknown_not_other(self):
         head, out = self.gate(self.served([{'source_note': 'notes/here.md'}]), vault=str(Path(self.td.name) / 'gone'))
-        self.assertIn('vault_mode=unknown graphrag=ok', head)
+        self.assertIn('vault_mode=unknown graphrag=disabled(exclude)', head)
         self.assertNotIn('skip(vault_mode=other', out)
 
     def test_endpoint_scheme_and_host_policy(self):
@@ -541,8 +541,8 @@ class ProbeBoundary(Base):
             head, _ = self.gate(bad)
             self.assertIn('vault_mode=unknown graphrag=misrouted', head, bad)
         self.assertEqual(srv.hits, 0)
-        head, _ = self.gate(srv.url)  # 짝: 같은 서버, 정책 안 = same
-        self.assertIn('vault_mode=same graphrag=ok', head)
+        head, _ = self.gate(srv.url)  # 짝: 같은 서버, 정책 안 = 돈다
+        self.assertIn('vault_mode=unknown(names-match) graphrag=ok', head)
         self.assertEqual(srv.hits, 1)
 
     def test_redirect_is_not_followed(self):
@@ -570,12 +570,12 @@ class ProbeBoundary(Base):
             head, _ = self.gate(self.served(raw=body))
         finally:
             del os.environ['KM_RULES_PROBE_MAX_BYTES']
-        self.assertIn('vault_mode=same graphrag=ok', head)
+        self.assertIn('vault_mode=unknown(names-match) graphrag=ok', head)
 
     def test_lone_surrogate_note_is_rejected_not_a_crash(self):
         raw = b'{"results": [{"source_note": "\\ud800.md"}, {"source_note": "notes/here.md"}]}'
         head, _ = self.gate(self.served(raw=raw))
-        self.assertIn('vault_mode=same graphrag=ok notes_rejected=1', head)
+        self.assertIn('vault_mode=unknown(names-match) graphrag=ok notes_rejected=1', head)
         head, out = self.gate(self.served(raw=b'{"results": [{"source_note": "\\ud800.md"}]}'))
         self.assertIn('vault_mode=unknown graphrag=ok notes_rejected=1', head)
         self.assertNotIn('skip(vault_mode=other', out)
@@ -616,7 +616,7 @@ class ProbeBoundary(Base):
                 head, _ = self.gate(self.served([{'source_note': 'notes/here.md'}]))
             finally:
                 del os.environ['KM_RULES_PROBE_MAX_BYTES']
-            self.assertRegex(head, r'^RULES: v\d+ vault_mode=(same|unknown) graphrag=(ok|misrouted)', v)
+            self.assertRegex(head, r'^RULES: v\d+ vault_mode=unknown(\(names-match\))? graphrag=(ok|misrouted)', v)
 
     def test_bad_shapes_are_misrouted(self):
         for raw in (b'[]', b'{"results": {"a": 1}}', b'{"results": ["notes/here.md"]}', b'{"results": 5}',
@@ -668,13 +668,13 @@ class MalformedConfig(Base):
         bad_auto = self.run_cfg({'storage': [1, 2], 'linking': {'semantic_adapter': {'endpoint': 'not-a-url'}},
                                  'search': {'ruleCorpus': self.corpus()}})
         self.assertClean(bad_auto, 'RULES_CONFIG_IGNORED=storage: not an object')
-        self.assertIn('vault_mode=unknown graphrag=misrouted', bad_auto.stdout.splitlines()[0])
+        self.assertIn('vault_mode=unknown graphrag=disabled(exclude)', bad_auto.stdout.splitlines()[0])
 
     def test_obsidian_string_auto(self):
         r = self.run_cfg({'storage': {'obsidian': 'x'}, 'linking': {'semantic_adapter': {'endpoint': 'not-a-url'}},
                           'search': {'ruleCorpus': self.corpus()}})
         self.assertClean(r, 'RULES_CONFIG_IGNORED=storage.obsidian: not an object')
-        self.assertIn('vault_mode=unknown graphrag=misrouted', r.stdout.splitlines()[0])
+        self.assertIn('vault_mode=unknown graphrag=disabled(exclude)', r.stdout.splitlines()[0])
 
     def test_semantic_adapter_string_auto_falls_back_to_env_endpoint(self):
         r = self.run_cfg({'storage': {'obsidian': {'vaultPath': str(self.vault)}}, 'linking': {'semantic_adapter': 'x'},
@@ -683,7 +683,7 @@ class MalformedConfig(Base):
         self.assertIn('vault_mode=unknown graphrag=misrouted', r.stdout.splitlines()[0])  # env GRAPHRAG_API_URL=not-a-url
 
     def test_bad_timeout_env_falls_back_with_reason(self):
-        cfg = {'linking': {'semantic_adapter': {'endpoint': 'not-a-url'}}, 'search': {'ruleCorpus': self.corpus()}}
+        cfg = {'storage': {'obsidian': {'vaultPath': str(self.vault)}}, 'linking': {'semantic_adapter': {'endpoint': 'not-a-url'}}, 'search': {'ruleCorpus': self.corpus()}}
         for v in ('abc', 'nan', 'inf', '-1', '0', '30.5', ''):
             r = self.run_cfg(cfg, timeout_env=v)
             self.assertClean(r, 'RULES_CONFIG_IGNORED=KM_RULES_PROBE_TIMEOUT: not a number in (0, 30]')

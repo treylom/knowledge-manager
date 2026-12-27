@@ -4,7 +4,7 @@
 memory-bank is somebody else's plugin (github.com/jung-wan-kim/memory-bank, MIT). km neither ships nor installs it:
 this script only looks for it, asks it, and says in one line why there is no answer.
 
-  km_memory_bank.py --query Q [--config km-config.json ...]   blocks (≤3) + MB_STATE · MB_TAIL · MB_NOTE
+  km_memory_bank.py --query Q [--config km-config.json ...] [--vault folder]   blocks (≤3) + MB_STATE · MB_TAIL · MB_NOTE
   km_memory_bank.py --status  [--config km-config.json ...]   the three lines without searching (setup screen)
 
 Which install — Claude Code's own records, never a folder name: plugins/installed_plugins.json says what is installed
@@ -18,14 +18,18 @@ km-config.json search.memoryBank: false anywhere in any of the files = never ask
 name whose letters end in «memorybank» · a file that is there and cannot be read = the same · true (or "true") in the first one = ask even
 if the plugin is turned off · "ask" = not before the user has changed it to true · absent or null = follow the plugin · anything else
 ("false", "off", 0 …) = false.
+An off or an "ask" also counts when it is in a file for the same vault somewhere else (where the user ran the setup · km_where.for_vault): the
+folder a question is asked from must not turn back on what the user turned off. A true there does not count. A file of another vault
+counts for nothing, the one in this folder included.
 The first time a past conversation reaches an answer, an MB_NOTE in front of it says where they are searched, who gets them and
 how to stop it. ~/.config/km/memory-bank-told remembers that it was said; where that cannot be written it is said every time.
 
 States: ok · empty (nothing indexed yet) · notready (its npm parts are not there yet) · timeout · error · ask · absent ·
 disabled(config) · disabled(plugin). In the last three a search prints the MB_STATE line alone, as before this script existed.
 Exit code 0 in all of them — a search never stops here. SIGTERM ends the memory-bank process too and prints nothing more.
-Two calls, as before: --vector --limit 2, then --text --limit 1 (the default mode adds both lists without a cut);
-blocks that point at the same lines of the same conversation are shown once.
+One call since memory-bank 1.11.0, whose default search weighs words and meaning together: --limit 3, and --text only when that fails.
+Two for the versions before it: --vector --limit 2, then --text --limit 1.
+Blocks that point at the same lines of the same conversation are shown once.
 Standard library only. KM_MB_TIMEOUT = seconds per call (default 30: the first call downloads a ~130 MB model).
 """
 import argparse
@@ -69,12 +73,19 @@ IN_TEXT = re.compile(rf"([:=：]\s*)?([{Q}]?)([^\s{Q}{{}}\[\]:=：,\\][^{Q}{{}}\
 
 
 def there(path):
-    """Is there anything under this name? Yes as well where the folder may not be looked into: nobody can tell then."""
+    """Is there anything under this name? Yes as well where the folder may not be looked into (nobody can tell then), and where a settings
+    file is being replaced, or was when the computer stopped (km_where.present)."""
     try:
         os.lstat(path)
     except OSError as e:
-        return isinstance(e, PermissionError)
+        return isinstance(e, PermissionError) or where().present(path)
     return True
+
+
+def where():
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import km_where   # only when needed: km_autoupdate.py borrows this file and has no use for it
+    return km_where
 
 
 def is_memorybank(name):
@@ -90,8 +101,9 @@ def mentions(path):
         found.extend(p for p in pairs if is_memorybank(p[0]))
         return dict(pairs)
 
-    with open(path, "rb") as f:
-        raw = f.read()
+    raw = where().raw(path)
+    if raw is None:
+        raise FileNotFoundError(2, os.strerror(2), path)
     try:
         d = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=keep)
         s = d.get("search") if isinstance(d, dict) else None
@@ -116,6 +128,28 @@ def wish(path):
     if any(off(v) for _, v in found):
         return False
     return True if here is True or here == "true" else "ask" if any(v == "ask" for _, v in found) else None
+
+
+def full(path):
+    """The whole path of a settings file, as shown to the user (km_where.full)."""
+    return where().full(path)
+
+
+def of_this_vault(vault, files):
+    """The given files that are not another vault's, then the other files of this vault that say off or ask (km_where.for_vault).
+    Which vault: the one named, else the one the files name, else any."""
+    km_where = where()
+    vault = km_where.full(vault) if vault else ""
+    vault = vault if os.path.isdir(vault) else next(filter(None, map(km_where.vault_of, files)), "")
+    files = km_where.of(vault, files)
+    seen = {os.path.realpath(p) for p in files}
+    mine, every = km_where.for_vault(vault)
+    return files, [p for p in mine + every if os.path.realpath(p) not in seen and wish(p) in (False, "ask")]
+
+
+def lists_unread():
+    """A file that names the folders with settings, there but not readable · "" = all read (km_where.unread)."""
+    return where().unread()
 
 
 def why_off(path):
@@ -218,7 +252,8 @@ def installs():
 # ---------- asking it ----------
 
 RUNNING = set()
-SEARCHES = {"의미": ("vector", 2), "글자": ("text", 1)}   # label: mode, how many
+HALVES = [("의미", ["--vector", "--limit", "2"]), ("글자", ["--text", "--limit", "1"])]
+TOGETHER = [("의미", ["--limit", str(MAX_BLOCKS)]), ("글자", ["--text", "--limit", str(MAX_BLOCKS)])]   # since 1.11.0; the words alone need no model
 
 
 def time_limit():
@@ -260,13 +295,14 @@ def ask(node, root, *args):
 
 def blocks(out, label):
     """[(where, text)] of a result list. `where` = the «Lines A-B in <file>» line without its size suffix, and with all lines of the turn:
-    since 1.11.0 the line shown is the one to read, «Lines 131-131 in <file> (whole turn: 120-140)»."""
+    since 1.11.0 the line shown is the one to read, «Lines 131-131 in <file> (whole turn: 120-140)». Its remark below the list that not every
+    conversation has every word is no part of the last one; the ⚠ of main() says which."""
     found, cur = [], None
     for line in out.splitlines():
         if re.match(r"\d+\. \[", line):
-            cur = [None, [f"[mb:{label}] " + line.split(". ", 1)[1]]]
+            cur = [None, [f"[mb:{'글자' if line.endswith(' - keyword match') else label}] " + line.split(". ", 1)[1]]]
             found.append(cur)
-        elif cur and line.strip():
+        elif cur and line.strip() and not line.startswith("_Note: Not every result"):
             if re.match(r"\s*Lines \d+-\d+ in ", line):
                 whole = re.search(r" \(whole turn: (\d+-\d+)\)$", line)
                 cur[0] = re.sub(r" \([^()]*\)$", "", line.strip())
@@ -299,13 +335,12 @@ def said(where):
     return " ".join(words).strip() or None
 
 
-def shares_a_word(query, talk):
-    """Any word of the question in the talk? Up to two trailing letters may differ (Korean particles: 배치를 · 배치는)."""
-    talk = talk.lower()
-    for w in re.findall(r"\w{2,}", query.lower()):
-        if any(w[:n] in talk for n in ([len(w)] if w.isascii() else range(len(w), max(1, len(w) - 3), -1))):
-            return True
-    return False
+def shared(query, talk):
+    """(words of the question in the talk, words of the question). Up to two trailing letters may differ (Korean particles: 배치를 · 배치는).
+    A word of one letter (꿈 · 왜) counts when the question has no longer one."""
+    talk, query = talk.lower(), query.lower()
+    words = dict.fromkeys(re.findall(r"\w{2,}", query) or re.findall(r"\w", query))
+    return sum(any(w[:n] in talk for n in ([len(w)] if w.isascii() or len(w) < 3 else range(len(w), max(1, len(w) - 3), -1))) for w in words), len(words)
 
 
 def lacking(err, root):
@@ -356,9 +391,9 @@ def report(state, hits=0, note="", tail=""):
 def first_time(pid, configs):
     """What the user should know before the first past conversation reaches an answer. The file named is the last place, there or not:
     callers put the one read from every folder last. Off in this folder's own file alone would leave it on in every other."""
-    path = os.path.abspath(configs[-1])
+    path = full(configs[-1])
     off = '"search": {"memoryBank": false}'
-    if not os.path.isfile(path):
+    if not where().present(path, True):
         off = f"{path} 를 만들어 {{{off}}}"
     else:
         off = f'{path} 의 "search" 안에 "memoryBank": false' if isinstance(load(path).get("search"), dict) else f"{path} 에 {off}"
@@ -382,12 +417,14 @@ def main():
     a = argparse.ArgumentParser()
     a.add_argument("--query", default="")
     a.add_argument("--config", action="append", default=[])
+    a.add_argument("--vault", default="")
     a.add_argument("--status", action="store_true")
     o = a.parse_args()
     configs = list(filter(None, o.config)) or CONFIGS
-    files = list(filter(there, configs))
+    files, more = of_this_vault(o.vault, list(filter(there, configs)))
+    wanted = [wish(p) for p in files[:1]] == [True]
+    files += more
     wishes = [wish(p) for p in files]
-    wanted = wishes[:1] == [True]
 
     def quiet(state, tail, note=""):
         """Nothing to search. Only the setup screen says more than the state."""
@@ -396,16 +433,19 @@ def main():
         print(f"MB_STATE={state} mb_hits=0")
 
     if False in wishes:
-        return quiet("disabled(config)", " 꺼짐(설정)", " ".join(why_off(os.path.abspath(p)) for p, w in zip(files, wishes) if w is False))
+        return quiet("disabled(config)", " 꺼짐(설정)", " ".join(why_off(full(p)) for p, w in zip(files, wishes) if w is False))
+    blind = lists_unread()
+    if blind:   # an off may be in one of the files that list names: not knowing is not a yes (km_search_server.choices does the same)
+        return quiet("disabled(config)", " 꺼짐(설정을 못 읽음)", f"설정 파일들의 자리를 적은 목록을 읽지 못해 지난 대화를 찾지 않았습니다 — {blind} 를 읽을 수 있게 고친 뒤 다시 하세요.")
     found = installs()
     if not found:
         return quiet("absent", " 없음")
     on, pid, root, newest = found[0]
     if not on and not wanted:
         return quiet("disabled(plugin)", " 꺼짐(플러그인)", f"메모리뱅크 플러그인이 꺼져 있어 지난 대화를 찾지 않았습니다 — 켜기: claude plugin enable {pid} · "
-                     f'KM 에서만 쓰기: {os.path.abspath((files or configs)[0])} 에 "search": {{"memoryBank": true}}')
+                     f'KM 에서만 쓰기: {full((files or configs)[0])} 에 "search": {{"memoryBank": true}}')
     if "ask" in wishes and not wanted:
-        path = os.path.abspath(files[wishes.index("ask")])
+        path = full(files[wishes.index("ask")])
         return report("ask", tail=" 켜기 전", note=f'지난 대화도 함께 찾을 수 있지만 아직 켜지 않았습니다. 켜려면 {path} 의 "memoryBank": "ask" 를 "memoryBank": true 로 '
                       f"바꾸세요(찾기는 내 PC 안에서 하고, 찾은 조각은 답을 쓸 때 {READER}에게 전달됩니다).")
     node = shutil.which("node")
@@ -446,25 +486,32 @@ def main():
 
     # a leading dash would be read as an option; a space in front is ignored by both searches
     q = " " + o.query if o.query.startswith("-") else o.query
-    hits, weak, seen, state, why, late = 0, 0, set(), "ok", "", ""
-    for label, (mode, n) in SEARCHES.items():
-        rc, out, err = ask(node, root, "search", q, "--" + mode, "--limit", str(n))
+    hits, weak, seen, state, why, late = 0, 0, set(), "ok", [], ""
+    plan = TOGETHER if version_key(root) >= [1, 11] else HALVES
+    for label, how in plan:
+        if plan is TOGETHER and label == "글자" and state == "ok":
+            break   # the first search did not fail, and it has looked at the words too
+        rc, out, err = ask(node, root, "search", q, *how)
         if rc is None:
             state, late = "timeout", label
         elif rc != 0:
             npm = lacking(err, root)
             if npm:
                 return notready(npm)
-            state, why = ("error" if state == "ok" else state), why or reason(err)
+            state, why = ("error" if state == "ok" else state), [*why, reason(err)]
         for where, text in blocks(out if rc == 0 else "", label):
             if hits == MAX_BLOCKS or (where and where in seen):
                 continue
-            # The meaning search always returns its nearest conversations, related or not (an unrelated question scored 77–82% on
-            # 1.10.0), so a block that shares no word with the question is marked. Unknown (file not readable) is not marked.
+            # A search always returns its nearest conversations, related or not (an unrelated question scored 77–82% on 1.10.0), so one with none of
+            # the words of the question, or one of three or more, is marked. Not a share of them: people wrap what they look for in words of their
+            # own («지난번에 … 얘기했던 거 다시 알려줄래»). Measured on 1.11.0 with questions it was not chosen on: of 1,800 that nothing there could
+            # answer 537 are told so (57 when only «no word at all» was marked), and 37 of 1,007 right conversations get the mark. A file that
+            # cannot be read gets none.
             talk = said(where)
-            if talk and not shares_a_word(o.query, talk):
+            have, of = shared(o.query, talk) if talk else (1, 1)
+            if have <= 1 and have * 3 <= of:
                 weak += 1
-                text += "\n   ⚠ 질문 낱말이 없음 — 뜻이 가장 가까운 대화일 뿐, 무관할 수 있음"
+                text += "\n   ⚠ 질문 낱말이 거의 없음" + (f"({have}/{of})" if of else "") + " — 가장 가까운 대화일 뿐, 무관할 수 있음"
             new = not hits and not os.path.exists(TOLD)
             print(f"MB_NOTE={notice}\n{text}" if new else text, flush=True)   # in one piece: this script may be stopped at any time
             if new:
@@ -483,11 +530,14 @@ def main():
         return report(state, hits, f"메모리뱅크의 {half}가 제한 시간 안에 끝나지 않았습니다{first} — 위 {hits}건은 나머지 찾기에서 나온 것입니다.")
     if state == "timeout":
         return report(state, hits, "메모리뱅크가 제한 시간 안에 답하지 않아 건너뛰었습니다(처음에는 뜻 찾기 모델 약 130MB 를 받느라 오래 걸립니다).")
+    if state == "error" and len(why) == 1 and re.search(r"fetch failed|huggingface\.co", why[0]):   # its model is all that a search downloads
+        return report(state, hits, "뜻 찾기 모델(약 130MB)을 받지 못해 지난 대화를 글자로만 찾았습니다. 인터넷이 안 되거나 회사 망에서 huggingface.co 가 막혀 있을 때 그렇습니다 — "
+                      "되는 망에서 Claude Code 를 한 번 켜 두면 뒤에서 받아 두고, 그 뒤로는 인터넷 없이도 뜻으로 찾습니다.", f"(글자 찾기만·{hits}건)")
     if state == "error":
-        return report(state, hits, f"메모리뱅크 오류로 지난 대화를 다 찾지 못했습니다: {why}")
+        return report(state, hits, f"메모리뱅크 오류로 지난 대화를 다 찾지 못했습니다: {why[-1]}")
     if hits and weak == hits:
-        return report(state, hits, f"질문 낱말이 든 지난 대화가 없습니다 — 위 {hits}건은 뜻이 가장 가까운 것일 뿐이니, 첫 문장이 질문과 맞지 않으면 «맞는 지난 대화 없음»으로 적습니다. {behind}".strip(),
-                      f"(ok·{hits}건 · 질문 낱말 없음)")
+        return report(state, hits, f"질문 낱말이 든 지난 대화가 거의 없습니다 — 위 {hits}건은 가장 가까운 것일 뿐이니, 보인 글이 질문과 맞지 않으면 «맞는 지난 대화 없음»으로 적습니다. {behind}".strip(),
+                      f"(ok·{hits}건 · 질문 낱말 거의 없음)")
     return report(state, hits, behind)
 
 

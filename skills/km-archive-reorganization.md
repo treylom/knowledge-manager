@@ -5,14 +5,14 @@ description: Use when needing Archive Reorganization Mode (Mode R) - 대규모 v
 
 # Archive Reorganization Skill (Mode R)
 
-> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Write·Edit·Grep·mv 로 볼트 파일을 직접 — 로 간다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
+> **2.0 · Obsidian CLI 기본 끔**: 이 문서에서 Obsidian CLI(`"$OBSIDIAN_CLI" …`)로 하는 «Tier 1»·«CLI:» 단계는 환경값 `KM_OBSIDIAN_CLI=on` 일 때만 친다. 꺼져 있으면(기본) 그 단계를 건너뛰고 다음 길 — Obsidian MCP 가 설정돼 있으면 MCP, 아니면 Read·Grep 으로 볼트 파일을 직접 — 로 간다. 노트를 옮기거나 고치는 것은 어느 때나 아래의 `km_swap` 으로만 한다(CLI 를 실행하면 Obsidian 앱 창이 뜰 수 있다).
 
 대규모 vault 폴더(50+ 파일)를 체계적으로 재편하는 워크플로우.
 얼룩소 아카이브 재편 프로젝트(587편, 8카테고리, 34시리즈)에서 검증된 패턴.
 
-> **push 는 따로 묻는다**: 묶음마다 하는 것은 커밋까지다. 정리가 모두 끝난 뒤 원격 저장소에도 올릴지 한 번 묻고, 원한다고 할 때만 `git push` 를 친다. push 한 것은 볼트를 되돌려도 원격 저장소에 남는다.
+> **KM 은 커밋도 push 도 하지 않는다**: 스크립트를 돌린 뒤에도, 정리가 모두 끝난 뒤에도 git 의 스테이지와 커밋을 건드리지 않는다. 다른 창에서 쓰는 노트와 사용자가 올려 둔 글까지 담길 수 있다. 끝나면 `commands/reform.md` 의 «바뀐 자리 보기»로 바뀐 자리를 모두 보여 주고 «커밋은 직접 하세요»라고 말한다.
 >
-> **토큰이 든 설정 파일은 커밋하지 않는다**: `git add -A` 를 치기 전에 `git status --short --untracked-files=all` 을 보고, `km-config*.json` 이나 `.mcp*.json` 이 있으면 멈춘다. 토큰이 들어 있을 수 있으니 그 두 줄을 그 파일이 있는 폴더의 `.gitignore` 에 적으라고 알린다(파일은 열지 않는다 · 이미 git 에 들어 있으면 KM README 의 «자세한 사용 안내» → «토큰 파일 관리»).
+> **토큰이 든 설정 파일은 커밋하지 않는다**: `git status --short --untracked-files=all` 에 `km-config*.json` 이나 `.mcp*.json` 이 있으면 사용자에게 알린다. 토큰이 들어 있을 수 있으니 그 두 줄을 그 파일이 있는 폴더의 `.gitignore` 에 적으라고 알린다(파일은 열지 않는다 · 이미 git 에 들어 있으면 KM README 의 «자세한 사용 안내» → «토큰 파일 관리»).
 
 > **시작하기 전에 되돌릴 수 있게 해 둔다**: `/km:reform apply` 로 들어온 것이 아니면, Phase R0 을 시작하기 전에 `commands/reform.md` 의 «① 스냅샷» 블록을, 맨 앞에 `VAULT_PATH='<볼트 폴더>'` 한 줄만 더해 그대로 친다. 그 블록이 멈추면(볼트가 git 이 아님 · 커밋하지 않은 것이 있음 등) 찍힌 까닭을 보여 주고 이 작업도 여기서 끝낸다. 스냅샷 없이 시작하지 않는다. 그 블록이 «이번 정리에서 뺍니다»라고 한 노트는 이 작업의 대상에서도 뺀다. Phase R4 가 끝나면 같은 글의 «③-1 사라진 노트 확인»을 하고, 되돌리겠다고 하면 «⑥ 롤백»을 그대로 따른다.
 
@@ -26,13 +26,11 @@ OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
 |------|---------------------|---------------------|-------------|
 | 노트 읽기 | `"$OBSIDIAN_CLI" read path="{path}"` | `mcp__obsidian__read_note` | `Read(file_path)` |
 | 노트 검색 | `"$OBSIDIAN_CLI" search query="{q}" format=json` | `mcp__obsidian__search_vault` | `Grep(pattern)` |
-| 파일 이동 | `"$OBSIDIAN_CLI" move path="{from}" to="{to}"` | `mcp__obsidian__move_note` | `Bash(mv)` — 같은 이름이 있으면 옮기지 않는다(아래 «개별 파일 이동») |
-| 노트 생성 | `"$OBSIDIAN_CLI" create path="{path}" content="{content}"` | `mcp__obsidian__create_note` | `Write(file_path)` |
-| Frontmatter | `"$OBSIDIAN_CLI" property:set path="{path}" name="{key}" value="{val}"` | `mcp__obsidian__update_note` | `Edit(file_path)` |
-| Surgical edit | MCP 우선 | `mcp__obsidian__update_note` | `Edit(file_path)` |
+| 파일 이동 | 쓰지 않음 | 쓰지 않음 | `km_swap.py move --reform <때>` — 같은 이름이 있으면 옮기지 않고, 되돌리기의 기록에 남는다(아래 «개별 파일 이동») |
+| 노트 만들기 · 고치기 | 쓰지 않음 | 쓰지 않음 | `km-batch-python.md` 의 스크립트(`km_swap.make` · `km_swap.edit`) |
 
-> **Python 배치 스크립트** 내에서는 직접 파일 I/O를 사용합니다 (open/write/shutil.move).
-> CLI/MCP는 개별 파일 작업이나 검증 단계에서 사용합니다.
+> **Python 배치 스크립트** 내에서는 노트를 직접 고치되, 쓰기는 `km_swap.edit`, 새 파일은 `km_swap.make`, 옮기기는 `km_swap.move` 로만 하고, 셋 모두에 `/km:reform` 의 번호(`reform`)를 넘깁니다(`km-batch-python.md` 의 본보기 그대로). 번호를 넘긴 것만 기록에 남아 되돌릴 수 있습니다. `open(…, "w")` 나 `shutil.move` 로 노트를 덮지 않습니다.
+> CLI/MCP 는 읽기와 검증에만 씁니다. 그것으로 옮기거나 고친 노트는 기록에 안 남아 되돌리지 못합니다.
 
 ## 적용 조건
 
@@ -63,14 +61,6 @@ AskUserQuestion({
         {"label": "링크 강화", "description": "기존 구조 유지, 교차 링크만 추가"},
         {"label": "풀 재편", "description": "카테고리 + 링크 + MOC + 시리즈 전체"}
       ]
-    },
-    {
-      "question": "매 배치 후 auto-commit 할까요?",
-      "header": "Auto-commit",
-      "options": [
-        {"label": "예 (권장)", "description": "매 Python 배치 후 즉시 commit (원격 저장소로 올리지는 않음)"},
-        {"label": "아니오", "description": "모든 작업 완료 후 한 번에 커밋"}
-      ]
     }
   ]
 })
@@ -92,12 +82,15 @@ grep -rl "<<<<<<< " {target_folder}/ | wc -l
 발견 시 Python 스크립트로 일괄 해결:
 ```python
 # resolve_conflicts.py - "ours" 버전 유지
-import re, glob
+import re, glob, sys
+sys.path.insert(0, "<KM_DIR>")   # 이 글이 있는 skills 폴더 곁의 scripts 폴더(절대 경로)
+import km_swap
 for f in glob.glob("{target}/**/*.md", recursive=True):
-    content = open(f).read()
+    raw = km_swap.read(f)
+    content = raw.decode("utf-8").replace("\r\n", "\n")
     if "<<<<<<< " in content:
         content = re.sub(r'<<<<<<< .*?\n(.*?)=======\n.*?>>>>>>> .*?\n', r'\1', content, flags=re.DOTALL)
-        open(f, 'w').write(content)
+        print(f, km_swap.edit(f, raw, content.encode("utf-8"), "{vault}", "{때}") or "고침")   # {때} = ① 스냅샷이 찍은 km-reform-pre- 뒤의 글자
 ```
 
 ### R0-2. Dead Link 스캔
@@ -120,13 +113,7 @@ grep -rl "https://{dead_domain}" {target_folder}/ | wc -l
 
 ### R0-4. Auto-sync 보호
 
-```bash
-# 매 정리 작업 후 즉시 커밋
-git add -A && git commit -m "Phase R0: pre-cleanup"
-```
-
-> **Why**: Windows OneDrive/auto-sync 환경에서 지연 커밋 시 경합 발생.
-> 얼룩소 프로젝트에서 auto-sync 경합으로 파일 덮어쓰기 경험.
+OneDrive 같은 동기화 프로그램이 정리한 노트를 옛 글로 덮을 수 있다. 정리 작업마다 바뀐 노트 몇 개를 다시 읽어 확인하고, 덮였으면 `km-batch-python.md` 의 «경합 발생 시 복구»를 따른다.
 
 ---
 
@@ -293,7 +280,7 @@ DA에게 CATEGORY_DESIGN.md 제출
 1. /tmp/에 Python 스크립트 생성
 2. --dry-run으로 변경 예정 파일 수 확인
 3. 사용자 승인
-4. 실행 → 즉시 git add + commit
+4. 실행
 5. Glob/Read로 5개 랜덤 파일 spot-check
 6. 다음 스크립트로 진행
 ```
@@ -310,20 +297,15 @@ DA에게 CATEGORY_DESIGN.md 제출
 
 ### 개별 파일 이동 (소량, 비배치)
 
-소량 파일 이동 시 Python 스크립트 대신 CLI를 직접 사용할 수 있습니다. 어느 길이든 옮길 자리에 같은 이름의 노트가 있는지 먼저 보고, 있으면 옮기지 않고 사용자에게 알립니다(덮어쓰면 한쪽이 사라집니다):
+소량이면 스크립트를 만들지 않고 한 장씩 옮깁니다. 옮길 자리에 같은 이름의 노트가 있으면 옮기지 않으니 사용자에게 알립니다(덮어쓰면 한쪽이 사라집니다). Obsidian CLI 나 MCP 로 옮기지 않습니다 — 기록에 안 남아 되돌리지 못합니다:
 
 ```bash
-OBSIDIAN_CLI="/mnt/c/Program Files/Obsidian/Obsidian.com"
-
-# 1순위: Obsidian CLI move (wikilink 자동 업데이트 가능)
-"$OBSIDIAN_CLI" move path="Library/Zettelkasten/AI-연구/old-note.md" to="Library/Zettelkasten/AI-도구/old-note.md"
-
-# CLI 실패 시: MCP move fallback
-mcp__obsidian__move_note({ sourcePath: "Library/Zettelkasten/AI-연구/old-note.md", destinationPath: "Library/Zettelkasten/AI-도구/old-note.md" })
-
-# MCP 실패 시: Bash mv fallback (wikilink 수동 업데이트 필요!)
-A="/path/to/your/vault/Library/Zettelkasten/AI-연구/old-note.md"; B="/path/to/your/vault/Library/Zettelkasten/AI-도구/old-note.md"; if [ -e "$B" ]; then echo "같은 이름이 있어 안 옮김: $B"; else mv -n "$A" "$B"; fi
+V="/path/to/your/vault"; TS="<때>"   # ① 스냅샷이 찍은 km-reform-pre- 뒤의 글자 · <KM_DIR> = 이 글이 있는 skills 폴더 곁의 scripts 폴더
+python3 -I -B "<KM_DIR>/km_swap.py" move --vault "$V" --reform "$TS" --new "$V/Library/Zettelkasten/AI-연구/old-note.md" --to "$V/Library/Zettelkasten/AI-도구/old-note.md"
+python3 -I -B "<KM_DIR>/km_reform_run.py" relink --vault "$V" --ts "$TS"   # 다 옮긴 뒤 한 번 — 옮긴 노트 하나만 가리키던 링크와 캔버스의 파일 카드를 새 자리로 고친다. 끝 코드 3 이면 그대로 둔 링크와 파일이 찍힌다. 그대로 보여 준다
 ```
+
+스크립트(`restructure.py`)로 옮겼을 때도 마지막 줄은 한 번 칩니다.
 
 ---
 

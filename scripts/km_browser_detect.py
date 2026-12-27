@@ -130,11 +130,14 @@ def detect(prefer: str = "auto", do_probe: bool = True, home: str | None = None,
 def provider_from_config(paths: list[str]) -> str | None:
     """browser.provider from the first km-config.json that exists and parses."""
     for p in paths or []:
-        if not p or not os.path.isfile(p):
+        if not p:
             continue
         try:
-            with open(p, encoding="utf-8-sig") as f:
-                v = (json.load(f).get("browser") or {}).get("provider")
+            here = os.path.dirname(os.path.abspath(__file__))
+            if here not in sys.path:
+                sys.path.insert(0, here)
+            from km_where import both, raw   # 같은 칸을 두 번 적은 파일 · 다른 창이 바꾸는 중인 파일도 다른 대본과 같게 읽는다
+            v = (json.loads((raw(p) or b"{}").decode("utf-8-sig"), object_pairs_hook=both).get("browser") or {}).get("provider")
         except (OSError, ValueError, AttributeError):
             continue
         if isinstance(v, str) and v.strip():

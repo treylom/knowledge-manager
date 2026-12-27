@@ -31,6 +31,7 @@ description: Use when needing Knowledge Manager 링크 감사 스킬. Obsidian v
 | "깨진 링크 검사해줘" | 깨진 링크만 검색 |
 | "연결 부족한 노트" | 연결 부족 노트만 검색 |
 | "vault 상태 진단" | 전체 진단 + 리포트 저장 |
+| "그 노트가 검색에 안 나와" | 이 스킬이 아니라 `/km:reform find`(`commands/reform.md` §3-1) — 까닭을 짚고 별칭·목차·링크를 권한 뒤 허락받은 것만 고침 |
 
 ---
 

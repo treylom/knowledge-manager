@@ -17,6 +17,7 @@ A_NFC="$(form NFC 90-정답)"; A_NFD="$(form NFD 90-정답)"
 B_NFC="$(form NFC 80-보관)"; B_NFD="$(form NFD 80-보관)"
 [ "$A_NFC" != "$A_NFD" ] || fail "test setup: NFC and NFD forms should differ"
 
+export HOME="$T/home"; mkdir -p "$HOME"   # this computer's own km settings are not read
 mkdir -p "$T/engine/scripts" "$T/vault/10-notes" "$T/vault/90-정답" "$T/vault/Projects/private" "$T/project" "$T/index"
 printf '# a\nalpha\n' > "$T/vault/10-notes/a.md"
 printf '# key\nanswer\n' > "$T/vault/90-정답/key.md"
@@ -174,9 +175,14 @@ for vault in "" "$T/moved-away"; do
   printf '{"storage":{"obsidian":{"vaultPath":"%s"}},"search":{"excludeDirs":["90-정답"]}}\n' "$vault" > "$T/project/km-config.json"
   stops "list without a vault [$vault]" "쓸 볼트를 모름" "serve search" KM_BODY_FTS_DB="$T/no-such.db" KM_BODY_FTS_CACHE_DIR="$T/empty-cache"
 done
-#    d. pair: no list anywhere and no vault → as before, the search goes to the server
+#    d. pair: no list anywhere and no vault -> the list is not what stops it. 2.0.6: the server is asked only when showOtherVaultIndex is on (its answer would be hidden anyway)
 printf '{"storage":{"obsidian":{"vaultPath":""}}}\n' > "$T/project/km-config.json"
 rm -f "$T/asked"
+(cd "$T/project" && env -u GRAPHRAG_ROOT -u GRAPHRAG_EXCLUDE_DIRS PATH="$T/bin:$PATH" KM_BODY_FTS_DB="$T/no-such.db" KM_BODY_FTS_CACHE_DIR="$T/empty-cache" \
+  GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$TG" search alpha >"$T/out7e" 2>&1) && fail "search with no known vault should stop: $(cat "$T/out7e")"
+grep -q "어느 볼트인지 모름" "$T/out7e" || fail "search with no known vault should say why: $(cat "$T/out7e")"
+[ ! -e "$T/asked" ] || fail "search with no known vault asked the server"
+printf '{"storage":{"obsidian":{"vaultPath":""}},"search":{"showOtherVaultIndex":true}}\n' > "$T/project/km-config.json"
 (cd "$T/project" && env -u GRAPHRAG_ROOT -u GRAPHRAG_EXCLUDE_DIRS PATH="$T/bin:$PATH" KM_BODY_FTS_DB="$T/no-such.db" KM_BODY_FTS_CACHE_DIR="$T/empty-cache" \
   GRAPHRAG_ENGINE_ENV="$T/engine.env" bash "$TG" search alpha >"$T/out7d" 2>&1) || fail "search without a list should work: $(cat "$T/out7d")"
 [ -e "$T/asked" ] || fail "search without a list should ask the server: $(cat "$T/out7d")"

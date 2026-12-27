@@ -1,6 +1,6 @@
 #!/bin/bash
 # tofugraph — GraphRAG ops adapter for Knowledge Manager (optional adapter).
-# Verbs: build | search | status | doctor | heal | monitor | install-daemon | uninstall-daemon | guard-set
+# Verbs: build | record | search | status | doctor | heal | monitor | install-daemon | uninstall-daemon | guard-set
 #
 # Best-effort by design: it FIXES what it safely can (stuck/wedged server restart),
 # DETECTS-and-REPORTS what needs a human (low disk, semantic-label loss), and stays
@@ -46,16 +46,20 @@ API="${GRAPHRAG_API_URL:-http://127.0.0.1:${E_PORT:-8400}}"
 
 km_cfg() {
   # km_cfg <dotted.key> → string value from $KM_CONFIG, or nothing.
-  [ -f "$KM_CONFIG" ] || return 0
+  # A name that is empty for a moment, while another window replaces the file, is waited for (km_where.raw).
+  # So nothing here looks first whether the file is there.
+  [ -n "$KM_CONFIG" ] || return 0
   python3 -I -c '
 import json, sys
+sys.path.insert(0, sys.argv[3])
 try:
-    d = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+    from km_where import both, raw  # a key written twice: read it the way the other scripts do
+    d = json.loads(raw(sys.argv[1]).decode("utf-8-sig"), object_pairs_hook=both)
 except Exception:
     sys.exit(0)
 for k in sys.argv[2].split("."):
     d = d.get(k) if isinstance(d, dict) else None
-print(d if isinstance(d, str) else "")' "$KM_CONFIG" "$1"
+print(d if isinstance(d, str) else "")' "$KM_CONFIG" "$1" "$(dirname "$KM_FTS")"
 }
 
 model_env() {
@@ -222,13 +226,42 @@ can_heal() {
   [ -n "$ROOT" ] || [ -n "$(resolve_service)" ]
 }
 
-restart_server() {
-  local label; label=$(resolve_service)
+service_ports() {  # service_ports <label> → the ports its process and the processes under it listen on · "?" = cannot tell · nothing = not running
+  local pid family ports=""
+  if [[ "$OSTYPE" == darwin* ]]; then pid=$(launchctl list 2>/dev/null | awk -v l="$1" '$3 == l {print $1; exit}')
+  else pid=$(systemctl --user show -p MainPID "$1" 2>/dev/null | sed -n 's/^MainPID=//p'); fi
+  case "$pid" in ""|0|*[!0-9]*) return ;; esac
+  family=$(ps -Ao pid=,ppid= 2>/dev/null | awk -v top="$pid" '{ up[$1] = $2 }
+    END { got[top] = 1; do { more = 0; for (p in up) if (!(p in got) && (up[p] in got)) { got[p] = 1; more = 1 } } while (more)
+          for (p in got) { printf "%s%s", comma, p; comma = "," } }')
+  if command -v lsof >/dev/null 2>&1; then
+    ports=$(lsof -nP -a -p "${family:-$pid}" -iTCP -sTCP:LISTEN -Fn 2>/dev/null | sed -n 's/^n.*:\([0-9][0-9]*\)$/\1/p')
+  elif command -v ss >/dev/null 2>&1; then
+    ports=$(ss -ltnp 2>/dev/null | awk -v all="${family:-$pid}" 'BEGIN { n = split(all, p, ",") }
+      { for (i = 1; i <= n; i++) if (index($0, "pid=" p[i] ",")) { sub(/.*:/, "", $4); print $4; next } }')
+  fi
+  printf '%s\n' "${ports:-?}" | sort -un
+}
+
+other_server() {  # other_server <label> → why this service is not the server at $API (it runs, and listens only on other ports) · fails when it may be
+  local port ports
+  port="${API#*://}"; port="${port%%/*}"; port="${port##*]}"
+  case "$port" in *:*) port="${port##*:}" ;; *) case "$API" in https:*) port=443 ;; *) port=80 ;; esac ;; esac
+  ports=$(service_ports "$1")
+  case "$ports" in ""|"?") return 1 ;; esac
+  printf '%s\n' "$ports" | grep -qx "$port" && return 1
+  echo "not restarted: service $1 is running on port $(echo $ports | tr ' ' ',') and $API is another server. Start that one: tofugraph.sh serve"
+}
+
+restart_server() {  # 2 = the service is another server
+  local label why; label=$(resolve_service)
   if [ -z "$label" ]; then
     if can_heal; then echo "  → cannot restart: no service registered (run install-daemon, or start the server manually)"
     else echo "  → cannot restart: no service registered. Start it: tofugraph.sh serve"; fi
     return 1
   fi
+  if why=$(other_server "$label"); then echo "  → $why"; return 2; fi
+  [ "$(service_ports "$label")" != "?" ] || echo "  → restarting service $label (cannot tell which port it listens on)"
   if [[ "$OSTYPE" == darwin* ]]; then
     launchctl kickstart -k "gui/$(id -u)/$label"
   else
@@ -459,11 +492,12 @@ heal() {
     echo "recovered on its own — no restart needed"; return 0
   fi
   echo "confirmed stuck → restarting service..."
-  if restart_server; then
+  local rc=0; restart_server || rc=$?
+  if [ "$rc" = 0 ]; then
     if wait_ready; then echo "recovered: restart + /ready GREEN"; return 0
     else echo "partial: restarted but /ready timed out — wait another 1-2min (model warm-up) and run doctor"; return 1; fi
   else
-    if can_heal; then echo "restart unavailable — start the server manually, then run doctor"; fi
+    if [ "$rc" != 2 ] && can_heal; then echo "restart unavailable — start the server manually, then run doctor"; fi
     return 1
   fi
 }
@@ -506,9 +540,17 @@ monitor() {
   local old; old=$(drop_old_probe)
   [ -z "$old" ] || echo "[$ts] $old" >> "$heal_log"
 
+  # the registered service is another server: one line, and no more until something else is written — nobody has to come every hour
+  local label why; label=$(resolve_service)
+  not_ours() {
+    [ -n "$label" ] && why=$(other_server "$label") || return 1
+    case "$(tail -1 "$heal_log" 2>/dev/null)" in *"] $why") ;; *) echo "[$ts] $why" >> "$heal_log" ;; esac
+  }
+
   local health
   health=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$API/health" 2>/dev/null || echo ERR)
   if [ "$health" != "200" ]; then
+    not_ours && { echo 0 > "$wedge_state"; return 0; }
     echo "[$ts] health=$health (1st,5s) → recheck in 60s" >> "$heal_log"
     sleep 60
     health=$(curl -s -m 5 -o /dev/null -w '%{http_code}' "$API/health" 2>/dev/null || echo ERR)
@@ -541,6 +583,7 @@ except Exception: print('idle')" 2>/dev/null || echo idle)
   local count; count=$(cat "$wedge_state" 2>/dev/null || echo 0)
   if [ -n "$wedge" ]; then count=$((count+1)); else count=0; fi
   echo "$count" > "$wedge_state"
+  [ -n "$wedge" ] && not_ours && return 0
   if [ -n "$wedge" ] && [ "$count" -lt 2 ]; then
     echo "[$ts] wedge=$wedge (1st) → hold, need 2 consecutive" >> "$heal_log"; return 0
   fi
@@ -555,6 +598,35 @@ except Exception: print('idle')" 2>/dev/null || echo idle)
 }
 
 # ---------------------------------------------------------- install-daemon --
+# On Linux/WSL the hourly check is one crontab line. KM never writes the crontab: between reading it and saving it back, an edit
+# made elsewhere would be lost, and there is no way to lock it. We only show the line to add and the lines to delete.
+# (cron hands the whole line to sh, so the mark is a comment there; a % would end the command.)
+CRON_MARK="# km:tofugraph-monitor"
+own_path() { echo "$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"; }
+# cron_todo [line to have] → 0 = nothing left to do, 1 = told the user what to change, 2 = the crontab cannot be read
+cron_todo() {
+  local all why line want="${1:-}" have="" old="" like=""
+  if ! all=$(crontab -l 2>/dev/null); then
+    all=""; why=$(crontab -l 2>&1)
+    case "$why" in ""|*"no crontab"*) ;; *) echo "지금 crontab 을 읽지 못했습니다: $why"; return 2 ;; esac
+  fi
+  while IFS= read -r line; do
+    if [ -n "$want" ] && [ "$line" = "$want" ]; then have=1; continue; fi
+    case "$line" in
+      \#*) ;;
+      *"$CRON_MARK") old="$old
+  지울 줄: $line" ;;
+      *tofugraph.sh*monitor*) like="$like
+  비슷한 줄(직접 적은 것이면 두고, 2.0.5 까지의 KM 이 넣은 것이면 지우세요 — 두 줄이 함께 있으면 점검이 두 번씩 돕니다): $line" ;;
+    esac
+  done <<< "$all"
+  if [ -n "$old$like" ] || { [ -n "$want" ] && [ -z "$have" ]; }; then
+    echo "KM 은 crontab 을 고치지 않습니다. 터미널에서 crontab -e 로 열어 직접 해 주세요.$old$like"
+    [ -z "$want" ] || [ -n "$have" ] || echo "  넣을 줄: $want"
+  fi
+  if [ -z "$want" ]; then [ -z "$old$like" ]; else [ -z "$old" ] && [ -n "$have" ]; fi
+}
+
 install_daemon() {
   if [ -z "$ROOT" ]; then      # the hourly check works only with GRAPHRAG_ROOT (monitor stops at once without it)
     if [ -n "$E_SCRIPTS" ]; then
@@ -564,7 +636,7 @@ install_daemon() {
     fi
     return 1
   fi
-  local self; self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
+  local self; self=$(own_path)
   if [[ "$OSTYPE" == darwin* ]]; then
     local plist="$HOME/Library/LaunchAgents/com.km.tofugraph-monitor.plist"
     cat > "$plist" << EOF
@@ -586,9 +658,10 @@ EOF
     launchctl unload "$plist" 2>/dev/null; launchctl load "$plist" \
       && echo "installed: hourly monitor (launchd com.km.tofugraph-monitor). uninstall: tofugraph.sh uninstall-daemon"
   else
-    local line="0 * * * * GRAPHRAG_ROOT='$ROOT' GRAPHRAG_API_URL='$API' /bin/bash '$self' monitor"
-    ( crontab -l 2>/dev/null | grep -v tofugraph ; echo "$line" ) | crontab - \
-      && echo "installed: hourly monitor (crontab). uninstall: tofugraph.sh uninstall-daemon"
+    local line="0 * * * * GRAPHRAG_ROOT='$ROOT' GRAPHRAG_API_URL='$API' /bin/bash '$self' monitor $CRON_MARK"
+    case "$ROOT$API$self" in *[%\']*) echo "경로에 % 나 ' 가 있으면 crontab 에 적을 수 없습니다"; return 1 ;; esac
+    if cron_todo "$line"; then echo "installed: hourly monitor (crontab). uninstall: tofugraph.sh uninstall-daemon"
+    else echo "아직 다 되지 않았습니다. 고친 뒤 install-daemon 을 한 번 더 하면 맞게 들어갔는지 봅니다"; return 1; fi
   fi
 }
 
@@ -597,7 +670,8 @@ uninstall_daemon() {
     local plist="$HOME/Library/LaunchAgents/com.km.tofugraph-monitor.plist"
     launchctl unload "$plist" 2>/dev/null; rm -f "$plist"; echo "removed launchd monitor"
   else
-    crontab -l 2>/dev/null | grep -v tofugraph | crontab -; echo "removed crontab monitor"
+    if cron_todo; then echo "crontab 에 이 점검이 없습니다"
+    else echo "아직 끄지 않았습니다. 그 줄을 지우면 꺼집니다"; return 1; fi
   fi
 }
 
@@ -615,14 +689,36 @@ guard_set() {
 }
 
 # ---------------------------------------------------------- build / search --
+index_record() {  # index_record <build|record> <index> <vault> <engine scripts> <engine python> [options]
+  # 2.0.6: a finished build writes into the index whose it is, and an index that may hold another vault's notes is set aside
+  # and built anew. `record` only checks an index something else built, and writes that. (km_index_record.py)
+  local verb="$1" db="$2" vault="$3" scripts="$4" py="$5" rec; shift 5
+  rec="$(dirname "$KM_FTS")/km_index_record.py"
+  if [ "$verb" = record ]; then "$py" -I -B "$rec" record --db "$db" --vault "$vault" --engine "$scripts" "$@"; return; fi
+  python3 -I -B "$rec" build --db "$db" --vault "$vault" --engine "$scripts" -- "$py" "$scripts/cli.py" --db "$db" --vault "$vault" "$verb" "$@"
+}
+
 delegate_engine() {
-  # The GraphRAG engine (indexer/server) ships with ThisCode's vendor tree —
+  # delegate_engine <build [options]|record>. The GraphRAG engine (indexer/server) ships with ThisCode's vendor tree —
   # this adapter never bundles a second copy (single-source principle).
   local verb="$1"; shift
   if [ -n "$ROOT" ] && [ -f "$ROOT/scripts/cli.py" ]; then
+    local own; own=$(vault_path)
     model_env
-    exclude_env "$(vault_path)"
-    "$ROOT/.venv/bin/python3" "$ROOT/scripts/cli.py" "$verb" "$@"; return
+    exclude_env "$own"
+    # Where this engine builds, and which vault, is what its own config.yaml says (as before 2.0.6); then the usual place and the KM vault.
+    local db="$ROOT/index/vault_graph.db" said="" line
+    [ ! -f "$ROOT/config.yaml" ] || said=$("$ROOT/.venv/bin/python3" -B -c 'import os, sys
+sys.path.insert(0, sys.argv[1])
+import cli
+c = cli._load_config(sys.argv[2])
+v = cli._get_vault(c)
+print(cli._get_db(c), v if os.path.isdir(v) else "", sep="\n")' "$ROOT/scripts" "$ROOT/config.yaml" 2>/dev/null) || said=""
+    if [ -n "$said" ]; then
+      db=$(printf '%s\n' "$said" | sed -n 1p); line=$(printf '%s\n' "$said" | sed -n 2p); [ -z "$line" ] || own="$line"
+    fi
+    if [ -z "$own" ] || [ ! -d "$own" ]; then echo "vault path unknown — set storage.obsidian.vaultPath in $KM_CONFIG (or GRAPHRAG_VAULT_PATH)"; return 1; fi
+    index_record "$verb" "$db" "$own" "$ROOT/scripts" "$ROOT/.venv/bin/python3" "$@"; return
   fi
   if [ -n "$ROOT" ] && [ -d "$ROOT/scripts" ]; then
     echo "engine found at $ROOT/scripts — run its documented build entry (see ThisCode docs/06-graphrag-setup.md)."
@@ -638,7 +734,7 @@ delegate_engine() {
     model_env
     exclude_env "$vault"
     mkdir -p "$E_INDEX"
-    (cd "$E_INDEX" && "$E_PY" "$E_SCRIPTS/cli.py" --db "$E_DB" --vault "$vault" "$verb" "$@") || return $?
+    (cd "$E_INDEX" && index_record "$verb" "$E_DB" "$vault" "$E_SCRIPTS" "$E_PY" "$@") || return $?
     [ "$verb" = "build" ] && echo "next: tofugraph.sh serve   (starts the search server on this index)"
     return 0
   fi
@@ -660,11 +756,21 @@ serve_engine() {
   local vault; vault=$(vault_path)
   model_env
   exclude_env "$vault"   # the server's incremental updates read the same list
+  # 2.0.6: an index from an earlier version does not say whose it is — look once, so its results are not hidden until the next build
+  if [ -n "$vault" ] && [ -f "$E_DB" ]; then index_record record "$E_DB" "$vault" "$E_SCRIPTS" "$E_PY" --quiet 2>/dev/null; fi
   # 2.0.3: say which port this server uses before it starts — the search side must read this address
   # (engine.env GRAPHRAG_PORT, else 8400), not assume 8400.
   echo "serve: port=${E_PORT:-8400} api=http://127.0.0.1:${E_PORT:-8400}"
-  GRAPHRAG_VAULT_PATH="$vault" GRAPHRAG_PORT="${E_PORT:-8400}" \
-    GRAPHRAG_INDEX_DIR="$E_INDEX" GRAPHRAG_DB_PATH="$E_DB" bash "$E_INSTALLER" --serve
+  # 2.0.6: when another program uses that port, an engine of 1.6.1 or later takes the next free one (GRAPHRAG_PORT_AUTO)
+  # and keeps it in engine.env. An older engine stops, as before.
+  local asked="${E_PORT:-8400}"
+  GRAPHRAG_VAULT_PATH="$vault" GRAPHRAG_PORT="$asked" GRAPHRAG_PORT_AUTO="${GRAPHRAG_PORT_AUTO:-1}" \
+    GRAPHRAG_INDEX_DIR="$E_INDEX" GRAPHRAG_DB_PATH="$E_DB" bash "$E_INSTALLER" --serve || return $?
+  read_engine_env >/dev/null 2>&1 || true
+  [ "${E_PORT:-8400}" = "$asked" ] || echo "serve: port=${E_PORT:-8400} api=http://127.0.0.1:${E_PORT:-8400}"
+  # The search side reads its address from this vault's km-config.json: write it there (never over one the user set).
+  [ -z "$vault" ] || python3 -I -B "$(dirname "$KM_FTS")/km_config.py" endpoint --api "http://127.0.0.1:${E_PORT:-8400}" \
+    --vault "$vault" --config "$KM_CONFIG" || true
 }
 
 case "${1:-help}" in
@@ -676,13 +782,18 @@ case "${1:-help}" in
   uninstall-daemon) uninstall_daemon ;;
   guard-set) guard_set ;;
   build)   shift; delegate_engine build "$@" ;;
+  record)  delegate_engine record ;;
   serve)   serve_engine ;;
   search)  shift; q="${1:-}"; [ -z "$q" ] && { echo "usage: tofugraph.sh search <query>"; exit 1; }
            vault="$(vault_path)"; exclude_known "$vault" || exit 1
+           # 2.0.6: the same two looks as /km:search — off in this vault's settings = no request; only this vault's notes are shown
+           srv="$(dirname "$KM_FTS")/km_search_server.py"
+           API="$(GRAPHRAG_API_URL="$API" python3 -I -B "$srv" address --vault "$vault")" || exit 1
            curl -s -m 30 "$API/api/search?q=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))" "$q")&mode=hybrid&top_k=5" \
              | python3 -I -B "$KM_FTS" drop-excluded --json --vault "$vault" \
+             | python3 -I -B "$srv" whose --plain --endpoint "$API" --vault "$vault" \
              | python3 -m json.tool ;;
   *) echo "tofugraph — GraphRAG ops adapter"
-     echo "usage: tofugraph.sh {doctor|status|heal|monitor|install-daemon|uninstall-daemon|guard-set|build|serve|search <q>}"
+     echo "usage: tofugraph.sh {doctor|status|heal|monitor|install-daemon|uninstall-daemon|guard-set|build|record|serve|search <q>}"
      echo "env: GRAPHRAG_ROOT, GRAPHRAG_API_URL, GRAPHRAG_SERVICE_LABEL, GRAPHRAG_ENGINE_ENV, KM_CONFIG" ;;
 esac
